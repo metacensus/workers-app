@@ -1,0 +1,24 @@
+# Mocks for the generated activity interface, which the workflow tests mock,
+# and the API client the activities call, which the activity tests mock.
+# Regenerate with `make mocks`.
+with-expecter: true
+mockname: "Mock{{.InterfaceName}}"
+outpkg: "{{.PackageName}}"
+filename: "{{.InterfaceName | snakecase}}.go"
+dir: "mocks/{{.InterfaceDirRelative}}"
+resolve-type-alias: false
+disable-version-string: true
+issue-845-fix: true
+
+packages:
+  github.com/metacensus/workers-app/gen/seed/v1:
+    config:
+      dir: "mocks/seed/v1"
+    interfaces:
+      SeedActivities:
+  github.com/metacensus/workers-app/lib/seed/v1:
+    config:
+      dir: "mocks/seed/v1"
+      outpkg: "seedv1"
+    interfaces:
+      Client:

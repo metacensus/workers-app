@@ -1,3 +1,56 @@
 # workers-app
 
-The Temporal workers of MetaCensus's App namespaces.
+The Temporal workers of MetaCensus's App namespaces. Its one worker today, `seed`, loads a versioned dataset of simulated users, topics, publications and papers, props and votes into one environment through that environment's public API routes, signed by identities it derives. The design is [strategy#952's approved draft](https://github.com/metacensus/strategy/issues/952#issuecomment-7682930951); the design as code is [`proto/seed/v1/seed.proto`](proto/seed/v1/seed.proto) and [`twf/seed/v1/seed.twf`](twf/seed/v1/seed.twf).
+
+## How a load runs
+
+`seed.v1.LoadDataset` runs `LoadUsers`, then `LoadTopics`, then `LoadPublicationsAndPapers` beside `LoadPropsAndVotes`. Each activity writes one record and is idempotent, and every record comes back as `OUTCOME_CREATED`, `OUTCOME_FOUND` or `OUTCOME_UPDATED`. A load into a loaded environment writes nothing and reports every record `FOUND`, and a failed load is finished by starting it again.
+
+- **Order and references.** Inputs carry dataset keys and the ids the server minted, never content or secrets. A child resolves a key to an id from the `Loaded` its parent passes it.
+- **Identity.** Each user's P-256 key and password come from HKDF-SHA256 over the environment's seed secret, with the user's key in `info` ([`identity.go`](lib/seed/v1/identity.go)). A user signs as a software authenticator under the API's `ParticipantPolicy`, from `SIGNING_ORIGIN`. Losing or replacing the secret changes every identity, and the next load fails with `Seed.Conflict` on sign-up rather than duplicating anyone.
+- **The contract seam.** What moves with library-api#231 (publication identifiers) and #244 (topic votes, members) lives in [`contract.go`](lib/seed/v1/contract.go).
+- **Datasets.** `datasets/<version>/` is embedded in the image, so one release pins code and data. `TestEmbedded_Get` validates every version, and its users are `@example.org` only.
+
+## Environment
+
+| Variable | Meaning |
+|---|---|
+| `ENVIRONMENT` | `staging` or `production`: the environment the worker serves and every `LoadDataset` start must name |
+| `TEMPORAL_ADDRESS` | the Temporal frontend, `host:port` |
+| `TEMPORAL_NAMESPACE` | `app-<environment>`, the namespace the client certificate's CN maps to |
+| `TEMPORAL_TLS_CA_PATH`, `TEMPORAL_TLS_CERT_PATH`, `TEMPORAL_TLS_KEY_PATH`, `TEMPORAL_TLS_SERVER_NAME` | mTLS to the frontend; the three paths together or none |
+| `API_URL` | the environment's API origin, in-cluster |
+| `SIGNING_ORIGIN` | one of the API's `ALLOWED_ORIGINS`, exactly |
+| `SEED_SECRET_PATH` | the mounted seed secret: base64 of at least 32 random bytes |
+| `HEALTH_CHECK_ADDRESS` | `/health` and `/ready`, `:8081` unless set |
+
+## Start a load
+
+From admintools or any `temporal` CLI that reaches the namespace. The input is protojson, so its encoding is named:
+
+```shell
+temporal workflow execute --namespace app-staging --task-queue seed \
+  --type seed.v1.LoadDataset --workflow-id seed/load \
+  --input-meta encoding=json/protobuf --input-meta messageType=seed.v1.LoadDatasetInput \
+  --input '{"dataset":"v0.1.0","environment":"ENVIRONMENT_STAGING"}'
+```
+
+The result is the outcome of every record. The workflow ids are constants, so a second start while a load runs is refused.
+
+## Run it locally
+
+Against a local API ([service-api-standard](https://github.com/metacensus/service-api-standard), `ALLOWED_ORIGINS=https://staging.example.test`) and a Temporal dev server:
+
+```shell
+temporal server start-dev --namespace app-staging
+openssl rand -base64 32 > /tmp/seed.secret
+ENVIRONMENT=staging TEMPORAL_ADDRESS=localhost:7233 TEMPORAL_NAMESPACE=app-staging \
+  API_URL=http://localhost:8080 SIGNING_ORIGIN=https://staging.example.test \
+  SEED_SECRET_PATH=/tmp/seed.secret make run
+```
+
+Creating a publication the API does not hold needs the API's PubMed resolver; without one it answers 503, which the loader retries as `Seed.Unavailable`.
+
+## Commands
+
+`make help` lists the targets. `make check` is what CI runs; `make image` builds the worker's image.

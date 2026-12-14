@@ -1,0 +1,1600 @@
+# Table of Contents
+
+- [seed.v1](#seed-v1)
+  - Services
+    - [seed.v1.Seed](#seed-v1-seed)
+      - [Workflows](#seed-v1-seed-workflows)
+        - [seed.v1.LoadDataset](#seed-v1-loaddataset-workflow)
+        - [seed.v1.LoadUsers](#seed-v1-loadusers-workflow)
+        - [seed.v1.LoadTopics](#seed-v1-loadtopics-workflow)
+        - [seed.v1.LoadPublicationsAndPapers](#seed-v1-loadpublicationsandpapers-workflow)
+        - [seed.v1.LoadPropsAndVotes](#seed-v1-loadpropsandvotes-workflow)
+      - [Activities](#seed-v1-seed-activities)
+        - [seed.v1.IndexDataset](#seed-v1-indexdataset-activity)
+        - [seed.v1.EnsureUser](#seed-v1-ensureuser-activity)
+        - [seed.v1.EnsureTopic](#seed-v1-ensuretopic-activity)
+        - [seed.v1.EnsurePublication](#seed-v1-ensurepublication-activity)
+        - [seed.v1.EnsurePaper](#seed-v1-ensurepaper-activity)
+        - [seed.v1.EnsureProp](#seed-v1-ensureprop-activity)
+        - [seed.v1.SetVote](#seed-v1-setvote-activity)
+  - Messages
+    - [seed.v1.DatasetIndex](#seed-v1-datasetindex)
+    - [seed.v1.EnsureInput](#seed-v1-ensureinput)
+    - [seed.v1.EnsurePaperInput](#seed-v1-ensurepaperinput)
+    - [seed.v1.EnsurePropInput](#seed-v1-ensurepropinput)
+    - [seed.v1.Ensured](#seed-v1-ensured)
+    - [seed.v1.Environment](#seed-v1-environment)
+    - [seed.v1.IndexDatasetInput](#seed-v1-indexdatasetinput)
+    - [seed.v1.LoadDatasetInput](#seed-v1-loaddatasetinput)
+    - [seed.v1.LoadDatasetOutput](#seed-v1-loaddatasetoutput)
+    - [seed.v1.LoadPropsAndVotesInput](#seed-v1-loadpropsandvotesinput)
+    - [seed.v1.LoadPublicationsAndPapersInput](#seed-v1-loadpublicationsandpapersinput)
+    - [seed.v1.LoadTopicsInput](#seed-v1-loadtopicsinput)
+    - [seed.v1.LoadUsersInput](#seed-v1-loadusersinput)
+    - [seed.v1.Loaded](#seed-v1-loaded)
+    - [seed.v1.Outcome](#seed-v1-outcome)
+    - [seed.v1.PaperEntry](#seed-v1-paperentry)
+    - [seed.v1.PropEntry](#seed-v1-propentry)
+    - [seed.v1.SetVoteInput](#seed-v1-setvoteinput)
+    - [seed.v1.VoteEntry](#seed-v1-voteentry)
+
+<a name="seed-v1"></a>
+# seed.v1
+
+<a name="seed-v1-services"></a>
+## Services
+
+<a name="seed-v1-seed"></a>
+## seed.v1.Seed
+
+<pre>
+Seed loads a versioned dataset into the environment its worker serves,
+through that environment's public API routes, as the simulated users the
+dataset names. The worker's environment, API URL, signing origin and seed
+secret are injected at start; inputs carry a dataset version and the keys
+and server ids of records, never a secret or a record's content.
+
+Every activity is idempotent: find-or-create, or an upsert that writes only
+when the stored record differs. A run onto a loaded environment writes
+nothing, and a failed run is finished by starting it again.
+
+Error types: Seed.WrongEnvironment, Seed.UnknownDataset, Seed.UnknownKey,
+Seed.Invalid (the API's 400) and Seed.Conflict (the API's 409: an email
+held under a key the seed secret no longer derives) are non-retryable;
+Seed.Unavailable (a 5xx or no answer) is retried, ten attempts over about
+five minutes, before it fails the load. A 401 signs in again inside the
+activity once before it fails.
+
+Comparanda's run results join as a child after papers once
+library-api#233 serves their routes (strategy#974).
+</pre>
+
+<a name="seed-v1-seed-workflows"></a>
+### Workflows
+
+---
+<a name="seed-v1-loaddataset-workflow"></a>
+### seed.v1.LoadDataset
+
+<pre>
+LoadDataset loads one dataset version: users, then topics, then
+publications and papers beside props and votes. Its id is a constant because a namespace is one environment,
+so one load runs there at a time.
+</pre>
+
+**Input:** [seed.v1.LoadDatasetInput](#seed-v1-loaddatasetinput)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+A directory of the worker's datasets, datasets/<dataset>/.<br>
+
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>environment</td>
+<td><a href="#seed-v1-environment">seed.v1.Environment</a></td>
+<td><pre>
+json_name: environment
+go_name: Environment</pre></td>
+</tr>
+</table>
+
+**Output:** [seed.v1.LoadDatasetOutput](#seed-v1-loaddatasetoutput)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>papers</td>
+<td><a href="#seed-v1-loaded">seed.v1.Loaded</a></td>
+<td><pre>
+Publications and papers.<br>
+
+json_name: papers
+go_name: Papers</pre></td>
+</tr><tr>
+<td>props</td>
+<td><a href="#seed-v1-loaded">seed.v1.Loaded</a></td>
+<td><pre>
+Props and votes.<br>
+
+json_name: props
+go_name: Props</pre></td>
+</tr><tr>
+<td>topics</td>
+<td><a href="#seed-v1-loaded">seed.v1.Loaded</a></td>
+<td><pre>
+json_name: topics
+go_name: Topics</pre></td>
+</tr><tr>
+<td>users</td>
+<td><a href="#seed-v1-loaded">seed.v1.Loaded</a></td>
+<td><pre>
+json_name: users
+go_name: Users</pre></td>
+</tr>
+</table>
+
+**Defaults:**
+
+<table>
+<tr><th>Name</th><th>Value</th></tr>
+<tr><td>execution_timeout</td><td>1 hour</td></tr>
+<tr><td>id</td><td><pre><code>seed/load</code></pre></td></tr>
+<tr><td>id_reuse_policy</td><td><pre><code>WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE</code></pre></td></tr>
+</table>
+
+---
+<a name="seed-v1-loadusers-workflow"></a>
+### seed.v1.LoadUsers
+
+<pre>
+LoadUsers signs each user in, or signs it up.
+</pre>
+
+**Input:** [seed.v1.LoadUsersInput](#seed-v1-loadusersinput)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>users</td>
+<td>string</td>
+<td><pre>
+json_name: users
+go_name: Users</pre></td>
+</tr>
+</table>
+
+**Output:** [seed.v1.Loaded](#seed-v1-loaded)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>items</td>
+<td><a href="#seed-v1-ensured">seed.v1.Ensured</a></td>
+<td><pre>
+json_name: items
+go_name: Items</pre></td>
+</tr>
+</table>
+
+**Defaults:**
+
+<table>
+<tr><th>Name</th><th>Value</th></tr>
+<tr><td>id</td><td><pre><code>seed/load/users</code></pre></td></tr>
+<tr><td>id_reuse_policy</td><td><pre><code>WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE</code></pre></td></tr>
+</table>
+
+---
+<a name="seed-v1-loadtopics-workflow"></a>
+### seed.v1.LoadTopics
+
+<pre>
+LoadTopics finds or creates each topic, signed by its author.
+</pre>
+
+**Input:** [seed.v1.LoadTopicsInput](#seed-v1-loadtopicsinput)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>topics</td>
+<td>string</td>
+<td><pre>
+json_name: topics
+go_name: Topics</pre></td>
+</tr>
+</table>
+
+**Output:** [seed.v1.Loaded](#seed-v1-loaded)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>items</td>
+<td><a href="#seed-v1-ensured">seed.v1.Ensured</a></td>
+<td><pre>
+json_name: items
+go_name: Items</pre></td>
+</tr>
+</table>
+
+**Defaults:**
+
+<table>
+<tr><th>Name</th><th>Value</th></tr>
+<tr><td>id</td><td><pre><code>seed/load/topics</code></pre></td></tr>
+<tr><td>id_reuse_policy</td><td><pre><code>WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE</code></pre></td></tr>
+</table>
+
+---
+<a name="seed-v1-loadpublicationsandpapers-workflow"></a>
+### seed.v1.LoadPublicationsAndPapers
+
+<pre>
+LoadPublicationsAndPapers adds each publication by its DOI or PMID, then
+finds or creates each paper that includes one in a topic.
+</pre>
+
+**Input:** [seed.v1.LoadPublicationsAndPapersInput](#seed-v1-loadpublicationsandpapersinput)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>papers</td>
+<td><a href="#seed-v1-paperentry">seed.v1.PaperEntry</a></td>
+<td><pre>
+json_name: papers
+go_name: Papers</pre></td>
+</tr><tr>
+<td>publications</td>
+<td>string</td>
+<td><pre>
+json_name: publications
+go_name: Publications</pre></td>
+</tr><tr>
+<td>topics</td>
+<td><a href="#seed-v1-loaded">seed.v1.Loaded</a></td>
+<td><pre>
+LoadTopics' output, which resolves each paper's topic.<br>
+
+json_name: topics
+go_name: Topics</pre></td>
+</tr>
+</table>
+
+**Output:** [seed.v1.Loaded](#seed-v1-loaded)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>items</td>
+<td><a href="#seed-v1-ensured">seed.v1.Ensured</a></td>
+<td><pre>
+json_name: items
+go_name: Items</pre></td>
+</tr>
+</table>
+
+**Defaults:**
+
+<table>
+<tr><th>Name</th><th>Value</th></tr>
+<tr><td>id</td><td><pre><code>seed/load/papers</code></pre></td></tr>
+<tr><td>id_reuse_policy</td><td><pre><code>WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE</code></pre></td></tr>
+</table>
+
+---
+<a name="seed-v1-loadpropsandvotes-workflow"></a>
+### seed.v1.LoadPropsAndVotes
+
+<pre>
+LoadPropsAndVotes finds or creates each prop, then sets each vote.
+</pre>
+
+**Input:** [seed.v1.LoadPropsAndVotesInput](#seed-v1-loadpropsandvotesinput)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>props</td>
+<td><a href="#seed-v1-propentry">seed.v1.PropEntry</a></td>
+<td><pre>
+json_name: props
+go_name: Props</pre></td>
+</tr><tr>
+<td>topics</td>
+<td><a href="#seed-v1-loaded">seed.v1.Loaded</a></td>
+<td><pre>
+json_name: topics
+go_name: Topics</pre></td>
+</tr><tr>
+<td>votes</td>
+<td><a href="#seed-v1-voteentry">seed.v1.VoteEntry</a></td>
+<td><pre>
+json_name: votes
+go_name: Votes</pre></td>
+</tr>
+</table>
+
+**Output:** [seed.v1.Loaded](#seed-v1-loaded)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>items</td>
+<td><a href="#seed-v1-ensured">seed.v1.Ensured</a></td>
+<td><pre>
+json_name: items
+go_name: Items</pre></td>
+</tr>
+</table>
+
+**Defaults:**
+
+<table>
+<tr><th>Name</th><th>Value</th></tr>
+<tr><td>id</td><td><pre><code>seed/load/props</code></pre></td></tr>
+<tr><td>id_reuse_policy</td><td><pre><code>WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE</code></pre></td></tr>
+</table>    
+
+<a name="seed-v1-seed-activities"></a>
+### Activities
+
+---
+<a name="seed-v1-indexdataset-activity"></a>
+### seed.v1.IndexDataset
+
+<pre>
+IndexDataset reads the dataset the worker was built with and returns its
+keys and the references between them. Seed.UnknownDataset when the
+worker holds no such version.
+</pre>
+
+**Input:** [seed.v1.IndexDatasetInput](#seed-v1-indexdatasetinput)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr>
+</table>
+
+**Output:** [seed.v1.DatasetIndex](#seed-v1-datasetindex)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>papers</td>
+<td><a href="#seed-v1-paperentry">seed.v1.PaperEntry</a></td>
+<td><pre>
+json_name: papers
+go_name: Papers</pre></td>
+</tr><tr>
+<td>props</td>
+<td><a href="#seed-v1-propentry">seed.v1.PropEntry</a></td>
+<td><pre>
+json_name: props
+go_name: Props</pre></td>
+</tr><tr>
+<td>publications</td>
+<td>string</td>
+<td><pre>
+json_name: publications
+go_name: Publications</pre></td>
+</tr><tr>
+<td>topics</td>
+<td>string</td>
+<td><pre>
+json_name: topics
+go_name: Topics</pre></td>
+</tr><tr>
+<td>users</td>
+<td>string</td>
+<td><pre>
+json_name: users
+go_name: Users</pre></td>
+</tr><tr>
+<td>votes</td>
+<td><a href="#seed-v1-voteentry">seed.v1.VoteEntry</a></td>
+<td><pre>
+json_name: votes
+go_name: Votes</pre></td>
+</tr>
+</table>
+
+**Defaults:**
+
+<table>
+<tr><th>Name</th><th>Value</th></tr>
+<tr><td>retry_policy.max_attempts</td><td>10</td></tr>
+<tr><td>retry_policy.max_interval</td><td>1 minute</td></tr>
+<tr><td>start_to_close_timeout</td><td>30 seconds</td></tr>
+</table> 
+
+---
+<a name="seed-v1-ensureuser-activity"></a>
+### seed.v1.EnsureUser
+
+<pre>
+EnsureUser signs in with the password derived for the user's key, and
+signs up, signed by the key derived for it, only when sign-in answers 401.
+</pre>
+
+**Input:** [seed.v1.EnsureInput](#seed-v1-ensureinput)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+json_name: key
+go_name: Key</pre></td>
+</tr>
+</table>
+
+**Output:** [seed.v1.Ensured](#seed-v1-ensured)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>id</td>
+<td>string</td>
+<td><pre>
+The server's id; empty for a vote, which is keyed by its prop and voter.<br>
+
+json_name: id
+go_name: Id</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+The kind and the dataset's key: "user/dana".<br>
+
+json_name: key
+go_name: Key</pre></td>
+</tr><tr>
+<td>outcome</td>
+<td><a href="#seed-v1-outcome">seed.v1.Outcome</a></td>
+<td><pre>
+json_name: outcome
+go_name: Outcome</pre></td>
+</tr>
+</table>
+
+**Defaults:**
+
+<table>
+<tr><th>Name</th><th>Value</th></tr>
+<tr><td>retry_policy.max_attempts</td><td>10</td></tr>
+<tr><td>retry_policy.max_interval</td><td>1 minute</td></tr>
+<tr><td>start_to_close_timeout</td><td>1 minute</td></tr>
+</table> 
+
+---
+<a name="seed-v1-ensuretopic-activity"></a>
+### seed.v1.EnsureTopic
+
+<pre>
+EnsureTopic lists the topics and matches the dataset's name and its
+author's key id; it creates the topic, signed by the author, only when
+none matches.
+</pre>
+
+**Input:** [seed.v1.EnsureInput](#seed-v1-ensureinput)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+json_name: key
+go_name: Key</pre></td>
+</tr>
+</table>
+
+**Output:** [seed.v1.Ensured](#seed-v1-ensured)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>id</td>
+<td>string</td>
+<td><pre>
+The server's id; empty for a vote, which is keyed by its prop and voter.<br>
+
+json_name: id
+go_name: Id</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+The kind and the dataset's key: "user/dana".<br>
+
+json_name: key
+go_name: Key</pre></td>
+</tr><tr>
+<td>outcome</td>
+<td><a href="#seed-v1-outcome">seed.v1.Outcome</a></td>
+<td><pre>
+json_name: outcome
+go_name: Outcome</pre></td>
+</tr>
+</table>
+
+**Defaults:**
+
+<table>
+<tr><th>Name</th><th>Value</th></tr>
+<tr><td>retry_policy.max_attempts</td><td>10</td></tr>
+<tr><td>retry_policy.max_interval</td><td>1 minute</td></tr>
+<tr><td>start_to_close_timeout</td><td>1 minute</td></tr>
+</table> 
+
+---
+<a name="seed-v1-ensurepublication-activity"></a>
+### seed.v1.EnsurePublication
+
+<pre>
+EnsurePublication posts the DOI or PMID; the API returns the publication
+already holding either one, and asks its bibliographic provider only
+when none does.
+</pre>
+
+**Input:** [seed.v1.EnsureInput](#seed-v1-ensureinput)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+json_name: key
+go_name: Key</pre></td>
+</tr>
+</table>
+
+**Output:** [seed.v1.Ensured](#seed-v1-ensured)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>id</td>
+<td>string</td>
+<td><pre>
+The server's id; empty for a vote, which is keyed by its prop and voter.<br>
+
+json_name: id
+go_name: Id</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+The kind and the dataset's key: "user/dana".<br>
+
+json_name: key
+go_name: Key</pre></td>
+</tr><tr>
+<td>outcome</td>
+<td><a href="#seed-v1-outcome">seed.v1.Outcome</a></td>
+<td><pre>
+json_name: outcome
+go_name: Outcome</pre></td>
+</tr>
+</table>
+
+**Defaults:**
+
+<table>
+<tr><th>Name</th><th>Value</th></tr>
+<tr><td>retry_policy.max_attempts</td><td>10</td></tr>
+<tr><td>retry_policy.max_interval</td><td>1 minute</td></tr>
+<tr><td>start_to_close_timeout</td><td>2 minutes</td></tr>
+</table> 
+
+---
+<a name="seed-v1-ensurepaper-activity"></a>
+### seed.v1.EnsurePaper
+
+<pre>
+EnsurePaper finds the paper by which the topic includes the publication,
+and creates it, signed by its author, only when there is none.
+</pre>
+
+**Input:** [seed.v1.EnsurePaperInput](#seed-v1-ensurepaperinput)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+json_name: key
+go_name: Key</pre></td>
+</tr><tr>
+<td>publication_id</td>
+<td>string</td>
+<td><pre>
+json_name: publicationId
+go_name: PublicationId</pre></td>
+</tr><tr>
+<td>topic_id</td>
+<td>string</td>
+<td><pre>
+json_name: topicId
+go_name: TopicId</pre></td>
+</tr>
+</table>
+
+**Output:** [seed.v1.Ensured](#seed-v1-ensured)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>id</td>
+<td>string</td>
+<td><pre>
+The server's id; empty for a vote, which is keyed by its prop and voter.<br>
+
+json_name: id
+go_name: Id</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+The kind and the dataset's key: "user/dana".<br>
+
+json_name: key
+go_name: Key</pre></td>
+</tr><tr>
+<td>outcome</td>
+<td><a href="#seed-v1-outcome">seed.v1.Outcome</a></td>
+<td><pre>
+json_name: outcome
+go_name: Outcome</pre></td>
+</tr>
+</table>
+
+**Defaults:**
+
+<table>
+<tr><th>Name</th><th>Value</th></tr>
+<tr><td>retry_policy.max_attempts</td><td>10</td></tr>
+<tr><td>retry_policy.max_interval</td><td>1 minute</td></tr>
+<tr><td>start_to_close_timeout</td><td>1 minute</td></tr>
+</table> 
+
+---
+<a name="seed-v1-ensureprop-activity"></a>
+### seed.v1.EnsureProp
+
+<pre>
+EnsureProp lists the topic's props and matches type, description and the
+author's key id; it creates the prop, signed by the author, only when
+none matches.
+</pre>
+
+**Input:** [seed.v1.EnsurePropInput](#seed-v1-ensurepropinput)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+json_name: key
+go_name: Key</pre></td>
+</tr><tr>
+<td>topic_id</td>
+<td>string</td>
+<td><pre>
+json_name: topicId
+go_name: TopicId</pre></td>
+</tr>
+</table>
+
+**Output:** [seed.v1.Ensured](#seed-v1-ensured)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>id</td>
+<td>string</td>
+<td><pre>
+The server's id; empty for a vote, which is keyed by its prop and voter.<br>
+
+json_name: id
+go_name: Id</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+The kind and the dataset's key: "user/dana".<br>
+
+json_name: key
+go_name: Key</pre></td>
+</tr><tr>
+<td>outcome</td>
+<td><a href="#seed-v1-outcome">seed.v1.Outcome</a></td>
+<td><pre>
+json_name: outcome
+go_name: Outcome</pre></td>
+</tr>
+</table>
+
+**Defaults:**
+
+<table>
+<tr><th>Name</th><th>Value</th></tr>
+<tr><td>retry_policy.max_attempts</td><td>10</td></tr>
+<tr><td>retry_policy.max_interval</td><td>1 minute</td></tr>
+<tr><td>start_to_close_timeout</td><td>1 minute</td></tr>
+</table> 
+
+---
+<a name="seed-v1-setvote-activity"></a>
+### seed.v1.SetVote
+
+<pre>
+SetVote reads the voter's vote on the prop and sets it, signed by the
+voter, only when it is absent or differs.
+</pre>
+
+**Input:** [seed.v1.SetVoteInput](#seed-v1-setvoteinput)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+json_name: key
+go_name: Key</pre></td>
+</tr><tr>
+<td>prop_id</td>
+<td>string</td>
+<td><pre>
+json_name: propId
+go_name: PropId</pre></td>
+</tr><tr>
+<td>topic_id</td>
+<td>string</td>
+<td><pre>
+json_name: topicId
+go_name: TopicId</pre></td>
+</tr>
+</table>
+
+**Output:** [seed.v1.Ensured](#seed-v1-ensured)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>id</td>
+<td>string</td>
+<td><pre>
+The server's id; empty for a vote, which is keyed by its prop and voter.<br>
+
+json_name: id
+go_name: Id</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+The kind and the dataset's key: "user/dana".<br>
+
+json_name: key
+go_name: Key</pre></td>
+</tr><tr>
+<td>outcome</td>
+<td><a href="#seed-v1-outcome">seed.v1.Outcome</a></td>
+<td><pre>
+json_name: outcome
+go_name: Outcome</pre></td>
+</tr>
+</table>
+
+**Defaults:**
+
+<table>
+<tr><th>Name</th><th>Value</th></tr>
+<tr><td>retry_policy.max_attempts</td><td>10</td></tr>
+<tr><td>retry_policy.max_interval</td><td>1 minute</td></tr>
+<tr><td>start_to_close_timeout</td><td>1 minute</td></tr>
+</table>   
+
+<a name="seed-v1-messages"></a>
+## Messages
+
+<a name="seed-v1-datasetindex"></a>
+### seed.v1.DatasetIndex
+
+<pre>
+DatasetIndex is a dataset's keys and the references between them. A key is
+the dataset's own name for a record, unique within its kind; the server
+mints every id.
+</pre>
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>papers</td>
+<td><a href="#seed-v1-paperentry">seed.v1.PaperEntry</a></td>
+<td><pre>
+json_name: papers
+go_name: Papers</pre></td>
+</tr><tr>
+<td>props</td>
+<td><a href="#seed-v1-propentry">seed.v1.PropEntry</a></td>
+<td><pre>
+json_name: props
+go_name: Props</pre></td>
+</tr><tr>
+<td>publications</td>
+<td>string</td>
+<td><pre>
+json_name: publications
+go_name: Publications</pre></td>
+</tr><tr>
+<td>topics</td>
+<td>string</td>
+<td><pre>
+json_name: topics
+go_name: Topics</pre></td>
+</tr><tr>
+<td>users</td>
+<td>string</td>
+<td><pre>
+json_name: users
+go_name: Users</pre></td>
+</tr><tr>
+<td>votes</td>
+<td><a href="#seed-v1-voteentry">seed.v1.VoteEntry</a></td>
+<td><pre>
+json_name: votes
+go_name: Votes</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-ensureinput"></a>
+### seed.v1.EnsureInput
+
+<pre>
+EnsureInput names one record of a kind that references nothing the
+server has minted.
+</pre>
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+json_name: key
+go_name: Key</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-ensurepaperinput"></a>
+### seed.v1.EnsurePaperInput
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+json_name: key
+go_name: Key</pre></td>
+</tr><tr>
+<td>publication_id</td>
+<td>string</td>
+<td><pre>
+json_name: publicationId
+go_name: PublicationId</pre></td>
+</tr><tr>
+<td>topic_id</td>
+<td>string</td>
+<td><pre>
+json_name: topicId
+go_name: TopicId</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-ensurepropinput"></a>
+### seed.v1.EnsurePropInput
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+json_name: key
+go_name: Key</pre></td>
+</tr><tr>
+<td>topic_id</td>
+<td>string</td>
+<td><pre>
+json_name: topicId
+go_name: TopicId</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-ensured"></a>
+### seed.v1.Ensured
+
+<pre>
+Ensured is one record after its activity.
+</pre>
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>id</td>
+<td>string</td>
+<td><pre>
+The server's id; empty for a vote, which is keyed by its prop and voter.<br>
+
+json_name: id
+go_name: Id</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+The kind and the dataset's key: "user/dana".<br>
+
+json_name: key
+go_name: Key</pre></td>
+</tr><tr>
+<td>outcome</td>
+<td><a href="#seed-v1-outcome">seed.v1.Outcome</a></td>
+<td><pre>
+json_name: outcome
+go_name: Outcome</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-environment"></a>
+### seed.v1.Environment
+
+<pre>
+Environment is the environment a worker serves, injected at its start.
+LoadDataset's input asserts it, so a start sent to another environment's
+namespace fails before any write.
+</pre>
+
+<table>
+<tr><th>Value</th><th>Description</th></tr>
+<tr>
+<td>ENVIRONMENT_UNSPECIFIED</td>
+<td></td>
+</tr><tr>
+<td>ENVIRONMENT_STAGING</td>
+<td></td>
+</tr><tr>
+<td>ENVIRONMENT_PRODUCTION</td>
+<td></td>
+</tr>
+</table>
+
+<a name="seed-v1-indexdatasetinput"></a>
+### seed.v1.IndexDatasetInput
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-loaddatasetinput"></a>
+### seed.v1.LoadDatasetInput
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+A directory of the worker's datasets, datasets/<dataset>/.<br>
+
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>environment</td>
+<td><a href="#seed-v1-environment">seed.v1.Environment</a></td>
+<td><pre>
+json_name: environment
+go_name: Environment</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-loaddatasetoutput"></a>
+### seed.v1.LoadDatasetOutput
+
+<pre>
+LoadDatasetOutput reports each kind's records, so a second run reads as
+all OUTCOME_FOUND.
+</pre>
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>papers</td>
+<td><a href="#seed-v1-loaded">seed.v1.Loaded</a></td>
+<td><pre>
+Publications and papers.<br>
+
+json_name: papers
+go_name: Papers</pre></td>
+</tr><tr>
+<td>props</td>
+<td><a href="#seed-v1-loaded">seed.v1.Loaded</a></td>
+<td><pre>
+Props and votes.<br>
+
+json_name: props
+go_name: Props</pre></td>
+</tr><tr>
+<td>topics</td>
+<td><a href="#seed-v1-loaded">seed.v1.Loaded</a></td>
+<td><pre>
+json_name: topics
+go_name: Topics</pre></td>
+</tr><tr>
+<td>users</td>
+<td><a href="#seed-v1-loaded">seed.v1.Loaded</a></td>
+<td><pre>
+json_name: users
+go_name: Users</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-loadpropsandvotesinput"></a>
+### seed.v1.LoadPropsAndVotesInput
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>props</td>
+<td><a href="#seed-v1-propentry">seed.v1.PropEntry</a></td>
+<td><pre>
+json_name: props
+go_name: Props</pre></td>
+</tr><tr>
+<td>topics</td>
+<td><a href="#seed-v1-loaded">seed.v1.Loaded</a></td>
+<td><pre>
+json_name: topics
+go_name: Topics</pre></td>
+</tr><tr>
+<td>votes</td>
+<td><a href="#seed-v1-voteentry">seed.v1.VoteEntry</a></td>
+<td><pre>
+json_name: votes
+go_name: Votes</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-loadpublicationsandpapersinput"></a>
+### seed.v1.LoadPublicationsAndPapersInput
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>papers</td>
+<td><a href="#seed-v1-paperentry">seed.v1.PaperEntry</a></td>
+<td><pre>
+json_name: papers
+go_name: Papers</pre></td>
+</tr><tr>
+<td>publications</td>
+<td>string</td>
+<td><pre>
+json_name: publications
+go_name: Publications</pre></td>
+</tr><tr>
+<td>topics</td>
+<td><a href="#seed-v1-loaded">seed.v1.Loaded</a></td>
+<td><pre>
+LoadTopics' output, which resolves each paper's topic.<br>
+
+json_name: topics
+go_name: Topics</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-loadtopicsinput"></a>
+### seed.v1.LoadTopicsInput
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>topics</td>
+<td>string</td>
+<td><pre>
+json_name: topics
+go_name: Topics</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-loadusersinput"></a>
+### seed.v1.LoadUsersInput
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>users</td>
+<td>string</td>
+<td><pre>
+json_name: users
+go_name: Users</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-loaded"></a>
+### seed.v1.Loaded
+
+<pre>
+Loaded is what a child did, one entry per record, in the order it wrote
+them.
+</pre>
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>items</td>
+<td><a href="#seed-v1-ensured">seed.v1.Ensured</a></td>
+<td><pre>
+json_name: items
+go_name: Items</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-outcome"></a>
+### seed.v1.Outcome
+
+<pre>
+Outcome is what an activity did to one record.
+</pre>
+
+<table>
+<tr><th>Value</th><th>Description</th></tr>
+<tr>
+<td>OUTCOME_UNSPECIFIED</td>
+<td></td>
+</tr><tr>
+<td>OUTCOME_CREATED</td>
+<td><pre>
+It wrote the record.
+</pre></td>
+</tr><tr>
+<td>OUTCOME_FOUND</td>
+<td><pre>
+The record was already there as the dataset holds it; nothing written.
+</pre></td>
+</tr><tr>
+<td>OUTCOME_UPDATED</td>
+<td><pre>
+An upserted record differed and was written again.
+</pre></td>
+</tr>
+</table>
+
+<a name="seed-v1-paperentry"></a>
+### seed.v1.PaperEntry
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+json_name: key
+go_name: Key</pre></td>
+</tr><tr>
+<td>publication</td>
+<td>string</td>
+<td><pre>
+json_name: publication
+go_name: Publication</pre></td>
+</tr><tr>
+<td>topic</td>
+<td>string</td>
+<td><pre>
+json_name: topic
+go_name: Topic</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-propentry"></a>
+### seed.v1.PropEntry
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+json_name: key
+go_name: Key</pre></td>
+</tr><tr>
+<td>topic</td>
+<td>string</td>
+<td><pre>
+json_name: topic
+go_name: Topic</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-setvoteinput"></a>
+### seed.v1.SetVoteInput
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+json_name: key
+go_name: Key</pre></td>
+</tr><tr>
+<td>prop_id</td>
+<td>string</td>
+<td><pre>
+json_name: propId
+go_name: PropId</pre></td>
+</tr><tr>
+<td>topic_id</td>
+<td>string</td>
+<td><pre>
+json_name: topicId
+go_name: TopicId</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-voteentry"></a>
+### seed.v1.VoteEntry
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+json_name: key
+go_name: Key</pre></td>
+</tr><tr>
+<td>prop</td>
+<td>string</td>
+<td><pre>
+json_name: prop
+go_name: Prop</pre></td>
+</tr><tr>
+<td>topic</td>
+<td>string</td>
+<td><pre>
+json_name: topic
+go_name: Topic</pre></td>
+</tr>
+</table>
+
