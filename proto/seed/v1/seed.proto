@@ -77,9 +77,11 @@ service Seed {
     };
   }
 
-  // IndexDataset reads the dataset the worker was built with and returns its
-  // keys and the references between them. Seed.UnknownDataset when the
-  // worker holds no such version.
+  // IndexDataset reads the dataset the worker was built with and returns the
+  // keys and references of what a load writes: every record but the excluded
+  // users and what depends on them, which it lists. Seed.UnknownDataset when
+  // the worker holds no such version, Seed.UnknownKey when an excluded key is
+  // not one of its users.
   rpc IndexDataset(IndexDatasetInput) returns (DatasetIndex) {
     option (temporal.v1.activity) = {
       name: "seed.v1.IndexDataset"
@@ -118,10 +120,10 @@ service Seed {
     };
   }
 
-  // EnsurePublication posts the DOI or PMID; the API returns the publication
-  // already holding either one, and asks its bibliographic provider only
-  // when none does.
-  rpc EnsurePublication(EnsureInput) returns (Ensured) {
+  // EnsurePublication posts the DOI or PMID, signed in as the user the input
+  // names; the API returns the publication already holding either one, and
+  // asks its bibliographic provider only when none does.
+  rpc EnsurePublication(EnsurePublicationInput) returns (Ensured) {
     option (temporal.v1.activity) = {
       name: "seed.v1.EnsurePublication"
       start_to_close_timeout: {seconds: 120}
@@ -191,12 +193,20 @@ enum Outcome {
   OUTCOME_FOUND = 2;
   // An upserted record differed and was written again.
   OUTCOME_UPDATED = 3;
+  // The load dropped the record because it is, or depends on, an excluded
+  // member; nothing written.
+  OUTCOME_EXCLUDED = 4;
 }
 
 message LoadDatasetInput {
   // A directory of the worker's datasets, datasets/<dataset>/.
   string dataset = 1;
   Environment environment = 2;
+  // The dataset keys of the users a review rejected. The load drops each, and
+  // every record that is or depends on one: their topics, papers, props and
+  // votes, what is on a dropped topic, and a publication only dropped papers
+  // include. A key that is not one of the dataset's users fails the load.
+  repeated string exclude_users = 3;
 }
 
 // LoadDatasetOutput reports each kind's records, so a second run reads as
@@ -208,22 +218,37 @@ message LoadDatasetOutput {
   Loaded papers = 3;
   // Props and votes.
   Loaded props = 4;
+  // The records the load dropped, each OUTCOME_EXCLUDED with no id.
+  Loaded excluded = 5;
 }
 
 message IndexDatasetInput {
   string dataset = 1;
+  // As LoadDatasetInput.exclude_users.
+  repeated string exclude_users = 2;
 }
 
-// DatasetIndex is a dataset's keys and the references between them. A key is
-// the dataset's own name for a record, unique within its kind; the server
-// mints every id.
+// DatasetIndex is the keys of the records a load writes and the references
+// between them: a dataset's records less the excluded users and what depends
+// on them. A key is the dataset's own name for a record, unique within its
+// kind; the server mints every id.
 message DatasetIndex {
   repeated string users = 1;
   repeated string topics = 2;
-  repeated string publications = 3;
+  repeated PublicationEntry publications = 3;
   repeated PaperEntry papers = 4;
   repeated PropEntry props = 5;
   repeated VoteEntry votes = 6;
+  // One entry per dropped record, in file order: key "<kind>/<key>", no id,
+  // OUTCOME_EXCLUDED.
+  repeated Ensured excluded = 7;
+}
+
+message PublicationEntry {
+  string key = 1;
+  // The user whose session the unsigned create is sent with: the author of
+  // the first kept paper that includes it.
+  string as_user = 2;
 }
 
 message PaperEntry {
@@ -255,7 +280,7 @@ message LoadTopicsInput {
 
 message LoadPublicationsAndPapersInput {
   string dataset = 1;
-  repeated string publications = 2;
+  repeated PublicationEntry publications = 2;
   repeated PaperEntry papers = 3;
   // LoadTopics' output, which resolves each paper's topic.
   Loaded topics = 4;
@@ -274,7 +299,7 @@ message Loaded {
   repeated Ensured items = 1;
 }
 
-// Ensured is one record after its activity.
+// Ensured is one record after its activity, or dropped from the load.
 message Ensured {
   // The kind and the dataset's key: "user/dana".
   string key = 1;
@@ -288,6 +313,13 @@ message Ensured {
 message EnsureInput {
   string dataset = 1;
   string key = 2;
+}
+
+message EnsurePublicationInput {
+  string dataset = 1;
+  string key = 2;
+  // The dataset key of the user to sign in as.
+  string as_user = 3;
 }
 
 message EnsurePaperInput {

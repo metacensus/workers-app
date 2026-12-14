@@ -22,6 +22,7 @@
     - [seed.v1.EnsureInput](#seed-v1-ensureinput)
     - [seed.v1.EnsurePaperInput](#seed-v1-ensurepaperinput)
     - [seed.v1.EnsurePropInput](#seed-v1-ensurepropinput)
+    - [seed.v1.EnsurePublicationInput](#seed-v1-ensurepublicationinput)
     - [seed.v1.Ensured](#seed-v1-ensured)
     - [seed.v1.Environment](#seed-v1-environment)
     - [seed.v1.IndexDatasetInput](#seed-v1-indexdatasetinput)
@@ -35,6 +36,7 @@
     - [seed.v1.Outcome](#seed-v1-outcome)
     - [seed.v1.PaperEntry](#seed-v1-paperentry)
     - [seed.v1.PropEntry](#seed-v1-propentry)
+    - [seed.v1.PublicationEntry](#seed-v1-publicationentry)
     - [seed.v1.SetVoteInput](#seed-v1-setvoteinput)
     - [seed.v1.VoteEntry](#seed-v1-voteentry)
 
@@ -104,6 +106,17 @@ go_name: Dataset</pre></td>
 <td><pre>
 json_name: environment
 go_name: Environment</pre></td>
+</tr><tr>
+<td>exclude_users</td>
+<td>string</td>
+<td><pre>
+The dataset keys of the users a review rejected. The load drops each, and
+every record that is or depends on one: their topics, papers, props and
+votes, what is on a dropped topic, and a publication only dropped papers
+include. A key that is not one of the dataset's users fails the load.<br>
+
+json_name: excludeUsers
+go_name: ExcludeUsers</pre></td>
 </tr>
 </table>
 
@@ -116,6 +129,14 @@ go_name: Environment</pre></td>
 <th>Description</th>
 </tr>
 <tr>
+<td>excluded</td>
+<td><a href="#seed-v1-loaded">seed.v1.Loaded</a></td>
+<td><pre>
+The records the load dropped, each OUTCOME_EXCLUDED with no id.<br>
+
+json_name: excluded
+go_name: Excluded</pre></td>
+</tr><tr>
 <td>papers</td>
 <td><a href="#seed-v1-loaded">seed.v1.Loaded</a></td>
 <td><pre>
@@ -298,7 +319,7 @@ json_name: papers
 go_name: Papers</pre></td>
 </tr><tr>
 <td>publications</td>
-<td>string</td>
+<td><a href="#seed-v1-publicationentry">seed.v1.PublicationEntry</a></td>
 <td><pre>
 json_name: publications
 go_name: Publications</pre></td>
@@ -414,9 +435,11 @@ go_name: Items</pre></td>
 ### seed.v1.IndexDataset
 
 <pre>
-IndexDataset reads the dataset the worker was built with and returns its
-keys and the references between them. Seed.UnknownDataset when the
-worker holds no such version.
+IndexDataset reads the dataset the worker was built with and returns the
+keys and references of what a load writes: every record but the excluded
+users and what depends on them, which it lists. Seed.UnknownDataset when
+the worker holds no such version, Seed.UnknownKey when an excluded key is
+not one of its users.
 </pre>
 
 **Input:** [seed.v1.IndexDatasetInput](#seed-v1-indexdatasetinput)
@@ -433,6 +456,14 @@ worker holds no such version.
 <td><pre>
 json_name: dataset
 go_name: Dataset</pre></td>
+</tr><tr>
+<td>exclude_users</td>
+<td>string</td>
+<td><pre>
+As LoadDatasetInput.exclude_users.<br>
+
+json_name: excludeUsers
+go_name: ExcludeUsers</pre></td>
 </tr>
 </table>
 
@@ -445,6 +476,15 @@ go_name: Dataset</pre></td>
 <th>Description</th>
 </tr>
 <tr>
+<td>excluded</td>
+<td><a href="#seed-v1-ensured">seed.v1.Ensured</a></td>
+<td><pre>
+One entry per dropped record, in file order: key "<kind>/<key>", no id,
+OUTCOME_EXCLUDED.<br>
+
+json_name: excluded
+go_name: Excluded</pre></td>
+</tr><tr>
 <td>papers</td>
 <td><a href="#seed-v1-paperentry">seed.v1.PaperEntry</a></td>
 <td><pre>
@@ -458,7 +498,7 @@ json_name: props
 go_name: Props</pre></td>
 </tr><tr>
 <td>publications</td>
-<td>string</td>
+<td><a href="#seed-v1-publicationentry">seed.v1.PublicationEntry</a></td>
 <td><pre>
 json_name: publications
 go_name: Publications</pre></td>
@@ -646,12 +686,12 @@ go_name: Outcome</pre></td>
 ### seed.v1.EnsurePublication
 
 <pre>
-EnsurePublication posts the DOI or PMID; the API returns the publication
-already holding either one, and asks its bibliographic provider only
-when none does.
+EnsurePublication posts the DOI or PMID, signed in as the user the input
+names; the API returns the publication already holding either one, and
+asks its bibliographic provider only when none does.
 </pre>
 
-**Input:** [seed.v1.EnsureInput](#seed-v1-ensureinput)
+**Input:** [seed.v1.EnsurePublicationInput](#seed-v1-ensurepublicationinput)
 
 <table>
 <tr>
@@ -660,6 +700,14 @@ when none does.
 <th>Description</th>
 </tr>
 <tr>
+<td>as_user</td>
+<td>string</td>
+<td><pre>
+The dataset key of the user to sign in as.<br>
+
+json_name: asUser
+go_name: AsUser</pre></td>
+</tr><tr>
 <td>dataset</td>
 <td>string</td>
 <td><pre>
@@ -976,9 +1024,10 @@ go_name: Outcome</pre></td>
 ### seed.v1.DatasetIndex
 
 <pre>
-DatasetIndex is a dataset's keys and the references between them. A key is
-the dataset's own name for a record, unique within its kind; the server
-mints every id.
+DatasetIndex is the keys of the records a load writes and the references
+between them: a dataset's records less the excluded users and what depends
+on them. A key is the dataset's own name for a record, unique within its
+kind; the server mints every id.
 </pre>
 
 <table>
@@ -988,6 +1037,15 @@ mints every id.
 <th>Description</th>
 </tr>
 <tr>
+<td>excluded</td>
+<td><a href="#seed-v1-ensured">seed.v1.Ensured</a></td>
+<td><pre>
+One entry per dropped record, in file order: key "<kind>/<key>", no id,
+OUTCOME_EXCLUDED.<br>
+
+json_name: excluded
+go_name: Excluded</pre></td>
+</tr><tr>
 <td>papers</td>
 <td><a href="#seed-v1-paperentry">seed.v1.PaperEntry</a></td>
 <td><pre>
@@ -1001,7 +1059,7 @@ json_name: props
 go_name: Props</pre></td>
 </tr><tr>
 <td>publications</td>
-<td>string</td>
+<td><a href="#seed-v1-publicationentry">seed.v1.PublicationEntry</a></td>
 <td><pre>
 json_name: publications
 go_name: Publications</pre></td>
@@ -1129,11 +1187,45 @@ go_name: TopicId</pre></td>
 
 
 
+<a name="seed-v1-ensurepublicationinput"></a>
+### seed.v1.EnsurePublicationInput
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>as_user</td>
+<td>string</td>
+<td><pre>
+The dataset key of the user to sign in as.<br>
+
+json_name: asUser
+go_name: AsUser</pre></td>
+</tr><tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+json_name: key
+go_name: Key</pre></td>
+</tr>
+</table>
+
+
+
 <a name="seed-v1-ensured"></a>
 ### seed.v1.Ensured
 
 <pre>
-Ensured is one record after its activity.
+Ensured is one record after its activity, or dropped from the load.
 </pre>
 
 <table>
@@ -1207,6 +1299,14 @@ namespace fails before any write.
 <td><pre>
 json_name: dataset
 go_name: Dataset</pre></td>
+</tr><tr>
+<td>exclude_users</td>
+<td>string</td>
+<td><pre>
+As LoadDatasetInput.exclude_users.<br>
+
+json_name: excludeUsers
+go_name: ExcludeUsers</pre></td>
 </tr>
 </table>
 
@@ -1235,6 +1335,17 @@ go_name: Dataset</pre></td>
 <td><pre>
 json_name: environment
 go_name: Environment</pre></td>
+</tr><tr>
+<td>exclude_users</td>
+<td>string</td>
+<td><pre>
+The dataset keys of the users a review rejected. The load drops each, and
+every record that is or depends on one: their topics, papers, props and
+votes, what is on a dropped topic, and a publication only dropped papers
+include. A key that is not one of the dataset's users fails the load.<br>
+
+json_name: excludeUsers
+go_name: ExcludeUsers</pre></td>
 </tr>
 </table>
 
@@ -1255,6 +1366,14 @@ all OUTCOME_FOUND.
 <th>Description</th>
 </tr>
 <tr>
+<td>excluded</td>
+<td><a href="#seed-v1-loaded">seed.v1.Loaded</a></td>
+<td><pre>
+The records the load dropped, each OUTCOME_EXCLUDED with no id.<br>
+
+json_name: excluded
+go_name: Excluded</pre></td>
+</tr><tr>
 <td>papers</td>
 <td><a href="#seed-v1-loaded">seed.v1.Loaded</a></td>
 <td><pre>
@@ -1348,7 +1467,7 @@ json_name: papers
 go_name: Papers</pre></td>
 </tr><tr>
 <td>publications</td>
-<td>string</td>
+<td><a href="#seed-v1-publicationentry">seed.v1.PublicationEntry</a></td>
 <td><pre>
 json_name: publications
 go_name: Publications</pre></td>
@@ -1469,6 +1588,12 @@ The record was already there as the dataset holds it; nothing written.
 <td><pre>
 An upserted record differed and was written again.
 </pre></td>
+</tr><tr>
+<td>OUTCOME_EXCLUDED</td>
+<td><pre>
+The load dropped the record because it is, or depends on, an excluded
+member; nothing written.
+</pre></td>
 </tr>
 </table>
 
@@ -1525,6 +1650,35 @@ go_name: Key</pre></td>
 <td><pre>
 json_name: topic
 go_name: Topic</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-publicationentry"></a>
+### seed.v1.PublicationEntry
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>as_user</td>
+<td>string</td>
+<td><pre>
+The user whose session the unsigned create is sent with: the author of
+the first kept paper that includes it.<br>
+
+json_name: asUser
+go_name: AsUser</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+json_name: key
+go_name: Key</pre></td>
 </tr>
 </table>
 

@@ -3,11 +3,13 @@ package seed
 import (
 	"errors"
 	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 
 	"github.com/metacensus/workers-app/datasets"
+	pb "github.com/metacensus/workers-app/gen/seed/v1"
 )
 
 const (
@@ -163,38 +165,113 @@ func TestDatasets_Get_caches(t *testing.T) {
 	}
 }
 
+// reviewFiles is a dataset whose members depend on one another: dpyd is dana's
+// and tpmt omar's; "shared" is included by a paper of ravi's on dpyd and one
+// of lee's on tpmt; henricks only by dana's paper; kim only votes.
+func reviewFiles() map[string]string {
+	user := func(key string) string {
+		return `{"key": "` + key + `", "content": {"name": "` + key + `", "email": "` + key + `@example.org"}}`
+	}
+	return map[string]string{
+		"users.json": "[" + strings.Join([]string{user("dana"), user("omar"), user("lee"), user("ravi"), user("kim")}, ",") + "]",
+		"topics.json": `[
+		  {"key": "dpyd", "author": "dana", "content": {"name": "DPYD"}},
+		  {"key": "tpmt", "author": "omar", "content": {"name": "TPMT"}}]`,
+		"publications.json": `[
+		  {"key": "henricks", "doi": "10.1016/x"},
+		  {"key": "shared", "pmid": "1"},
+		  {"key": "tpmt-only", "pmid": "2"}]`,
+		"papers.json": `[
+		  {"key": "henricks-in-dpyd", "author": "dana", "topic": "dpyd", "publication": "henricks"},
+		  {"key": "shared-in-dpyd", "author": "ravi", "topic": "dpyd", "publication": "shared"},
+		  {"key": "shared-in-tpmt", "author": "lee", "topic": "tpmt", "publication": "shared"},
+		  {"key": "only-in-tpmt", "author": "lee", "topic": "tpmt", "publication": "tpmt-only"}]`,
+		"props.json": `[
+		  {"key": "genotype", "author": "dana", "topic": "dpyd", "content": {"type": "Statement", "description": "Genotype first."}},
+		  {"key": "dosing", "author": "lee", "topic": "tpmt", "content": {"type": "Statement", "description": "Dose by genotype."}}]`,
+		"votes.json": `[
+		  {"key": "omar-on-genotype", "voter": "omar", "topic": "dpyd", "prop": "genotype", "content": {"position": "For"}},
+		  {"key": "lee-on-genotype", "voter": "lee", "topic": "dpyd", "prop": "genotype", "content": {"position": "For"}},
+		  {"key": "dana-on-dosing", "voter": "dana", "topic": "tpmt", "prop": "dosing", "content": {"position": "For"}},
+		  {"key": "kim-on-dosing", "voter": "kim", "topic": "tpmt", "prop": "dosing", "content": {"position": "For"}}]`,
+	}
+}
+
 func TestDataset_Index(t *testing.T) {
+	type want struct {
+		users, topics, publications, papers, props, votes, excluded []string
+	}
+	all := want{
+		users:        []string{"dana", "omar", "lee", "ravi", "kim"},
+		topics:       []string{"dpyd", "tpmt"},
+		publications: []string{"henricks:dana", "shared:ravi", "tpmt-only:lee"},
+		papers:       []string{"henricks-in-dpyd", "shared-in-dpyd", "shared-in-tpmt", "only-in-tpmt"},
+		props:        []string{"genotype", "dosing"},
+		votes:        []string{"omar-on-genotype", "lee-on-genotype", "dana-on-dosing", "kim-on-dosing"},
+	}
 	tests := []struct {
-		name  string
-		files map[string]string
-		check func(t *testing.T, d *Dataset)
+		name    string
+		files   map[string]string
+		exclude []string
+		want    want
+		wantErr error
 	}{
-		{name: "success - keys and references in file order", files: validFiles(), check: func(t *testing.T, d *Dataset) {
-			idx := d.Index()
-			if got := strings.Join(idx.GetUsers(), ","); got != "dana,omar" {
-				t.Errorf("users = %s", got)
-			}
-			if got := strings.Join(idx.GetTopics(), ","); got != "dpyd" {
-				t.Errorf("topics = %s", got)
-			}
-			if got := strings.Join(idx.GetPublications(), ","); got != "henricks" {
-				t.Errorf("publications = %s", got)
-			}
-			if p := idx.GetPapers(); len(p) != 1 || p[0].GetKey() != "henricks-in-dpyd" || p[0].GetTopic() != "dpyd" || p[0].GetPublication() != "henricks" {
-				t.Errorf("papers = %v", p)
-			}
-			if p := idx.GetProps(); len(p) != 1 || p[0].GetKey() != "genotype" || p[0].GetTopic() != "dpyd" {
-				t.Errorf("props = %v", p)
-			}
-			if v := idx.GetVotes(); len(v) != 1 || v[0].GetKey() != "omar-on-genotype" || v[0].GetTopic() != "dpyd" || v[0].GetProp() != "genotype" {
-				t.Errorf("votes = %v", v)
-			}
-		}},
-		{name: "success - an empty dataset has an empty index", files: map[string]string{}, check: func(t *testing.T, d *Dataset) {
-			if idx := d.Index(); len(idx.GetUsers())+len(idx.GetPapers())+len(idx.GetVotes()) != 0 {
-				t.Errorf("index = %v", idx)
-			}
-		}},
+		{name: "success - no exclusion keeps every record", files: reviewFiles(), want: all},
+		{
+			name: "success - a voter drops only their votes and themselves", files: reviewFiles(), exclude: []string{"kim"},
+			want: want{
+				users: []string{"dana", "omar", "lee", "ravi"}, topics: all.topics, publications: all.publications,
+				papers: all.papers, props: all.props, votes: []string{"omar-on-genotype", "lee-on-genotype", "dana-on-dosing"},
+				excluded: []string{"user/kim", "vote/kim-on-dosing"},
+			},
+		},
+		{
+			name: "success - a topic author drops the topic, what is on it and the publications only its papers include", files: reviewFiles(), exclude: []string{"dana"},
+			want: want{
+				users: []string{"omar", "lee", "ravi", "kim"}, topics: []string{"tpmt"},
+				publications: []string{"shared:lee", "tpmt-only:lee"},
+				papers:       []string{"shared-in-tpmt", "only-in-tpmt"}, props: []string{"dosing"},
+				votes: []string{"kim-on-dosing"},
+				excluded: []string{
+					"user/dana", "topic/dpyd", "publication/henricks", "paper/henricks-in-dpyd", "paper/shared-in-dpyd",
+					"prop/genotype", "vote/omar-on-genotype", "vote/lee-on-genotype", "vote/dana-on-dosing",
+				},
+			},
+		},
+		{
+			name: "success - a paper author moves the publication to the next kept paper's author", files: reviewFiles(), exclude: []string{"ravi"},
+			want: want{
+				users: []string{"dana", "omar", "lee", "kim"}, topics: all.topics,
+				publications: []string{"henricks:dana", "shared:lee", "tpmt-only:lee"},
+				papers:       []string{"henricks-in-dpyd", "shared-in-tpmt", "only-in-tpmt"}, props: all.props, votes: all.votes,
+				excluded: []string{"user/ravi", "paper/shared-in-dpyd"},
+			},
+		},
+		{
+			name: "success - an author of a topic, a paper and a vote drops all three", files: reviewFiles(), exclude: []string{"omar"},
+			want: want{
+				users: []string{"dana", "lee", "ravi", "kim"}, topics: []string{"dpyd"},
+				publications: []string{"henricks:dana", "shared:ravi"},
+				papers:       []string{"henricks-in-dpyd", "shared-in-dpyd"}, props: []string{"genotype"},
+				votes: []string{"lee-on-genotype"},
+				excluded: []string{
+					"user/omar", "topic/tpmt", "publication/tpmt-only", "paper/shared-in-tpmt", "paper/only-in-tpmt",
+					"prop/dosing", "vote/omar-on-genotype", "vote/dana-on-dosing", "vote/kim-on-dosing",
+				},
+			},
+		},
+		{
+			name: "success - a key excluded twice is dropped once", files: reviewFiles(), exclude: []string{"kim", "kim"},
+			want: want{
+				users: []string{"dana", "omar", "lee", "ravi"}, topics: all.topics, publications: all.publications,
+				papers: all.papers, props: all.props, votes: []string{"omar-on-genotype", "lee-on-genotype", "dana-on-dosing"},
+				excluded: []string{"user/kim", "vote/kim-on-dosing"},
+			},
+		},
+		{name: "error - an unknown key is ErrUnknownKey", files: reviewFiles(), exclude: []string{"kim", "nobody"}, wantErr: ErrUnknownKey},
+		{name: "error - a topic key is not a user", files: reviewFiles(), exclude: []string{"dpyd"}, wantErr: ErrUnknownKey},
+		{name: "success - an empty dataset has an empty index", files: map[string]string{}, want: want{}},
+		{name: "error - an empty dataset has no user to exclude", files: map[string]string{}, exclude: []string{"dana"}, wantErr: ErrUnknownKey},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -206,7 +283,51 @@ func TestDataset_Index(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			tt.check(t, d)
+			idx, err := d.Index(tt.exclude)
+			if tt.wantErr != nil {
+				if !errors.Is(err, tt.wantErr) {
+					t.Fatalf("err = %v, want %v", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Index: %v", err)
+			}
+			var pubs, papers, props, votes, excluded []string
+			for _, p := range idx.GetPublications() {
+				pubs = append(pubs, p.GetKey()+":"+p.GetAsUser())
+			}
+			for _, p := range idx.GetPapers() {
+				papers = append(papers, p.GetKey())
+			}
+			for _, p := range idx.GetProps() {
+				props = append(props, p.GetKey())
+			}
+			for _, v := range idx.GetVotes() {
+				votes = append(votes, v.GetKey())
+			}
+			for _, e := range idx.GetExcluded() {
+				if e.GetId() != "" || e.GetOutcome() != pb.Outcome_OUTCOME_EXCLUDED {
+					t.Errorf("excluded entry %v is not an id-less OUTCOME_EXCLUDED", e)
+				}
+				excluded = append(excluded, e.GetKey())
+			}
+			for name, pair := range map[string][2][]string{
+				"users": {idx.GetUsers(), tt.want.users}, "topics": {idx.GetTopics(), tt.want.topics},
+				"publications": {pubs, tt.want.publications}, "papers": {papers, tt.want.papers},
+				"props": {props, tt.want.props}, "votes": {votes, tt.want.votes},
+				"excluded": {excluded, tt.want.excluded},
+			} {
+				if !slices.Equal(pair[0], pair[1]) {
+					t.Errorf("%s = %v, want %v", name, pair[0], pair[1])
+				}
+			}
+			// Everything the dataset holds is either loaded or dropped, once.
+			total := len(d.Users) + len(d.Topics) + len(d.Publications) + len(d.Papers) + len(d.Props) + len(d.Votes)
+			kept := len(idx.GetUsers()) + len(idx.GetTopics()) + len(idx.GetPublications()) + len(idx.GetPapers()) + len(idx.GetProps()) + len(idx.GetVotes())
+			if kept+len(idx.GetExcluded()) != total {
+				t.Errorf("kept %d + excluded %d != %d records", kept, len(idx.GetExcluded()), total)
+			}
 		})
 	}
 }

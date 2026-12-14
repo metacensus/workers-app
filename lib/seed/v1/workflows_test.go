@@ -2,6 +2,7 @@ package seed_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -62,6 +63,12 @@ func propInput(key, topicID string) any {
 	})
 }
 
+func publicationInput(key, asUser string) any {
+	return mock.MatchedBy(func(r *pb.EnsurePublicationInput) bool {
+		return r.GetDataset() == testDataset && r.GetKey() == key && r.GetAsUser() == asUser
+	})
+}
+
 func voteInput(key, topicID, propID string) any {
 	return mock.MatchedBy(func(r *pb.SetVoteInput) bool {
 		return r.GetDataset() == testDataset && r.GetKey() == key &&
@@ -76,7 +83,7 @@ func datasetIndex() *pb.DatasetIndex {
 	return &pb.DatasetIndex{
 		Users:        []string{"dana", "omar"},
 		Topics:       []string{"dpyd"},
-		Publications: []string{"henricks"},
+		Publications: []*pb.PublicationEntry{{Key: "henricks", AsUser: "dana"}},
 		Papers:       []*pb.PaperEntry{{Key: "henricks-in-dpyd", Topic: "dpyd", Publication: "henricks"}},
 		Props:        []*pb.PropEntry{{Key: "genotype-first", Topic: "dpyd"}},
 		Votes:        []*pb.VoteEntry{{Key: "omar-on-genotype-first", Topic: "dpyd", Prop: "genotype-first"}},
@@ -93,7 +100,7 @@ func expectUsersAndTopics(m *mocks.MockSeedActivities, outcome pb.Outcome) {
 }
 
 func expectPublicationsAndPapers(m *mocks.MockSeedActivities, outcome pb.Outcome) {
-	m.EXPECT().EnsurePublication(mock.Anything, ensureInput("henricks")).Return(ensured("publication", "henricks", pubID, outcome), nil).Once()
+	m.EXPECT().EnsurePublication(mock.Anything, publicationInput("henricks", "dana")).Return(ensured("publication", "henricks", pubID, outcome), nil).Once()
 	m.EXPECT().EnsurePaper(mock.Anything, paperInput("henricks-in-dpyd", topicID, pubID)).Return(ensured("paper", "henricks-in-dpyd", paperID, outcome), nil).Once()
 }
 
@@ -118,6 +125,7 @@ func loadedDataset(outcome pb.Outcome) *pb.LoadDatasetOutput {
 			ensured("prop", "genotype-first", propID, outcome),
 			ensured("vote", "omar-on-genotype-first", "", outcome),
 		),
+		Excluded: loaded(),
 	}
 }
 
@@ -253,7 +261,7 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging},
 			setup: func(m *mocks.MockSeedActivities) {
 				expectUsersAndTopics(m, pb.Outcome_OUTCOME_CREATED)
-				m.EXPECT().EnsurePublication(mock.Anything, ensureInput("henricks")).
+				m.EXPECT().EnsurePublication(mock.Anything, publicationInput("henricks", "dana")).
 					Return(nil, failure(seed.ErrTypeInvalid)).Once()
 				expectPropsAndVotes(m, pb.Outcome_OUTCOME_CREATED)
 			},
@@ -281,7 +289,7 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 				m.EXPECT().IndexDataset(mock.Anything, mock.Anything).Return(index, nil).Once()
 				m.EXPECT().EnsureUser(mock.Anything, mock.Anything).Return(ensured("user", "dana", danaID, pb.Outcome_OUTCOME_CREATED), nil).Twice()
 				m.EXPECT().EnsureTopic(mock.Anything, ensureInput("dpyd")).Return(ensured("topic", "dpyd", topicID, pb.Outcome_OUTCOME_CREATED), nil).Once()
-				m.EXPECT().EnsurePublication(mock.Anything, ensureInput("henricks")).Return(ensured("publication", "henricks", pubID, pb.Outcome_OUTCOME_CREATED), nil).Once()
+				m.EXPECT().EnsurePublication(mock.Anything, publicationInput("henricks", "dana")).Return(ensured("publication", "henricks", pubID, pb.Outcome_OUTCOME_CREATED), nil).Once()
 				expectPropsAndVotes(m, pb.Outcome_OUTCOME_CREATED)
 			},
 			wantErrType: seed.ErrTypeUnknownKey,
@@ -296,6 +304,51 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 				expectPropsAndVotes(m, pb.Outcome_OUTCOME_CREATED)
 			},
 			want: loadedDataset(pb.Outcome_OUTCOME_CREATED),
+		},
+		{
+			name:      "success - excluded users reach the index and its drops are reported",
+			workerEnv: staging,
+			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, ExcludeUsers: []string{"omar"}},
+			setup: func(m *mocks.MockSeedActivities) {
+				index := datasetIndex()
+				index.Users = []string{"dana"}
+				index.Votes = nil
+				index.Excluded = []*pb.Ensured{
+					ensured("user", "omar", "", pb.Outcome_OUTCOME_EXCLUDED),
+					ensured("vote", "omar-on-genotype-first", "", pb.Outcome_OUTCOME_EXCLUDED),
+				}
+				m.EXPECT().IndexDataset(mock.Anything, mock.MatchedBy(func(r *pb.IndexDatasetInput) bool {
+					return r.GetDataset() == testDataset && slices.Equal(r.GetExcludeUsers(), []string{"omar"})
+				})).Return(index, nil).Once()
+				m.EXPECT().EnsureUser(mock.Anything, ensureInput("dana")).Return(ensured("user", "dana", danaID, pb.Outcome_OUTCOME_CREATED), nil).Once()
+				m.EXPECT().EnsureTopic(mock.Anything, ensureInput("dpyd")).Return(ensured("topic", "dpyd", topicID, pb.Outcome_OUTCOME_CREATED), nil).Once()
+				expectPublicationsAndPapers(m, pb.Outcome_OUTCOME_CREATED)
+				m.EXPECT().EnsureProp(mock.Anything, propInput("genotype-first", topicID)).Return(ensured("prop", "genotype-first", propID, pb.Outcome_OUTCOME_CREATED), nil).Once()
+			},
+			want: &pb.LoadDatasetOutput{
+				Users:  loaded(ensured("user", "dana", danaID, pb.Outcome_OUTCOME_CREATED)),
+				Topics: loaded(ensured("topic", "dpyd", topicID, pb.Outcome_OUTCOME_CREATED)),
+				Papers: loaded(
+					ensured("publication", "henricks", pubID, pb.Outcome_OUTCOME_CREATED),
+					ensured("paper", "henricks-in-dpyd", paperID, pb.Outcome_OUTCOME_CREATED),
+				),
+				Props: loaded(ensured("prop", "genotype-first", propID, pb.Outcome_OUTCOME_CREATED)),
+				Excluded: loaded(
+					ensured("user", "omar", "", pb.Outcome_OUTCOME_EXCLUDED),
+					ensured("vote", "omar-on-genotype-first", "", pb.Outcome_OUTCOME_EXCLUDED),
+				),
+			},
+		},
+		{
+			name:      "error - an excluded key the dataset does not hold fails before any write",
+			workerEnv: staging,
+			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, ExcludeUsers: []string{"nobody"}},
+			setup: func(m *mocks.MockSeedActivities) {
+				m.EXPECT().IndexDataset(mock.Anything, mock.MatchedBy(func(r *pb.IndexDatasetInput) bool {
+					return slices.Equal(r.GetExcludeUsers(), []string{"nobody"})
+				})).Return(nil, failure(seed.ErrTypeUnknownKey)).Once()
+			},
+			wantErrType: seed.ErrTypeUnknownKey,
 		},
 		{
 			name:      "success - second run finds every record",
@@ -440,10 +493,10 @@ func TestWorkflows_LoadPublicationsAndPapers(t *testing.T) {
 		{
 			name: "error - a publication fails and no paper is ensured",
 			input: &pb.LoadPublicationsAndPapersInput{
-				Dataset: testDataset, Publications: []string{"henricks"}, Papers: []*pb.PaperEntry{paper}, Topics: topics,
+				Dataset: testDataset, Publications: []*pb.PublicationEntry{{Key: "henricks", AsUser: "dana"}}, Papers: []*pb.PaperEntry{paper}, Topics: topics,
 			},
 			setup: func(m *mocks.MockSeedActivities) {
-				m.EXPECT().EnsurePublication(mock.Anything, ensureInput("henricks")).
+				m.EXPECT().EnsurePublication(mock.Anything, publicationInput("henricks", "dana")).
 					Return(nil, failure(seed.ErrTypeInvalid)).Once()
 			},
 			wantErrType: seed.ErrTypeInvalid,
@@ -451,11 +504,11 @@ func TestWorkflows_LoadPublicationsAndPapers(t *testing.T) {
 		{
 			name: "error - a paper names a topic the topics do not hold",
 			input: &pb.LoadPublicationsAndPapersInput{
-				Dataset: testDataset, Publications: []string{"henricks"}, Papers: []*pb.PaperEntry{paper},
+				Dataset: testDataset, Publications: []*pb.PublicationEntry{{Key: "henricks", AsUser: "dana"}}, Papers: []*pb.PaperEntry{paper},
 				Topics: loaded(ensured("topic", "other", "topic:other", pb.Outcome_OUTCOME_CREATED)),
 			},
 			setup: func(m *mocks.MockSeedActivities) {
-				m.EXPECT().EnsurePublication(mock.Anything, ensureInput("henricks")).Return(ensured("publication", "henricks", pubID, pb.Outcome_OUTCOME_CREATED), nil).Once()
+				m.EXPECT().EnsurePublication(mock.Anything, publicationInput("henricks", "dana")).Return(ensured("publication", "henricks", pubID, pb.Outcome_OUTCOME_CREATED), nil).Once()
 			},
 			wantErrType: seed.ErrTypeUnknownKey,
 		},
@@ -470,30 +523,49 @@ func TestWorkflows_LoadPublicationsAndPapers(t *testing.T) {
 		{
 			name: "error - a paper names a publication this child did not ensure",
 			input: &pb.LoadPublicationsAndPapersInput{
-				Dataset: testDataset, Publications: []string{"other"},
+				Dataset: testDataset, Publications: []*pb.PublicationEntry{{Key: "other", AsUser: "dana"}},
 				Papers: []*pb.PaperEntry{paper}, Topics: topics,
 			},
 			setup: func(m *mocks.MockSeedActivities) {
-				m.EXPECT().EnsurePublication(mock.Anything, ensureInput("other")).Return(ensured("publication", "other", "publication:other", pb.Outcome_OUTCOME_CREATED), nil).Once()
+				m.EXPECT().EnsurePublication(mock.Anything, publicationInput("other", "dana")).Return(ensured("publication", "other", "publication:other", pb.Outcome_OUTCOME_CREATED), nil).Once()
 			},
 			wantErrType: seed.ErrTypeUnknownKey,
 		},
 		{
 			name: "error - a paper fails",
 			input: &pb.LoadPublicationsAndPapersInput{
-				Dataset: testDataset, Publications: []string{"henricks"}, Papers: []*pb.PaperEntry{paper}, Topics: topics,
+				Dataset: testDataset, Publications: []*pb.PublicationEntry{{Key: "henricks", AsUser: "dana"}}, Papers: []*pb.PaperEntry{paper}, Topics: topics,
 			},
 			setup: func(m *mocks.MockSeedActivities) {
-				m.EXPECT().EnsurePublication(mock.Anything, ensureInput("henricks")).Return(ensured("publication", "henricks", pubID, pb.Outcome_OUTCOME_CREATED), nil).Once()
+				m.EXPECT().EnsurePublication(mock.Anything, publicationInput("henricks", "dana")).Return(ensured("publication", "henricks", pubID, pb.Outcome_OUTCOME_CREATED), nil).Once()
 				m.EXPECT().EnsurePaper(mock.Anything, paperInput("henricks-in-dpyd", topicID, pubID)).
 					Return(nil, failure(seed.ErrTypeConflict)).Once()
 			},
 			wantErrType: seed.ErrTypeConflict,
 		},
 		{
+			name: "success - each publication is ensured as the user its entry names",
+			input: &pb.LoadPublicationsAndPapersInput{
+				Dataset: testDataset,
+				Publications: []*pb.PublicationEntry{
+					{Key: "henricks", AsUser: "omar"},
+					{Key: "other", AsUser: "dana"},
+				},
+				Topics: topics,
+			},
+			setup: func(m *mocks.MockSeedActivities) {
+				m.EXPECT().EnsurePublication(mock.Anything, publicationInput("henricks", "omar")).Return(ensured("publication", "henricks", pubID, pb.Outcome_OUTCOME_CREATED), nil).Once()
+				m.EXPECT().EnsurePublication(mock.Anything, publicationInput("other", "dana")).Return(ensured("publication", "other", "publication:other", pb.Outcome_OUTCOME_CREATED), nil).Once()
+			},
+			want: loaded(
+				ensured("publication", "henricks", pubID, pb.Outcome_OUTCOME_CREATED),
+				ensured("publication", "other", "publication:other", pb.Outcome_OUTCOME_CREATED),
+			),
+		},
+		{
 			name: "success - publications first, then papers given the topic's and publication's ids",
 			input: &pb.LoadPublicationsAndPapersInput{
-				Dataset: testDataset, Publications: []string{"henricks"}, Papers: []*pb.PaperEntry{paper}, Topics: topics,
+				Dataset: testDataset, Publications: []*pb.PublicationEntry{{Key: "henricks", AsUser: "dana"}}, Papers: []*pb.PaperEntry{paper}, Topics: topics,
 			},
 			setup: func(m *mocks.MockSeedActivities) {
 				expectPublicationsAndPapers(m, pb.Outcome_OUTCOME_CREATED)
@@ -506,7 +578,7 @@ func TestWorkflows_LoadPublicationsAndPapers(t *testing.T) {
 		{
 			name: "success - second run finds both",
 			input: &pb.LoadPublicationsAndPapersInput{
-				Dataset: testDataset, Publications: []string{"henricks"}, Papers: []*pb.PaperEntry{paper}, Topics: topics,
+				Dataset: testDataset, Publications: []*pb.PublicationEntry{{Key: "henricks", AsUser: "dana"}}, Papers: []*pb.PaperEntry{paper}, Topics: topics,
 			},
 			setup: func(m *mocks.MockSeedActivities) {
 				expectPublicationsAndPapers(m, pb.Outcome_OUTCOME_FOUND)
