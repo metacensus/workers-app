@@ -218,7 +218,7 @@ func (r *runLoad) record(ctx context.Context, plan *comparanda.Plan) error {
 			r.add("review-set", key, sets.GetItems()[0].GetId(), pb.Outcome_OUTCOME_FOUND)
 			continue
 		}
-		p.ReviewSet.TopicId, p.ReviewSet.RunId = r.topicID, r.runID
+		p.ReviewSet.RunId = r.runID
 		got, err := r.a.client.CreateReviewSet(ctx, r.s.token, p.ReviewSet)
 		if err != nil {
 			return fmt.Errorf("create the review set of %s: %w", key, err)
@@ -228,7 +228,7 @@ func (r *runLoad) record(ctx context.Context, plan *comparanda.Plan) error {
 	// The run-wide set completes the run, so the run answers 409 to it once
 	// it holds it.
 	heartbeat(ctx)
-	plan.RunWide.TopicId, plan.RunWide.RunId = r.topicID, r.runID
+	plan.RunWide.RunId = r.runID
 	got, err := r.a.client.CreateReviewSet(ctx, r.s.token, plan.RunWide)
 	switch {
 	case errors.Is(err, ErrConflict):
