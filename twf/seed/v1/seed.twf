@@ -90,7 +90,7 @@ activity EnsureProp(dataset: DatasetVersion, prop: Key, topicId: Id) -> (Ensured
 activity SetVote(dataset: DatasetVersion, vote: Key, topicId: Id, propId: Id) -> (Ensured):
 	return api.setVoteIfChanged(datasets.vote(dataset, vote), topicId, propId)
 
-# pseudo-twf(owner): image metacensus/workers-app, Kubernetes namespace {environment} (the App
+# pseudo-twf(owner): image metacensus/workers-app-seed, Kubernetes namespace {environment} (the App
 # namespace), ENVIRONMENT, API_URL and SIGNING_ORIGIN injected, the seed secret mounted
 # by name from Vault through the Secrets Store CSI driver.
 worker seed:
