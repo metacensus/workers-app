@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"unicode/utf16"
 
 	"github.com/metacensus/library-api/go/contract"
 	v1 "github.com/metacensus/library-api/go/metacensus/v1"
@@ -382,6 +383,9 @@ func (s *Datasets) load(version string) (*Dataset, error) {
 		}
 	}
 	propTopic := map[string]string{}
+	// A citation's offsets count UTF-16 code units, as a browser indexes the
+	// description it highlights.
+	propLen := map[string]int{}
 	for _, r := range files["props"] {
 		c := &v1.Prop{}
 		if err := decode(r, c); err != nil {
@@ -399,6 +403,7 @@ func (s *Datasets) load(version string) (*Dataset, error) {
 			v.fail("props.json", r.Key, "a TopicQuestion is written by its topic's author %q", a)
 		}
 		propTopic[r.Key] = r.Topic
+		propLen[r.Key] = len(utf16.Encode([]rune(c.GetDescription())))
 		d.Props = append(d.Props, Prop{Key: r.Key, Author: r.Author, Topic: r.Topic, Content: c})
 	}
 	voted := map[[2]string]bool{}
@@ -418,6 +423,11 @@ func (s *Datasets) load(version string) (*Dataset, error) {
 		v.ref("votes.json", r.Key, "prop", r.Prop, "prop", propKeys)
 		if t, ok := propTopic[r.Prop]; ok && t != r.Topic {
 			v.fail("votes.json", r.Key, "topic %q differs from the topic %q of prop %q", r.Topic, t, r.Prop)
+		}
+		for _, cit := range c.GetCitations() {
+			if n, ok := propLen[r.Prop]; ok && (cit.GetStart() >= cit.GetEnd() || int(cit.GetEnd()) > n) {
+				v.fail("votes.json", r.Key, "citation [%d,%d) is not a span of prop %q's description", cit.GetStart(), cit.GetEnd(), r.Prop)
+			}
 		}
 		if id := [2]string{r.Voter, r.Prop}; voted[id] {
 			v.fail("votes.json", r.Key, "voter %q votes on prop %q twice", r.Voter, r.Prop)
