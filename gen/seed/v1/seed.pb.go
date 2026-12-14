@@ -222,8 +222,10 @@ type ComparandaResults struct {
 	Topic string `protobuf:"bytes,2,opt,name=topic,proto3" json:"topic,omitempty"`
 	// Each run's name, the label people know it by ("DPYD extraction c23"), by
 	// its folder in the archive. A folder it names is recorded under that
-	// name; any other under its manifest's run_name, else its run_id. A name the topic's author has not recorded makes a new run,
-	// so a reload under a new name records the folder afresh.
+	// name; any other under its manifest's run_name, else its run_id. A name
+	// the topic's author has not recorded makes a new run, so a reload under a
+	// new name records the folder afresh. A key that names no folder of the
+	// archive is Seed.Invalid before any run is written.
 	RunNames      map[string]string `protobuf:"bytes,3,rep,name=run_names,json=runNames,proto3" json:"run_names,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

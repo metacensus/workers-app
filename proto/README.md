@@ -1299,8 +1299,10 @@ go_name: Key</pre></td>
 <td><pre>
 Each run's name, the label people know it by ("DPYD extraction c23"), by
 its folder in the archive. A folder it names is recorded under that
-name; any other under its manifest's run_name, else its run_id. A name the topic's author has not recorded makes a new run,
-so a reload under a new name records the folder afresh.<br>
+name; any other under its manifest's run_name, else its run_id. A name
+the topic's author has not recorded makes a new run, so a reload under a
+new name records the folder afresh. A key that names no folder of the
+archive is Seed.Invalid before any run is written.<br>
 
 json_name: runNames
 go_name: RunNames</pre></td>

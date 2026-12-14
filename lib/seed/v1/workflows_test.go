@@ -336,6 +336,18 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 			wantErrType: seed.ErrTypeUnknownKey,
 		},
 		{
+			name:      "error - run_names names no folder of the archive, and no run is started",
+			workerEnv: staging,
+			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: "release/runs.zip", Topic: "dpyd", RunNames: map[string]string{"typo": "a-2"}}},
+			setup: func(m *mocks.MockSeedActivities) {
+				expectUsersAndTopics(m, pb.Outcome_OUTCOME_FOUND)
+				expectPublicationsAndPapers(m, pb.Outcome_OUTCOME_FOUND)
+				expectPropsAndVotes(m, pb.Outcome_OUTCOME_FOUND)
+				m.EXPECT().IndexComparandaResults(mock.Anything, mock.Anything).Return(&pb.ComparandaResultsIndex{Runs: []string{"a", "b"}}, nil).Once()
+			},
+			wantErrType: seed.ErrTypeInvalid,
+		},
+		{
 			name:      "error - a run fails and the next is not started",
 			workerEnv: staging,
 			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: "release/runs.zip", Topic: "dpyd"}},

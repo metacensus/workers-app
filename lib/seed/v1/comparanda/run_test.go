@@ -260,8 +260,8 @@ func TestRead_AConflictsMandatoryItemIsMandatory(t *testing.T) {
 	if got, ok := mandatory[conflict]; !ok || !got {
 		t.Errorf("the conflict's item %s: held %v, mandatory %v; want held and mandatory", conflict, ok, got)
 	}
-	if atom := canonical([]any{"atom", "label"}); mandatory[atom] {
-		t.Errorf("%s is mandatory; only the conflict's mandatory item should be", atom)
+	if atom := canonical([]any{"atom", "label"}); !hasKey(mandatory, atom) || mandatory[atom] {
+		t.Errorf("%s: held %v, mandatory %v; want held and not mandatory", atom, hasKey(mandatory, atom), mandatory[atom])
 	}
 }
 
@@ -288,4 +288,9 @@ func TestReplaceNUL(t *testing.T) {
 	if n := replaceNUL(evidence); n != 1 || evidence[0].GetText() != "x�y" || evidence[1].GetText() != "clean" {
 		t.Errorf("replaceNUL = %d, %q", n, evidence[0].GetText())
 	}
+}
+
+func hasKey(m map[string]bool, k string) bool {
+	_, ok := m[k]
+	return ok
 }

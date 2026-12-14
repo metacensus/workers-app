@@ -69,6 +69,8 @@ workflow LoadPropsAndVotes(dataset: DatasetVersion, props: PropEntries, votes: V
 workflow LoadComparandaResults(dataset: DatasetVersion, results: ComparandaResults, topics: Loaded) -> (Loaded):
 	id_scheme: "seed/load/results"
 	activity IndexComparandaResults(results.key) -> index
+	if (!(results.runNames.keys in index.runs)):
+		close fail(ErrInvalid)
 	loaded = []
 	for (run in index.runs):
 		activity EnsureComparandaRun(dataset, results.key, run, results.topic, topics.id(results.topic), results.runNames(run)) -> ensured
@@ -111,7 +113,7 @@ activity IndexComparandaResults(key: Key) -> (ComparandaResultsIndex):
 
 # As the topic's author; heartbeats between writes.
 activity EnsureComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id, name: RunName) -> (Loaded):
-	return api.recordRun(results.run(key, run), datasets.topic(dataset, topic), topicId)
+	return api.recordRun(results.run(key, run), datasets.topic(dataset, topic), topicId, name)
 
 # pseudo-twf(owner): image metacensus/workers-app-seed, Kubernetes namespace {environment} (the App
 # namespace), ENVIRONMENT, API_URL and SIGNING_ORIGIN injected, RESULTS_BUCKET and AWS_REGION where

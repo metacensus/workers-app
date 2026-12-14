@@ -271,8 +271,10 @@ message ComparandaResults {
   string topic = 2;
   // Each run's name, the label people know it by ("DPYD extraction c23"), by
   // its folder in the archive. A folder it names is recorded under that
-  // name; any other under its manifest's run_name, else its run_id. A name the topic's author has not recorded makes a new run,
-  // so a reload under a new name records the folder afresh.
+  // name; any other under its manifest's run_name, else its run_id. A name
+  // the topic's author has not recorded makes a new run, so a reload under a
+  // new name records the folder afresh. A key that names no folder of the
+  // archive is Seed.Invalid before any run is written.
   map<string, string> run_names = 3;
 }
 
