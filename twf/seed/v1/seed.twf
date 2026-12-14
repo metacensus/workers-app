@@ -71,7 +71,7 @@ workflow LoadComparandaResults(dataset: DatasetVersion, results: ComparandaResul
 	activity IndexComparandaResults(results.key) -> index
 	loaded = []
 	for (run in index.runs):
-		activity EnsureComparandaRun(dataset, results.key, run, results.topic, topics.id(results.topic)) -> ensured
+		activity EnsureComparandaRun(dataset, results.key, run, results.topic, topics.id(results.topic), results.runNames(run)) -> ensured
 		loaded = loaded + ensured
 	close complete(Loaded{loaded})
 
@@ -110,7 +110,7 @@ activity IndexComparandaResults(key: Key) -> (ComparandaResultsIndex):
 	return results.index(key)
 
 # As the topic's author; heartbeats between writes.
-activity EnsureComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id) -> (Loaded):
+activity EnsureComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id, name: RunName) -> (Loaded):
 	return api.recordRun(results.run(key, run), datasets.topic(dataset, topic), topicId)
 
 # pseudo-twf(owner): image metacensus/workers-app-seed, Kubernetes namespace {environment} (the App

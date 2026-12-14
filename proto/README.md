@@ -22,6 +22,7 @@
         - [seed.v1.EnsureComparandaRun](#seed-v1-ensurecomparandarun-activity)
   - Messages
     - [seed.v1.ComparandaResults](#seed-v1-comparandaresults)
+    - [seed.v1.ComparandaResults.RunNamesEntry](#seed-v1-comparandaresults-runnamesentry)
     - [seed.v1.ComparandaResultsIndex](#seed-v1-comparandaresultsindex)
     - [seed.v1.DatasetIndex](#seed-v1-datasetindex)
     - [seed.v1.EnsureComparandaRunInput](#seed-v1-ensurecomparandaruninput)
@@ -1172,8 +1173,9 @@ author. Each of the run's papers has an engine id of author, year and
 PMID ("Author_2019_31234567"), each PMID its own, or the run is
 Seed.Invalid before any write; for each it adds the publication and
 finds or creates the topic's paper including it. Then it finds the run
-by name and recorder, Seed.Conflict when that run holds another engine
-or other pins than the folder, or creates it; creates each vocabulary,
+by its name, the input's or else the folder's, and recorder,
+Seed.Conflict when that run holds another engine or other pins than the
+folder, or creates it; creates each vocabulary,
 result and review set the run does not hold, the run-wide set last,
 which completes the run; and reads the run's results back, Seed.Invalid
 unless each holds the folder's rows. A folder the API would refuse only
@@ -1203,6 +1205,14 @@ As ComparandaResults.key.<br>
 
 json_name: key
 go_name: Key</pre></td>
+</tr><tr>
+<td>name</td>
+<td>string</td>
+<td><pre>
+The run's name; empty for its manifest's, as ComparandaResults.run_names.<br>
+
+json_name: name
+go_name: Name</pre></td>
 </tr><tr>
 <td>run</td>
 <td>string</td>
@@ -1284,6 +1294,17 @@ one release and is never overwritten.<br>
 json_name: key
 go_name: Key</pre></td>
 </tr><tr>
+<td>run_names</td>
+<td><a href="#seed-v1-comparandaresults-runnamesentry">seed.v1.ComparandaResults.RunNamesEntry</a></td>
+<td><pre>
+Each run's name, the label people know it by ("DPYD extraction c23"), by
+its folder in the archive. A folder it names is recorded under that
+name; any other under its manifest's run_name, else its run_id. A name the topic's author has not recorded makes a new run,
+so a reload under a new name records the folder afresh.<br>
+
+json_name: runNames
+go_name: RunNames</pre></td>
+</tr><tr>
 <td>topic</td>
 <td>string</td>
 <td><pre>
@@ -1292,6 +1313,32 @@ load does not write fails it before any write.<br>
 
 json_name: topic
 go_name: Topic</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-comparandaresults-runnamesentry"></a>
+### seed.v1.ComparandaResults.RunNamesEntry
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+json_name: key
+go_name: Key</pre></td>
+</tr><tr>
+<td>value</td>
+<td>string</td>
+<td><pre>
+json_name: value
+go_name: Value</pre></td>
 </tr>
 </table>
 
@@ -1408,6 +1455,14 @@ As ComparandaResults.key.<br>
 
 json_name: key
 go_name: Key</pre></td>
+</tr><tr>
+<td>name</td>
+<td>string</td>
+<td><pre>
+The run's name; empty for its manifest's, as ComparandaResults.run_names.<br>
+
+json_name: name
+go_name: Name</pre></td>
 </tr><tr>
 <td>run</td>
 <td>string</td>

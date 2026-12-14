@@ -159,6 +159,7 @@ func (l *loadComparandaResults) Execute(ctx workflow.Context) (*pb.Loaded, error
 			Run:     run,
 			Topic:   results.GetTopic(),
 			TopicId: topicID,
+			Name:    results.GetRunNames()[run],
 		})
 		if err != nil {
 			return nil, err

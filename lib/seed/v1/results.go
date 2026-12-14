@@ -115,6 +115,9 @@ func (a *Activities) ensureComparandaRun(ctx context.Context, in *pb.EnsureCompa
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 		}
+		if in.GetName() != "" {
+			plan.Run.Name = in.GetName()
+		}
 		if len(plan.Warnings) > 0 && activity.IsActivity(ctx) {
 			activity.GetLogger(ctx).Warn("the run holds what the contract takes only in part", "run", in.GetRun(), "warnings", plan.Warnings)
 		}

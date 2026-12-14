@@ -42,8 +42,9 @@ func newReviewItems(m manifest, terms map[string]*v1.VocabularyCreateRequest) *r
 }
 
 // addPaper adds the items of one paper's formal sidecar: the review items of
-// every viable route of its claims, and of its conflicts. selected holds the
-// keys the paper's certificate chose.
+// every viable route of its claims, and of its conflicts. An item is
+// mandatory when the sidecar lists it or a conflict names it as its
+// mandatory item. selected holds the keys the paper's certificate chose.
 func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, selected map[string]bool) {
 	keys := r.engineKeys(trace, rows)
 	weights := mapOf(trace["review_item_weights"])
@@ -110,7 +111,8 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 		conflict := mapOf(c)
 		claim := strs(conflict["claim_id"])
 		ids := strs(conflict["review_item_ids"])
-		if m := str(conflict["mandatory_review_item_id"]); m != "" {
+		m := str(conflict["mandatory_review_item_id"])
+		if m != "" {
 			ids = append(ids, m)
 		}
 		for _, legacy := range ids {
@@ -118,6 +120,7 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 			if p.item.Kind == "conflict" {
 				p.item.Tier = str(conflict["tier"])
 			}
+			p.item.Mandatory = p.item.Mandatory || (m != "" && legacy == m)
 			if len(claim) == 2 {
 				p.covers[[2]string{claim[0], claim[1]}] = true
 			}
