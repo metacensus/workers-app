@@ -213,13 +213,13 @@ func TestHTTPClient_Call(t *testing.T) {
 		{
 			name: "success - CreatePublication",
 			call: func(c *HTTPClient) (proto.Message, error) {
-				return c.CreatePublication(context.Background(), testToken, &v1.PublicationCreateRequest{Doi: "10.1/x"})
+				return c.CreatePublication(context.Background(), testToken, &v1.PublicationCreateRequest{Identifier: &v1.Identifier{Scheme: v1.Identifier_Doi, Value: "10.1/x"}})
 			},
-			resp:       &v1.Publication{Id: "pub:1", Doi: "10.1/x"},
+			resp:       &v1.Publication{Id: "pub:1", Identifiers: []*v1.Identifier{{Scheme: v1.Identifier_Doi, Value: "10.1/x"}}},
 			wantMethod: "POST",
 			wantPath:   "/metacensus/api/v1/publication",
 			wantAuth:   "Bearer " + testToken,
-			wantBody:   map[string]any{"doi": "10.1/x"},
+			wantBody:   map[string]any{"identifier": map[string]any{"scheme": "Doi", "value": "10.1/x"}},
 		},
 		{
 			name: "success - ListPapers with a prefixed id",

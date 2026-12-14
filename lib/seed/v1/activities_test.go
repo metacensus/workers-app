@@ -535,7 +535,7 @@ func TestActivities_EnsurePublication(t *testing.T) {
 	login := func(t *testing.T, m *seedv1.MockClient) { actLogin(t, m, "dana", actToken("dana")) }
 	createPublication := func(m *seedv1.MockClient, result *v1.Publication, err error) {
 		m.EXPECT().CreatePublication(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.PublicationCreateRequest) bool {
-			return req.GetDoi() == "10.1016/x" && req.GetPmid() == "30348537"
+			return req.GetIdentifier().GetScheme() == v1.Identifier_Pmid && req.GetIdentifier().GetValue() == "30348537"
 		})).Return(result, err).Once()
 	}
 	recordedAt := func(at time.Time) *v1.Publication {
@@ -553,7 +553,7 @@ func TestActivities_EnsurePublication(t *testing.T) {
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				actLogin(t, m, "omar", actToken("omar"))
 				m.EXPECT().CreatePublication(mock.Anything, actToken("omar"), mock.MatchedBy(func(req *v1.PublicationCreateRequest) bool {
-					return req.GetDoi() == "10.1016/x" && req.GetPmid() == "30348537"
+					return req.GetIdentifier().GetScheme() == v1.Identifier_Pmid && req.GetIdentifier().GetValue() == "30348537"
 				})).Return(recordedAt(actNow), nil).Once()
 			},
 			want: actCreated("publication", "henricks", actPubID),
