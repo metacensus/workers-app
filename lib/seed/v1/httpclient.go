@@ -1,0 +1,253 @@
+package seed
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/metacensus/library-api/go/contract"
+	v1 "github.com/metacensus/library-api/go/metacensus/v1"
+	"github.com/metacensus/library-api/go/server/routes"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+)
+
+const (
+	defaultTimeout = 30 * time.Second
+	// maxErrorBody is how much of an error response an APIError keeps.
+	maxErrorBody = 512
+	// maxResponseBody caps a successful response read into memory.
+	maxResponseBody = 32 << 20
+)
+
+// responseOptions decodes a response leniently: the API may serve a newer
+// contract version than this worker pins, and a newer version may add fields.
+var responseOptions = protojson.UnmarshalOptions{DiscardUnknown: true}
+
+// routeByRPC indexes the contract's route manifest by RPC name.
+var routeByRPC = func() map[string]routes.Route {
+	m := make(map[string]routes.Route, len(routes.Routes))
+	for _, r := range routes.Routes {
+		m[r.RPC] = r
+	}
+	return m
+}()
+
+// APIError is a non-2xx answer from the API. Body is its first 512 bytes.
+type APIError struct {
+	RPC    string
+	Status int
+	Body   string
+}
+
+// Error describes the answer; it holds nothing of the request.
+func (e *APIError) Error() string {
+	return fmt.Sprintf("seed: %s: status %d: %s", e.RPC, e.Status, e.Body)
+}
+
+// Unwrap returns the sentinel the status maps to: 400 and 422 ErrInvalid, 401
+// ErrUnauthenticated, 404 ErrNotFound, 409 ErrConflict, 429 and 5xx
+// ErrUnavailable, any other status ErrInvalid.
+func (e *APIError) Unwrap() error {
+	switch {
+	case e.Status == http.StatusUnauthorized:
+		return ErrUnauthenticated
+	case e.Status == http.StatusNotFound:
+		return ErrNotFound
+	case e.Status == http.StatusConflict:
+		return ErrConflict
+	case e.Status == http.StatusTooManyRequests, e.Status >= 500:
+		return ErrUnavailable
+	default:
+		return ErrInvalid
+	}
+}
+
+// HTTPClient is a Client that calls the API's routes over HTTP.
+type HTTPClient struct {
+	base string
+	hc   *http.Client
+}
+
+var _ Client = (*HTTPClient)(nil)
+
+// NewHTTPClient returns a client for the API at baseURL, an absolute http or
+// https origin; routes.Prefix and each route's path are appended to it. A nil
+// hc is an http.Client with a 30 second timeout.
+func NewHTTPClient(baseURL string, hc *http.Client) (*HTTPClient, error) {
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return nil, fmt.Errorf("%w: base URL: %v", ErrInvalid, err)
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, fmt.Errorf("%w: base URL %q is not an absolute http(s) URL", ErrInvalid, baseURL)
+	}
+	if hc == nil {
+		hc = &http.Client{Timeout: defaultTimeout}
+	}
+	return &HTTPClient{base: strings.TrimRight(baseURL, "/"), hc: hc}, nil
+}
+
+func (c *HTTPClient) Login(ctx context.Context, req *v1.LoginRequest) (*v1.Session, error) {
+	resp := &v1.Session{}
+	return resp, c.call(ctx, "Login", "", req, resp)
+}
+
+func (c *HTTPClient) SignUp(ctx context.Context, req *v1.SignUpRequest) (*v1.Session, error) {
+	resp := &v1.Session{}
+	return resp, c.call(ctx, "SignUp", "", req, resp)
+}
+
+func (c *HTTPClient) GetSelf(ctx context.Context, token string, req *v1.SelfGetRequest) (*v1.UserSigned, error) {
+	resp := &v1.UserSigned{}
+	return resp, c.call(ctx, "GetSelf", token, req, resp)
+}
+
+func (c *HTTPClient) ListTopics(ctx context.Context, token string, req *v1.TopicListRequest) (*v1.TopicList, error) {
+	resp := &v1.TopicList{}
+	return resp, c.call(ctx, "ListTopics", token, req, resp)
+}
+
+func (c *HTTPClient) CreateTopic(ctx context.Context, token string, req *v1.TopicCreateRequest) (*v1.TopicSigned, error) {
+	resp := &v1.TopicSigned{}
+	return resp, c.call(ctx, "CreateTopic", token, req, resp)
+}
+
+func (c *HTTPClient) CreatePublication(ctx context.Context, token string, req *v1.PublicationCreateRequest) (*v1.Publication, error) {
+	resp := &v1.Publication{}
+	return resp, c.call(ctx, "CreatePublication", token, req, resp)
+}
+
+func (c *HTTPClient) ListPapers(ctx context.Context, token string, req *v1.PaperListRequest) (*v1.PaperList, error) {
+	resp := &v1.PaperList{}
+	return resp, c.call(ctx, "ListPapers", token, req, resp)
+}
+
+func (c *HTTPClient) CreatePaper(ctx context.Context, token string, req *v1.PaperCreateRequest) (*v1.PaperSigned, error) {
+	resp := &v1.PaperSigned{}
+	return resp, c.call(ctx, "CreatePaper", token, req, resp)
+}
+
+func (c *HTTPClient) ListProps(ctx context.Context, token string, req *v1.PropListRequest) (*v1.PropList, error) {
+	resp := &v1.PropList{}
+	return resp, c.call(ctx, "ListProps", token, req, resp)
+}
+
+func (c *HTTPClient) CreateProp(ctx context.Context, token string, req *v1.PropCreateRequest) (*v1.PropSigned, error) {
+	resp := &v1.PropSigned{}
+	return resp, c.call(ctx, "CreateProp", token, req, resp)
+}
+
+func (c *HTTPClient) ListVotes(ctx context.Context, token string, req *v1.VoteListRequest) (*v1.VoteList, error) {
+	resp := &v1.VoteList{}
+	return resp, c.call(ctx, "ListVotes", token, req, resp)
+}
+
+func (c *HTTPClient) SetVote(ctx context.Context, token string, req *v1.VoteSetRequest) (*v1.VoteSigned, error) {
+	resp := &v1.VoteSigned{}
+	return resp, c.call(ctx, "SetVote", token, req, resp)
+}
+
+// call sends req to the route named rpc and decodes a 2xx answer into resp.
+func (c *HTTPClient) call(ctx context.Context, rpc, token string, req, resp proto.Message) error {
+	route, ok := routeByRPC[rpc]
+	if !ok {
+		return fmt.Errorf("seed: rpc %q is not in the route manifest", rpc)
+	}
+	target, err := c.target(route, req)
+	if err != nil {
+		return err
+	}
+
+	var body io.Reader
+	if route.Body == "*" {
+		b, err := contract.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("seed: %s: encode request: %w", rpc, err)
+		}
+		body = bytes.NewReader(b)
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, route.Method, target, body)
+	if err != nil {
+		return fmt.Errorf("seed: %s: build request: %w", rpc, err)
+	}
+	httpReq.Header.Set("Accept", "application/json")
+	if body != nil {
+		httpReq.Header.Set("Content-Type", "application/json")
+	}
+	if token != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+token)
+	}
+
+	httpResp, err := c.hc.Do(httpReq)
+	if err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("seed: %s: %w", rpc, ctx.Err())
+		}
+		return fmt.Errorf("%w: %s: %w", ErrUnavailable, rpc, err)
+	}
+	defer httpResp.Body.Close()
+
+	if httpResp.StatusCode < 200 || httpResp.StatusCode > 299 {
+		b, _ := io.ReadAll(io.LimitReader(httpResp.Body, maxErrorBody))
+		return &APIError{RPC: rpc, Status: httpResp.StatusCode, Body: string(b)}
+	}
+	b, err := io.ReadAll(io.LimitReader(httpResp.Body, maxResponseBody))
+	if err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("seed: %s: %w", rpc, ctx.Err())
+		}
+		return fmt.Errorf("%w: %s: read response: %w", ErrUnavailable, rpc, err)
+	}
+	if err := responseOptions.Unmarshal(b, resp); err != nil {
+		return fmt.Errorf("seed: %s: decode response: %w", rpc, err)
+	}
+	return nil
+}
+
+// target is the request URL for route: each {param} filled from the request
+// field of that JSON name, and for a route with no body each populated
+// non-path field as a query parameter.
+func (c *HTTPClient) target(route routes.Route, req proto.Message) (string, error) {
+	msg := req.ProtoReflect()
+	fields := msg.Descriptor().Fields()
+
+	path := route.Path
+	for _, p := range route.Params {
+		fd := fields.ByJSONName(p)
+		if fd == nil || fd.Kind() != protoreflect.StringKind || fd.IsList() {
+			return "", fmt.Errorf("seed: %s: request has no string field %q for its path", route.RPC, p)
+		}
+		v := msg.Get(fd).String()
+		if v == "" {
+			return "", fmt.Errorf("%w: %s: %s is empty", ErrInvalid, route.RPC, p)
+		}
+		path = strings.ReplaceAll(path, "{"+p+"}", url.PathEscape(v))
+	}
+	target := c.base + route.Prefix + path
+
+	if route.Body == "*" {
+		return target, nil
+	}
+	q := url.Values{}
+	for _, name := range route.Query {
+		fd := fields.ByJSONName(name)
+		if fd == nil || fd.IsList() || fd.IsMap() || fd.Message() != nil {
+			return "", fmt.Errorf("seed: %s: request has no scalar field %q for its query", route.RPC, name)
+		}
+		if !msg.Has(fd) {
+			continue
+		}
+		q.Set(name, fmt.Sprint(msg.Get(fd).Interface()))
+	}
+	if len(q) > 0 {
+		target += "?" + q.Encode()
+	}
+	return target, nil
+}

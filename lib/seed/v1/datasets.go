@@ -1,0 +1,349 @@
+package seed
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/mail"
+	"regexp"
+	"strings"
+	"sync"
+
+	"github.com/metacensus/library-api/go/contract"
+	v1 "github.com/metacensus/library-api/go/metacensus/v1"
+	"google.golang.org/protobuf/proto"
+
+	pb "github.com/metacensus/workers-app/gen/seed/v1"
+)
+
+// SimulatedEmailDomain is the only domain a seeded user's email may have, so
+// that no real person's address enters a seed.
+const SimulatedEmailDomain = "example.org"
+
+var (
+	versionPattern = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
+	keyPattern     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+	pmidPattern    = regexp.MustCompile(`^\d+$`)
+)
+
+// User is a simulated user; its key derives its identity.
+type User struct {
+	Key     string
+	Content *v1.User
+}
+
+// Topic is a topic and the key of the user who creates it.
+type Topic struct {
+	Key, Author string
+	Content     *v1.Topic
+}
+
+// Publication is a publication named by its DOI or PMID.
+type Publication struct{ Key, DOI, PMID string }
+
+// Paper is a topic's inclusion of a publication, by the author's key.
+type Paper struct{ Key, Author, Topic, Publication string }
+
+// Prop is a proposition on a topic. Content's topic id is left for the loader.
+type Prop struct {
+	Key, Author, Topic string
+	Content            *v1.Prop
+}
+
+// Vote is a voter's position on a prop. Content's topic, prop and user ids are
+// left for the loader.
+type Vote struct {
+	Key, Voter, Topic, Prop string
+	Content                 *v1.Vote
+}
+
+// Dataset is one parsed and validated dataset version, to be read, not
+// modified. Each slice is in file order.
+type Dataset struct {
+	Version      string
+	Users        []User
+	Topics       []Topic
+	Publications []Publication
+	Papers       []Paper
+	Props        []Prop
+	Votes        []Vote
+}
+
+func lookup[T any](d *Dataset, kind, key string, items []T, keyOf func(T) string) (T, error) {
+	for _, it := range items {
+		if keyOf(it) == key {
+			return it, nil
+		}
+	}
+	var zero T
+	return zero, fmt.Errorf("%w: dataset %s has no %s %q", ErrUnknownKey, d.Version, kind, key)
+}
+
+// User returns the user with key, or ErrUnknownKey.
+func (d *Dataset) User(key string) (User, error) {
+	return lookup(d, "user", key, d.Users, func(u User) string { return u.Key })
+}
+
+// Topic returns the topic with key, or ErrUnknownKey.
+func (d *Dataset) Topic(key string) (Topic, error) {
+	return lookup(d, "topic", key, d.Topics, func(t Topic) string { return t.Key })
+}
+
+// Publication returns the publication with key, or ErrUnknownKey.
+func (d *Dataset) Publication(key string) (Publication, error) {
+	return lookup(d, "publication", key, d.Publications, func(p Publication) string { return p.Key })
+}
+
+// Paper returns the paper with key, or ErrUnknownKey.
+func (d *Dataset) Paper(key string) (Paper, error) {
+	return lookup(d, "paper", key, d.Papers, func(p Paper) string { return p.Key })
+}
+
+// Prop returns the prop with key, or ErrUnknownKey.
+func (d *Dataset) Prop(key string) (Prop, error) {
+	return lookup(d, "prop", key, d.Props, func(p Prop) string { return p.Key })
+}
+
+// Vote returns the vote with key, or ErrUnknownKey.
+func (d *Dataset) Vote(key string) (Vote, error) {
+	return lookup(d, "vote", key, d.Votes, func(v Vote) string { return v.Key })
+}
+
+// Index returns the dataset's keys and the references between them.
+func (d *Dataset) Index() *pb.DatasetIndex {
+	idx := &pb.DatasetIndex{}
+	for _, u := range d.Users {
+		idx.Users = append(idx.Users, u.Key)
+	}
+	for _, t := range d.Topics {
+		idx.Topics = append(idx.Topics, t.Key)
+	}
+	for _, p := range d.Publications {
+		idx.Publications = append(idx.Publications, p.Key)
+	}
+	for _, p := range d.Papers {
+		idx.Papers = append(idx.Papers, &pb.PaperEntry{Key: p.Key, Topic: p.Topic, Publication: p.Publication})
+	}
+	for _, p := range d.Props {
+		idx.Props = append(idx.Props, &pb.PropEntry{Key: p.Key, Topic: p.Topic})
+	}
+	for _, v := range d.Votes {
+		idx.Votes = append(idx.Votes, &pb.VoteEntry{Key: v.Key, Topic: v.Topic, Prop: v.Prop})
+	}
+	return idx
+}
+
+// Datasets reads versioned datasets from an fs.FS and keeps each parsed
+// version. It is safe for concurrent use.
+type Datasets struct {
+	fsys  fs.FS
+	mu    sync.Mutex
+	cache map[string]*Dataset
+}
+
+// NewDatasets reads <version>/<kind>.json from the root of fsys, as
+// datasets.FS lays them out.
+func NewDatasets(fsys fs.FS) *Datasets {
+	return &Datasets{fsys: fsys, cache: map[string]*Dataset{}}
+}
+
+// Get returns the named version, parsed and validated. A version that is not
+// vMAJOR.MINOR.PATCH or has no directory is ErrUnknownDataset; a dataset that
+// cannot be read or breaks a rule is ErrInvalid, naming every problem found.
+func (s *Datasets) Get(version string) (*Dataset, error) {
+	if !versionPattern.MatchString(version) {
+		return nil, fmt.Errorf("%w: %q is not a version like v1.2.3", ErrUnknownDataset, version)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if d, ok := s.cache[version]; ok {
+		return d, nil
+	}
+	if info, err := fs.Stat(s.fsys, version); err != nil || !info.IsDir() {
+		return nil, fmt.Errorf("%w: no datasets/%s", ErrUnknownDataset, version)
+	}
+	d, err := s.load(version)
+	if err != nil {
+		return nil, err
+	}
+	s.cache[version] = d
+	return d, nil
+}
+
+// record is the envelope every file's records share.
+type record struct {
+	Key         string          `json:"key"`
+	Author      string          `json:"author"`
+	Voter       string          `json:"voter"`
+	Topic       string          `json:"topic"`
+	Prop        string          `json:"prop"`
+	Publication string          `json:"publication"`
+	DOI         string          `json:"doi"`
+	PMID        string          `json:"pmid"`
+	Content     json.RawMessage `json:"content"`
+}
+
+// readFile decodes one kind's file; an absent file is no records.
+func (s *Datasets) readFile(version, name string, errs *[]error) []record {
+	path := version + "/" + name
+	b, err := fs.ReadFile(s.fsys, path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		*errs = append(*errs, fmt.Errorf("%w: %s: %v", ErrInvalid, name, err))
+		return nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	var recs []record
+	if err := dec.Decode(&recs); err != nil {
+		*errs = append(*errs, fmt.Errorf("%w: %s: %v", ErrInvalid, name, err))
+		return nil
+	}
+	if dec.More() {
+		*errs = append(*errs, fmt.Errorf("%w: %s: data after the array", ErrInvalid, name))
+	}
+	return recs
+}
+
+// decode fills m from r's content; absent content is the empty message.
+func decode(r record, m proto.Message) error {
+	if len(r.Content) == 0 || bytes.Equal(r.Content, []byte("null")) {
+		return nil
+	}
+	return contract.Unmarshal(r.Content, m)
+}
+
+type validator struct {
+	errs []error
+}
+
+func (v *validator) fail(file, key, format string, args ...any) {
+	v.errs = append(v.errs, fmt.Errorf("%w: %s %q: %s", ErrInvalid, file, key, fmt.Sprintf(format, args...)))
+}
+
+// keys checks each record's key and returns the set of those that are valid.
+func (v *validator) keys(file string, recs []record) map[string]bool {
+	seen := map[string]bool{}
+	for _, r := range recs {
+		switch {
+		case r.Key == "":
+			v.fail(file, r.Key, "key is empty")
+		case !keyPattern.MatchString(r.Key):
+			v.fail(file, r.Key, "key must match %s", keyPattern)
+		case seen[r.Key]:
+			v.fail(file, r.Key, "key is used twice")
+		}
+		seen[r.Key] = true
+	}
+	return seen
+}
+
+func (v *validator) ref(file, key, field, target, kind string, set map[string]bool) {
+	if !set[target] {
+		v.fail(file, key, "%s %q is not a %s in the dataset", field, target, kind)
+	}
+}
+
+func (s *Datasets) load(version string) (*Dataset, error) {
+	d := &Dataset{Version: version}
+	v := &validator{}
+	files := map[string][]record{}
+	for _, name := range []string{"users", "topics", "publications", "papers", "props", "votes"} {
+		files[name] = s.readFile(version, name+".json", &v.errs)
+	}
+	userKeys := v.keys("users.json", files["users"])
+	topicKeys := v.keys("topics.json", files["topics"])
+	pubKeys := v.keys("publications.json", files["publications"])
+	v.keys("papers.json", files["papers"])
+	propKeys := v.keys("props.json", files["props"])
+	v.keys("votes.json", files["votes"])
+
+	for _, r := range files["users"] {
+		c := &v1.User{}
+		if err := decode(r, c); err != nil {
+			v.fail("users.json", r.Key, "content: %v", err)
+		}
+		if c.GetName() == "" || c.GetEmail() == "" {
+			v.fail("users.json", r.Key, "content needs a name and an email")
+		} else if a, err := mail.ParseAddress(c.GetEmail()); err != nil || a.Address != c.GetEmail() || !strings.HasSuffix(strings.ToLower(a.Address), "@"+SimulatedEmailDomain) {
+			v.fail("users.json", r.Key, "email %q is not at %s", c.GetEmail(), SimulatedEmailDomain)
+		}
+		d.Users = append(d.Users, User{Key: r.Key, Content: c})
+	}
+	for _, r := range files["topics"] {
+		c := &v1.Topic{}
+		if err := decode(r, c); err != nil {
+			v.fail("topics.json", r.Key, "content: %v", err)
+		}
+		if c.GetName() == "" {
+			v.fail("topics.json", r.Key, "content needs a name")
+		}
+		v.ref("topics.json", r.Key, "author", r.Author, "user", userKeys)
+		d.Topics = append(d.Topics, Topic{Key: r.Key, Author: r.Author, Content: c})
+	}
+	for _, r := range files["publications"] {
+		if r.DOI == "" && r.PMID == "" {
+			v.fail("publications.json", r.Key, "needs a doi or a pmid")
+		}
+		if r.PMID != "" && !pmidPattern.MatchString(r.PMID) {
+			v.fail("publications.json", r.Key, "pmid %q is not digits", r.PMID)
+		}
+		d.Publications = append(d.Publications, Publication{Key: r.Key, DOI: r.DOI, PMID: r.PMID})
+	}
+	for _, r := range files["papers"] {
+		v.ref("papers.json", r.Key, "author", r.Author, "user", userKeys)
+		v.ref("papers.json", r.Key, "topic", r.Topic, "topic", topicKeys)
+		v.ref("papers.json", r.Key, "publication", r.Publication, "publication", pubKeys)
+		d.Papers = append(d.Papers, Paper{Key: r.Key, Author: r.Author, Topic: r.Topic, Publication: r.Publication})
+	}
+	propTopic := map[string]string{}
+	for _, r := range files["props"] {
+		c := &v1.Prop{}
+		if err := decode(r, c); err != nil {
+			v.fail("props.json", r.Key, "content: %v", err)
+		}
+		if c.GetType() == v1.Prop_Unspecified || c.GetDescription() == "" {
+			v.fail("props.json", r.Key, "content needs a type and a description")
+		}
+		if c.GetTopicId() != "" {
+			v.fail("props.json", r.Key, "content.topicId is the loader's to fill")
+		}
+		v.ref("props.json", r.Key, "author", r.Author, "user", userKeys)
+		v.ref("props.json", r.Key, "topic", r.Topic, "topic", topicKeys)
+		propTopic[r.Key] = r.Topic
+		d.Props = append(d.Props, Prop{Key: r.Key, Author: r.Author, Topic: r.Topic, Content: c})
+	}
+	voted := map[[2]string]bool{}
+	for _, r := range files["votes"] {
+		c := &v1.Vote{}
+		if err := decode(r, c); err != nil {
+			v.fail("votes.json", r.Key, "content: %v", err)
+		}
+		if c.GetPosition() == v1.Vote_Unspecified {
+			v.fail("votes.json", r.Key, "content needs a position")
+		}
+		if c.GetTopicId() != "" || c.GetPropId() != "" || c.GetUserId() != "" {
+			v.fail("votes.json", r.Key, "content.topicId, propId and userId are the loader's to fill")
+		}
+		v.ref("votes.json", r.Key, "voter", r.Voter, "user", userKeys)
+		v.ref("votes.json", r.Key, "topic", r.Topic, "topic", topicKeys)
+		v.ref("votes.json", r.Key, "prop", r.Prop, "prop", propKeys)
+		if t, ok := propTopic[r.Prop]; ok && t != r.Topic {
+			v.fail("votes.json", r.Key, "topic %q differs from the topic %q of prop %q", r.Topic, t, r.Prop)
+		}
+		if id := [2]string{r.Voter, r.Prop}; voted[id] {
+			v.fail("votes.json", r.Key, "voter %q votes on prop %q twice", r.Voter, r.Prop)
+		} else {
+			voted[id] = true
+		}
+		d.Votes = append(d.Votes, Vote{Key: r.Key, Voter: r.Voter, Topic: r.Topic, Prop: r.Prop, Content: c})
+	}
+	if len(v.errs) > 0 {
+		return nil, errors.Join(v.errs...)
+	}
+	return d, nil
+}
