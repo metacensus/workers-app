@@ -6,10 +6,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"path"
 	"regexp"
 	"slices"
+	"time"
 
 	v1 "github.com/metacensus/library-api/go/metacensus/v1"
 	"go.temporal.io/sdk/activity"
@@ -114,8 +116,8 @@ func (a *Activities) ensureComparandaRun(ctx context.Context, in *pb.EnsureCompa
 			return nil, err
 		}
 		for _, p := range enginePapers {
-			if _, err := fs.Stat(fz, pdfPath(in.GetRun(), p)); err != nil {
-				return nil, fmt.Errorf("%w: %q holds no PDF of run %s's paper %q", ErrInvalid, in.GetFiles(), in.GetRun(), p)
+			if err := checkPDF(fz, pdfPath(in.GetRun(), p)); err != nil {
+				return nil, fmt.Errorf("%w: %q, run %s's paper %q: %v", ErrInvalid, in.GetFiles(), in.GetRun(), p, err)
 			}
 		}
 		files = fz
@@ -169,6 +171,26 @@ func heartbeat(ctx context.Context) {
 	}
 }
 
+// heartbeatEvery heartbeats each interval until the returned stop is called.
+func heartbeatEvery(ctx context.Context, interval time.Duration) (stop func()) {
+	done := make(chan struct{})
+	t := time.NewTicker(interval)
+	go func() {
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				heartbeat(ctx)
+			}
+		}
+	}()
+	return func() { close(done) }
+}
+
 // ensurePaper adds the publication of the PMID and finds or creates the
 // topic's paper including it, and returns the paper's id.
 func (r *runLoad) ensurePaper(ctx context.Context, id *Identity, enginePaper, pmid string) (string, error) {
@@ -190,6 +212,31 @@ func (r *runLoad) ensurePaper(ctx context.Context, id *Identity, enginePaper, pm
 		}
 	}
 	return paperID, nil
+}
+
+// maxFile is the API's cap on a publication file's bytes.
+const maxFile = 32 << 20
+
+// checkPDF refuses what the API would: no file at p, one over maxFile, or
+// one that does not open as a PDF.
+func checkPDF(files fs.FS, p string) error {
+	info, err := fs.Stat(files, p)
+	if err != nil {
+		return errors.New("no PDF")
+	}
+	if info.Size() > maxFile {
+		return fmt.Errorf("its PDF is over %d bytes", maxFile)
+	}
+	f, err := files.Open(p)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	head := make([]byte, 5)
+	if _, err := io.ReadFull(f, head); err != nil || string(head) != "%PDF-" {
+		return errors.New("its file is not a PDF")
+	}
+	return nil
 }
 
 // pdfPath is the path of an engine paper's PDF in a files archive.
@@ -243,9 +290,11 @@ func (r *runLoad) ensureFile(ctx context.Context, id *Identity, enginePaper, pub
 	if err != nil {
 		return err
 	}
+	stop := heartbeatEvery(ctx, 30*time.Second) // an upload can outlast the heartbeat timeout
 	got, err := r.a.client.CreatePublicationFile(ctx, r.s.token, &v1.PublicationFileCreateRequest{
 		PublicationVersionId: versionID, Content: content, Interpretation: interp, UserSignature: sig, Bytes: pdf,
 	})
+	stop()
 	if err != nil {
 		return fmt.Errorf("create publication file: %w", err)
 	}

@@ -541,6 +541,7 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 		// No call is expected: a paper without its PDF fails before any write.
 		{name: "error - the files archive holds no PDF of the run's paper", files: filesZip(t, map[string][]byte{resRun + "/Other_2019_1.pdf": resPDF}), wantErr: seed.ErrTypeInvalid},
 		{name: "error - unknown files archive", wantErr: seed.ErrTypeUnknownKey},
+		{name: "error - a file that is not a PDF", files: filesZip(t, map[string][]byte{resRun + "/" + resPaper + ".pdf": []byte("<html>")}), wantErr: seed.ErrTypeInvalid},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -563,5 +564,31 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 			}
 			requireProtoEqual(t, &pb.Loaded{Items: tt.want}, got)
 		})
+	}
+}
+
+// countingArchives is keyedArchives that counts each key's reads.
+type countingArchives struct {
+	keyedArchives
+	reads map[string]int
+}
+
+func (a *countingArchives) Get(ctx context.Context, key string) ([]byte, error) {
+	a.reads[key]++
+	return a.keyedArchives.Get(ctx, key)
+}
+
+// TestActivities_ArchivesReadOnce holds that a run's results and files
+// archives stay held between activities, so each is read once.
+func TestActivities_ArchivesReadOnce(t *testing.T) {
+	archives := &countingArchives{keyedArchives: keyedArchives{resKey: resZip(t), resFilesKey: filesZip(t, map[string][]byte{"run-a/x.pdf": resPDF})}, reads: map[string]int{}}
+	a := resActivities(t, seedv1.NewMockClient(t), archives)
+	for range 3 {
+		for _, key := range []string{resKey, resFilesKey} {
+			_, _ = a.IndexComparandaResults(context.Background(), &pb.IndexComparandaResultsInput{Key: key})
+		}
+	}
+	if archives.reads[resKey] != 1 || archives.reads[resFilesKey] != 1 {
+		t.Errorf("reads = %v, want each key once", archives.reads)
 	}
 }
