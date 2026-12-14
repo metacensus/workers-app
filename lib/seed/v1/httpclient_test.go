@@ -638,3 +638,23 @@ func TestHTTPClient_RateLimited(t *testing.T) {
 		})
 	}
 }
+
+// TestHTTPClient_RateLimitedPastDeadline: a Retry-After the context's
+// deadline cannot hold is returned at once, not slept into the deadline.
+func TestHTTPClient_RateLimitedPastDeadline(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "60")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	t.Cleanup(srv.Close)
+	c, err := NewHTTPClient(srv.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.sleep = func(context.Context, time.Duration) error { t.Error("slept past the deadline"); return nil }
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if _, err := c.Login(ctx, &v1.LoginRequest{Email: "a@example.com", Password: "x"}); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("err = %v, want ErrUnavailable", err)
+	}
+}

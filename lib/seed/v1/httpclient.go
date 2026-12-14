@@ -28,7 +28,8 @@ const (
 	maxResponseBody = 32 << 20
 	// maxRateLimitWaits is how many times a call waits out a 429 before it
 	// returns it, and maxRetryAfter the longest wait it takes on: a longer
-	// Retry-After is returned to Temporal's retry policy instead.
+	// Retry-After, or one the context's deadline cannot hold, is returned to
+	// Temporal's retry policy instead.
 	maxRateLimitWaits = 4
 	maxRetryAfter     = 2 * time.Minute
 )
@@ -225,6 +226,10 @@ func (c *HTTPClient) call(ctx context.Context, rpc, token string, req, resp prot
 		var apiErr *APIError
 		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusTooManyRequests ||
 			apiErr.RetryAfter <= 0 || apiErr.RetryAfter > maxRetryAfter || waits >= maxRateLimitWaits {
+			return err
+		}
+		// A wait the context's deadline cannot hold is Temporal's to retry.
+		if dl, ok := ctx.Deadline(); ok && time.Until(dl) <= apiErr.RetryAfter {
 			return err
 		}
 		if serr := c.sleep(ctx, apiErr.RetryAfter); serr != nil {
