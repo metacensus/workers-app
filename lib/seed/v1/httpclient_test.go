@@ -116,6 +116,14 @@ func TestHTTPClient_Manifest(t *testing.T) {
 		{name: "success - CreateProp", rpc: "CreateProp"},
 		{name: "success - ListVotes", rpc: "ListVotes"},
 		{name: "success - SetVote", rpc: "SetVote"},
+		{name: "success - ListRuns", rpc: "ListRuns"},
+		{name: "success - CreateRun", rpc: "CreateRun"},
+		{name: "success - ListVocabularies", rpc: "ListVocabularies"},
+		{name: "success - CreateVocabulary", rpc: "CreateVocabulary"},
+		{name: "success - ListResults", rpc: "ListResults"},
+		{name: "success - CreateResult", rpc: "CreateResult"},
+		{name: "success - ListReviewSets", rpc: "ListReviewSets"},
+		{name: "success - CreateReviewSet", rpc: "CreateReviewSet"},
 	}
 	methods := reflect.TypeOf((*Client)(nil)).Elem().NumMethod()
 	if methods != len(tests) {

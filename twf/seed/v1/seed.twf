@@ -6,7 +6,7 @@
 # load runs there at a time.
 package seed
 
-workflow LoadDataset(dataset: DatasetVersion, environment: Environment, excludeUsers: UserKeys) -> (LoadReport):
+workflow LoadDataset(dataset: DatasetVersion, environment: Environment, excludeUsers: UserKeys, results: ComparandaResults) -> (LoadReport):
 	id_scheme: "seed/load"
 	# The worker's environment is injected at start; the input only asserts it,
 	# so a start sent to the wrong namespace fails before any write.
@@ -20,7 +20,11 @@ workflow LoadDataset(dataset: DatasetVersion, environment: Environment, excludeU
 	await all:
 		workflow LoadPublicationsAndPapers(dataset, index.publications, index.papers, topics) -> papers
 		workflow LoadPropsAndVotes(dataset, index.props, index.votes, topics) -> props
-	close complete(LoadReport{users, topics, papers, props, excluded: index.excluded})
+	# After the dataset's papers, so a run's papers find them.
+	loadedResults = []
+	if (results):
+		workflow LoadComparandaResults(dataset, results, topics) -> loadedResults
+	close complete(LoadReport{users, topics, papers, props, excluded: index.excluded, results: loadedResults})
 
 workflow LoadUsers(dataset: DatasetVersion, users: UserKeys) -> (Loaded):
 	id_scheme: "seed/load/users"
@@ -60,6 +64,15 @@ workflow LoadPropsAndVotes(dataset: DatasetVersion, props: PropEntries, votes: V
 		loaded = loaded + ensured
 	close complete(Loaded{loaded})
 
+workflow LoadComparandaResults(dataset: DatasetVersion, results: ComparandaResults, topics: Loaded) -> (Loaded):
+	id_scheme: "seed/load/results"
+	activity IndexComparandaResults(results.key) -> index
+	loaded = []
+	for (run in index.runs):
+		activity EnsureComparandaRun(dataset, results.key, run, results.topic, topics.id(results.topic)) -> ensured
+		loaded = loaded + ensured
+	close complete(Loaded{loaded})
+
 # Reads the dataset the worker was built with; keys and references only. An
 # excluded key that is no user of the dataset fails; the drop cascades through
 # topics, papers, props, votes and the publications only dropped papers include.
@@ -90,8 +103,21 @@ activity EnsureProp(dataset: DatasetVersion, prop: Key, topicId: Id) -> (Ensured
 activity SetVote(dataset: DatasetVersion, vote: Key, topicId: Id, propId: Id) -> (Ensured):
 	return api.setVoteIfChanged(datasets.vote(dataset, vote), topicId, propId)
 
+# Reads the archive at key from the worker's results bucket, held in memory
+# between activities; names each top-level folder holding a manifest.json.
+activity IndexComparandaResults(key: Key) -> (ComparandaResultsIndex):
+	return results.index(key)
+
+# As the topic's author: each paper's publication by the PMID its engine id
+# ends in, and the topic's paper; then the run by name and recorder, each
+# vocabulary, result and review set it lacks, the run-wide set last, and the
+# results read back. Heartbeats between writes.
+activity EnsureComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id) -> (Loaded):
+	return api.recordRun(results.run(key, run), datasets.topic(dataset, topic), topicId)
+
 # pseudo-twf(owner): image metacensus/workers-app-seed, Kubernetes namespace {environment} (the App
-# namespace), ENVIRONMENT, API_URL and SIGNING_ORIGIN injected, the seed secret mounted
+# namespace), ENVIRONMENT, API_URL and SIGNING_ORIGIN injected, RESULTS_BUCKET and AWS_REGION where
+# it reads Comparanda's results through Pod Identity, the seed secret mounted
 # by name from Vault through the Secrets Store CSI driver.
 worker seed:
 	workflow LoadDataset
@@ -99,6 +125,7 @@ worker seed:
 	workflow LoadTopics
 	workflow LoadPublicationsAndPapers
 	workflow LoadPropsAndVotes
+	workflow LoadComparandaResults
 	activity IndexDataset
 	activity EnsureUser
 	activity EnsureTopic
@@ -106,6 +133,8 @@ worker seed:
 	activity EnsurePaper
 	activity EnsureProp
 	activity SetVote
+	activity IndexComparandaResults
+	activity EnsureComparandaRun
 
 # One Temporal namespace per environment, its client certificate's CN.
 namespace app-{environment}:

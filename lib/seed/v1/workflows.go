@@ -54,15 +54,22 @@ func (w *Workflows) LoadPropsAndVotes(_ workflow.Context, in *pb.LoadPropsAndVot
 	return &loadPropsAndVotes{req: in.Req}, nil
 }
 
+// LoadComparandaResults constructs the workflow that records each run of a
+// results archive.
+func (w *Workflows) LoadComparandaResults(_ workflow.Context, in *pb.LoadComparandaResultsWorkflowInput) (pb.LoadComparandaResultsWorkflow, error) {
+	return &loadComparandaResults{req: in.Req}, nil
+}
+
 type loadDataset struct {
 	environment pb.Environment
 	req         *pb.LoadDatasetInput
 }
 
 // Execute loads users, then topics, then publications-and-papers beside
-// props-and-votes, waiting on both, and returns every outcome, with the
-// records the index dropped as excluded. A start for
-// another environment than the worker's fails before any activity or child.
+// props-and-votes, waiting on both, then Comparanda's results when the input
+// names them, and returns every outcome, with the records the index dropped
+// as excluded. A start for another environment than the worker's fails
+// before any activity or child.
 func (l *loadDataset) Execute(ctx workflow.Context) (*pb.LoadDatasetOutput, error) {
 	if got := l.req.GetEnvironment(); got != l.environment {
 		return nil, temporal.NewNonRetryableApplicationError(
@@ -112,7 +119,47 @@ func (l *loadDataset) Execute(ctx workflow.Context) (*pb.LoadDatasetOutput, erro
 	if propsErr != nil {
 		return nil, propsErr
 	}
-	return &pb.LoadDatasetOutput{Users: users, Topics: topics, Papers: papers, Props: props, Excluded: &pb.Loaded{Items: index.GetExcluded()}}, nil
+	out := &pb.LoadDatasetOutput{Users: users, Topics: topics, Papers: papers, Props: props, Excluded: &pb.Loaded{Items: index.GetExcluded()}}
+	// After the dataset's papers, so the run's papers find them.
+	if results := l.req.GetResults(); results != nil {
+		if out.Results, err = pb.LoadComparandaResultsChild(ctx, &pb.LoadComparandaResultsInput{Dataset: dataset, Results: results, Topics: topics}); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+type loadComparandaResults struct {
+	req *pb.LoadComparandaResultsInput
+}
+
+// Execute indexes the archive's runs, then records each in turn in the topic
+// the input names.
+func (l *loadComparandaResults) Execute(ctx workflow.Context) (*pb.Loaded, error) {
+	results := l.req.GetResults()
+	topicID, err := idOf(l.req.GetTopics(), "topic", results.GetTopic())
+	if err != nil {
+		return nil, err
+	}
+	index, err := pb.IndexComparandaResults(ctx, &pb.IndexComparandaResultsInput{Key: results.GetKey()})
+	if err != nil {
+		return nil, err
+	}
+	loaded := &pb.Loaded{}
+	for _, run := range index.GetRuns() {
+		got, err := pb.EnsureComparandaRun(ctx, &pb.EnsureComparandaRunInput{
+			Dataset: l.req.GetDataset(),
+			Key:     results.GetKey(),
+			Run:     run,
+			Topic:   results.GetTopic(),
+			TopicId: topicID,
+		})
+		if err != nil {
+			return nil, err
+		}
+		loaded.Items = append(loaded.Items, got.GetItems()...)
+	}
+	return loaded, nil
 }
 
 type loadUsers struct{ req *pb.LoadUsersInput }

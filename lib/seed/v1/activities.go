@@ -17,8 +17,8 @@ import (
 // a publication as recorded by that call.
 const clockSkew = 5 * time.Second
 
-// ActivitiesConfig is what Activities is built from; every field but Now is
-// required.
+// ActivitiesConfig is what Activities is built from; every field but Now and
+// Results is required.
 type ActivitiesConfig struct {
 	// Datasets holds the dataset versions the worker was built with.
 	Datasets *Datasets
@@ -26,6 +26,9 @@ type ActivitiesConfig struct {
 	Identities *Identities
 	// Client calls the API's routes.
 	Client Client
+	// Results reads Comparanda's result archives; nil where the worker has no
+	// results bucket, and a load naming results fails.
+	Results Archives
 	// SigningOrigin is one of the environment's API allowed origins; every
 	// signature names it.
 	SigningOrigin string
@@ -44,6 +47,8 @@ type Activities struct {
 	origin     string
 	now        func() time.Time
 	sessions   sessionCache
+	results    Archives
+	archives   archiveCache
 }
 
 var _ pb.SeedActivities = (*Activities)(nil)
@@ -73,6 +78,7 @@ func NewActivities(cfg ActivitiesConfig) (*Activities, error) {
 		client:     cfg.Client,
 		origin:     cfg.SigningOrigin,
 		now:        now,
+		results:    cfg.Results,
 	}, nil
 }
 
@@ -280,17 +286,27 @@ func (a *Activities) ensurePublication(ctx context.Context, in *pb.EnsurePublica
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
 	return authenticated(ctx, a, ds, in.GetAsUser(), func(s session) (*pb.Ensured, error) {
-		cutoff := a.now().Add(-clockSkew)
-		got, err := a.client.CreatePublication(ctx, s.token, publicationRequest(pub))
+		publicationID, outcome, err := a.createPublication(ctx, s, publicationRequest(pub))
 		if err != nil {
-			return nil, fmt.Errorf("create publication: %w", err)
+			return nil, err
 		}
-		outcome := pb.Outcome_OUTCOME_FOUND
-		if !got.GetRecorded().AsTime().Before(cutoff) {
-			outcome = pb.Outcome_OUTCOME_CREATED
-		}
-		return ensured("publication", pub.Key, got.GetId(), outcome), nil
+		return ensured("publication", pub.Key, publicationID, outcome), nil
 	})
+}
+
+// createPublication posts req in session s: CREATED when the answer's
+// recorded time is not before the moment just before the call, less
+// clockSkew, and FOUND otherwise.
+func (a *Activities) createPublication(ctx context.Context, s session, req *v1.PublicationCreateRequest) (string, pb.Outcome, error) {
+	cutoff := a.now().Add(-clockSkew)
+	got, err := a.client.CreatePublication(ctx, s.token, req)
+	if err != nil {
+		return "", 0, fmt.Errorf("create publication: %w", err)
+	}
+	if got.GetRecorded().AsTime().Before(cutoff) {
+		return got.GetId(), pb.Outcome_OUTCOME_FOUND, nil
+	}
+	return got.GetId(), pb.Outcome_OUTCOME_CREATED, nil
 }
 
 // EnsurePaper lists the topic's papers as the paper's author and matches the
@@ -320,29 +336,40 @@ func (a *Activities) ensurePaper(ctx context.Context, in *pb.EnsurePaperInput) (
 	if err != nil {
 		return nil, err
 	}
-	content := &v1.Paper{TopicId: in.GetTopicId(), PublicationId: in.GetPublicationId()}
 	return authenticated(ctx, a, ds, paper.Author, func(s session) (*pb.Ensured, error) {
-		list, err := a.client.ListPapers(ctx, s.token, &v1.PaperListRequest{TopicId: in.GetTopicId()})
-		if err != nil {
-			return nil, fmt.Errorf("list papers: %w", err)
-		}
-		for _, it := range list.GetItems() {
-			if paperMatches(it, in.GetPublicationId()) {
-				return ensured("paper", paper.Key, it.GetId(), pb.Outcome_OUTCOME_FOUND), nil
-			}
-		}
-		interp, sig, err := a.sign(id, content)
+		paperID, outcome, err := a.findOrCreatePaper(ctx, s, id, in.GetTopicId(), in.GetPublicationId())
 		if err != nil {
 			return nil, err
 		}
-		created, err := a.client.CreatePaper(ctx, s.token, &v1.PaperCreateRequest{
-			TopicId: in.GetTopicId(), Content: content, Interpretation: interp, UserSignature: sig,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("create paper: %w", err)
-		}
-		return ensured("paper", paper.Key, created.GetId(), pb.Outcome_OUTCOME_CREATED), nil
+		return ensured("paper", paper.Key, paperID, outcome), nil
 	})
+}
+
+// findOrCreatePaper lists the topic's papers in session s and matches the one
+// that includes the publication; it creates the paper, signed as id, only
+// when there is none.
+func (a *Activities) findOrCreatePaper(ctx context.Context, s session, id *Identity, topicID, publicationID string) (string, pb.Outcome, error) {
+	list, err := a.client.ListPapers(ctx, s.token, &v1.PaperListRequest{TopicId: topicID})
+	if err != nil {
+		return "", 0, fmt.Errorf("list papers: %w", err)
+	}
+	for _, it := range list.GetItems() {
+		if paperMatches(it, publicationID) {
+			return it.GetId(), pb.Outcome_OUTCOME_FOUND, nil
+		}
+	}
+	content := &v1.Paper{TopicId: topicID, PublicationId: publicationID}
+	interp, sig, err := a.sign(id, content)
+	if err != nil {
+		return "", 0, err
+	}
+	created, err := a.client.CreatePaper(ctx, s.token, &v1.PaperCreateRequest{
+		TopicId: topicID, Content: content, Interpretation: interp, UserSignature: sig,
+	})
+	if err != nil {
+		return "", 0, fmt.Errorf("create paper: %w", err)
+	}
+	return created.GetId(), pb.Outcome_OUTCOME_CREATED, nil
 }
 
 // EnsureProp lists the topic's props as the prop's author and matches type,

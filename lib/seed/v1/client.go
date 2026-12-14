@@ -24,4 +24,12 @@ type Client interface {
 	CreateProp(ctx context.Context, token string, req *v1.PropCreateRequest) (*v1.PropSigned, error)
 	ListVotes(ctx context.Context, token string, req *v1.VoteListRequest) (*v1.VoteList, error)
 	SetVote(ctx context.Context, token string, req *v1.VoteSetRequest) (*v1.VoteSigned, error)
+	ListRuns(ctx context.Context, token string, req *v1.RunListRequest) (*v1.RunList, error)
+	CreateRun(ctx context.Context, token string, req *v1.RunCreateRequest) (*v1.Run, error)
+	ListVocabularies(ctx context.Context, token string, req *v1.VocabularyListRequest) (*v1.VocabularyList, error)
+	CreateVocabulary(ctx context.Context, token string, req *v1.VocabularyCreateRequest) (*v1.Vocabulary, error)
+	ListResults(ctx context.Context, token string, req *v1.ResultListRequest) (*v1.ResultList, error)
+	CreateResult(ctx context.Context, token string, req *v1.ResultCreateRequest) (*v1.Result, error)
+	ListReviewSets(ctx context.Context, token string, req *v1.ReviewSetListRequest) (*v1.ReviewSetList, error)
+	CreateReviewSet(ctx context.Context, token string, req *v1.ReviewSetCreateRequest) (*v1.ReviewSet, error)
 }

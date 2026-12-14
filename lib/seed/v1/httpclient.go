@@ -154,6 +154,46 @@ func (c *HTTPClient) SetVote(ctx context.Context, token string, req *v1.VoteSetR
 	return resp, c.call(ctx, "SetVote", token, req, resp)
 }
 
+func (c *HTTPClient) ListRuns(ctx context.Context, token string, req *v1.RunListRequest) (*v1.RunList, error) {
+	resp := &v1.RunList{}
+	return resp, c.call(ctx, "ListRuns", token, req, resp)
+}
+
+func (c *HTTPClient) CreateRun(ctx context.Context, token string, req *v1.RunCreateRequest) (*v1.Run, error) {
+	resp := &v1.Run{}
+	return resp, c.call(ctx, "CreateRun", token, req, resp)
+}
+
+func (c *HTTPClient) ListVocabularies(ctx context.Context, token string, req *v1.VocabularyListRequest) (*v1.VocabularyList, error) {
+	resp := &v1.VocabularyList{}
+	return resp, c.call(ctx, "ListVocabularies", token, req, resp)
+}
+
+func (c *HTTPClient) CreateVocabulary(ctx context.Context, token string, req *v1.VocabularyCreateRequest) (*v1.Vocabulary, error) {
+	resp := &v1.Vocabulary{}
+	return resp, c.call(ctx, "CreateVocabulary", token, req, resp)
+}
+
+func (c *HTTPClient) ListResults(ctx context.Context, token string, req *v1.ResultListRequest) (*v1.ResultList, error) {
+	resp := &v1.ResultList{}
+	return resp, c.call(ctx, "ListResults", token, req, resp)
+}
+
+func (c *HTTPClient) CreateResult(ctx context.Context, token string, req *v1.ResultCreateRequest) (*v1.Result, error) {
+	resp := &v1.Result{}
+	return resp, c.call(ctx, "CreateResult", token, req, resp)
+}
+
+func (c *HTTPClient) ListReviewSets(ctx context.Context, token string, req *v1.ReviewSetListRequest) (*v1.ReviewSetList, error) {
+	resp := &v1.ReviewSetList{}
+	return resp, c.call(ctx, "ListReviewSets", token, req, resp)
+}
+
+func (c *HTTPClient) CreateReviewSet(ctx context.Context, token string, req *v1.ReviewSetCreateRequest) (*v1.ReviewSet, error) {
+	resp := &v1.ReviewSet{}
+	return resp, c.call(ctx, "CreateReviewSet", token, req, resp)
+}
+
 // call sends req to the route named rpc and decodes a 2xx answer into resp.
 func (c *HTTPClient) call(ctx context.Context, rpc, token string, req, resp proto.Message) error {
 	route, ok := routeByRPC[rpc]
