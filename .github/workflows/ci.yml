@@ -67,6 +67,8 @@ jobs:
     needs: [check, image]
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      current: ${{ steps.tag.outputs.current }}
     # A newer run waits instead of cancelling, so it never stops a publish midway.
     concurrency:
       group: ${{ github.workflow }}-publish
@@ -129,6 +131,7 @@ jobs:
       # main moves only while the commit is still main's head, so a re-run of an
       # older run never moves it back.
       - name: Tag
+        id: tag
         env:
           GH_TOKEN: ${{ github.token }}
           REGISTRY: ${{ steps.ecr.outputs.registry }}
@@ -142,7 +145,41 @@ jobs:
           else
             if [ -z "$EXISTING" ]; then tags+=(--tag "$image:sha-${GITHUB_SHA::7}"); fi
             head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-            if [ "$head" = "$GITHUB_SHA" ]; then tags+=(--tag "$image:main"); fi
+            if [ "$head" = "$GITHUB_SHA" ]; then
+              tags+=(--tag "$image:main")
+              echo "current=true" >> "$GITHUB_OUTPUT"
+            fi
           fi
           [ "${#tags[@]}" -gt 0 ] || exit 0
           docker buildx imagetools create --prefer-index=false "${tags[@]}" "$image@$DIGEST"
+
+  # The rollout role may only restart this app's Deployment in staging; with
+  # pull Always, the restart runs the image publish just moved main to. A run
+  # for a commit that is no longer main's head moved nothing, so it skips this.
+  # Skipped, not failed, until STAGING_ROLLOUT_ROLE_ARN is set to the role
+  # metacensus/terraform#433 creates.
+  restart-staging:
+    name: Restart staging
+    needs: publish
+    if: github.ref_type == 'branch' && needs.publish.outputs.current == 'true' && vars.STAGING_ROLLOUT_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+    env:
+      AWS_REGION: us-east-2
+      CLUSTER: metacensus-main
+      NAMESPACE: staging
+      DEPLOYMENT: seed-worker
+    steps:
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.STAGING_ROLLOUT_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Connect to the cluster
+        run: aws eks update-kubeconfig --name "$CLUSTER" --region "$AWS_REGION"
+      - name: Restart
+        run: kubectl --namespace "$NAMESPACE" rollout restart "deployment/$DEPLOYMENT"
+      # The Deployment's progress deadline fails a rollout that stalls.
+      - name: Wait for the rollout
+        run: kubectl --namespace "$NAMESPACE" rollout status "deployment/$DEPLOYMENT" --timeout=10m
