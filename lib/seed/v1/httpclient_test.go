@@ -583,3 +583,58 @@ func TestHTTPClient_Prefix(t *testing.T) {
 		})
 	}
 }
+
+// TestHTTPClient_RateLimited: a 429 with a Retry-After inside the bound is
+// waited out and repeated; one without, or past the bound, is returned.
+func TestHTTPClient_RateLimited(t *testing.T) {
+	tests := []struct {
+		name       string
+		retryAfter string
+		limited    int // answers 429 this many times, then 200
+		wantHits   int
+		wantSleeps []time.Duration
+		wantErr    error
+	}{
+		{name: "waits and succeeds", retryAfter: "7", limited: 2, wantHits: 3, wantSleeps: []time.Duration{7 * time.Second, 7 * time.Second}},
+		{name: "no Retry-After is returned", limited: 1, wantHits: 1, wantErr: ErrUnavailable},
+		{name: "past the bound is returned", retryAfter: "3600", limited: 1, wantHits: 1, wantErr: ErrUnavailable},
+		{name: "gives up after the waits", retryAfter: "1", limited: 99, wantHits: maxRateLimitWaits + 1,
+			wantSleeps: []time.Duration{time.Second, time.Second, time.Second, time.Second}, wantErr: ErrUnavailable},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			hits := 0
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				hits++
+				_, _ = io.Copy(io.Discard, r.Body)
+				if hits <= tt.limited {
+					if tt.retryAfter != "" {
+						w.Header().Set("Retry-After", tt.retryAfter)
+					}
+					w.WriteHeader(http.StatusTooManyRequests)
+					_, _ = io.WriteString(w, `{"error":"too many attempts; retry later","code":"rate_limited"}`)
+					return
+				}
+				_, _ = io.WriteString(w, marshalString(t, &v1.Session{}))
+			}))
+			t.Cleanup(srv.Close)
+			c, err := NewHTTPClient(srv.URL, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var slept []time.Duration
+			c.sleep = func(_ context.Context, d time.Duration) error { slept = append(slept, d); return nil }
+
+			_, err = c.Login(context.Background(), &v1.LoginRequest{Email: "a@example.com", Password: "x"})
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("err = %v, want %v", err, tt.wantErr)
+			}
+			if hits != tt.wantHits {
+				t.Errorf("hits = %d, want %d", hits, tt.wantHits)
+			}
+			if !reflect.DeepEqual(slept, tt.wantSleeps) {
+				t.Errorf("slept = %v, want %v", slept, tt.wantSleeps)
+			}
+		})
+	}
+}

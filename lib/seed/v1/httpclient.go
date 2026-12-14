@@ -3,10 +3,12 @@ package seed
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,6 +26,11 @@ const (
 	maxErrorBody = 512
 	// maxResponseBody caps a successful response read into memory.
 	maxResponseBody = 32 << 20
+	// maxRateLimitWaits is how many times a call waits out a 429 before it
+	// returns it, and maxRetryAfter the longest wait it takes on: a longer
+	// Retry-After is returned to Temporal's retry policy instead.
+	maxRateLimitWaits = 4
+	maxRetryAfter     = 2 * time.Minute
 )
 
 // responseOptions decodes a response leniently: the API may serve a newer
@@ -44,6 +51,8 @@ type APIError struct {
 	RPC    string
 	Status int
 	Body   string
+	// RetryAfter is a 429's Retry-After, zero when it carried none.
+	RetryAfter time.Duration
 }
 
 // Error describes the answer; it holds nothing of the request.
@@ -73,6 +82,8 @@ func (e *APIError) Unwrap() error {
 type HTTPClient struct {
 	base string
 	hc   *http.Client
+	// sleep waits d or until ctx ends; a test replaces it.
+	sleep func(ctx context.Context, d time.Duration) error
 }
 
 var _ Client = (*HTTPClient)(nil)
@@ -91,7 +102,7 @@ func NewHTTPClient(baseURL string, hc *http.Client) (*HTTPClient, error) {
 	if hc == nil {
 		hc = &http.Client{Timeout: defaultTimeout}
 	}
-	return &HTTPClient{base: strings.TrimRight(baseURL, "/"), hc: hc}, nil
+	return &HTTPClient{base: strings.TrimRight(baseURL, "/"), hc: hc, sleep: sleepCtx}, nil
 }
 
 func (c *HTTPClient) Login(ctx context.Context, req *v1.LoginRequest) (*v1.Session, error) {
@@ -194,8 +205,36 @@ func (c *HTTPClient) CreateReviewSet(ctx context.Context, token string, req *v1.
 	return resp, c.call(ctx, "CreateReviewSet", token, req, resp)
 }
 
-// call sends req to the route named rpc and decodes a 2xx answer into resp.
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// call sends req to the route named rpc and decodes a 2xx answer into resp. A
+// 429 that names a Retry-After of at most maxRetryAfter is waited out and the
+// call repeated, up to maxRateLimitWaits times; any other 429 is returned.
 func (c *HTTPClient) call(ctx context.Context, rpc, token string, req, resp proto.Message) error {
+	for waits := 0; ; waits++ {
+		err := c.send(ctx, rpc, token, req, resp)
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusTooManyRequests ||
+			apiErr.RetryAfter <= 0 || apiErr.RetryAfter > maxRetryAfter || waits >= maxRateLimitWaits {
+			return err
+		}
+		if serr := c.sleep(ctx, apiErr.RetryAfter); serr != nil {
+			return fmt.Errorf("seed: %s: %w", rpc, serr)
+		}
+	}
+}
+
+// send makes one request to the route named rpc.
+func (c *HTTPClient) send(ctx context.Context, rpc, token string, req, resp proto.Message) error {
 	route, ok := routeByRPC[rpc]
 	if !ok {
 		return fmt.Errorf("seed: rpc %q is not in the route manifest", rpc)
@@ -236,7 +275,8 @@ func (c *HTTPClient) call(ctx context.Context, rpc, token string, req, resp prot
 
 	if httpResp.StatusCode < 200 || httpResp.StatusCode > 299 {
 		b, _ := io.ReadAll(io.LimitReader(httpResp.Body, maxErrorBody))
-		return &APIError{RPC: rpc, Status: httpResp.StatusCode, Body: string(b)}
+		secs, _ := strconv.Atoi(strings.TrimSpace(httpResp.Header.Get("Retry-After")))
+		return &APIError{RPC: rpc, Status: httpResp.StatusCode, Body: string(b), RetryAfter: time.Duration(max(secs, 0)) * time.Second}
 	}
 	b, err := io.ReadAll(io.LimitReader(httpResp.Body, maxResponseBody))
 	if err != nil {
