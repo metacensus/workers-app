@@ -3357,14 +3357,17 @@ func (r *LoadUsersChildRun) WaitStart(ctx workflow.Context) (*workflow.Execution
 // SeedActivities describes available worker activities
 type SeedActivities interface {
 	// EnsureComparandaRun records one run of the archive as the topic's
-	// author. For each of the run's papers, whose engine id ends in its PMID,
-	// it adds the publication and finds or creates the topic's paper
-	// including it. Then it finds the run by name and recorder, or creates
-	// it, and creates each vocabulary, result and review set the run does not
-	// hold, the run-wide set last, which completes the run; and reads the
-	// run's results back, Seed.Invalid unless each holds the folder's rows.
-	// A folder the API would refuse only partway, a body over its cap among
-	// it, is Seed.Invalid before the run is written.
+	// author. Each of the run's papers has an engine id of author, year and
+	// PMID ("Author_2019_31234567"), each PMID its own, or the run is
+	// Seed.Invalid before any write; for each it adds the publication and
+	// finds or creates the topic's paper including it. Then it finds the run
+	// by name and recorder, Seed.Conflict when that run holds another engine
+	// or other pins than the folder, or creates it; creates each vocabulary,
+	// result and review set the run does not hold, the run-wide set last,
+	// which completes the run; and reads the run's results back, Seed.Invalid
+	// unless each holds the folder's rows. A folder the API would refuse only
+	// partway, a body over its cap among it, is Seed.Invalid before the run is
+	// written.
 	EnsureComparandaRun(ctx context.Context, req *EnsureComparandaRunInput) (*Loaded, error)
 
 	// EnsurePaper finds the paper by which the topic includes the publication,
@@ -3452,27 +3455,33 @@ func (f *EnsureComparandaRunFuture) Select(sel workflow.Selector, fn func(*Ensur
 }
 
 // EnsureComparandaRun records one run of the archive as the topic's
-// author. For each of the run's papers, whose engine id ends in its PMID,
-// it adds the publication and finds or creates the topic's paper
-// including it. Then it finds the run by name and recorder, or creates
-// it, and creates each vocabulary, result and review set the run does not
-// hold, the run-wide set last, which completes the run; and reads the
-// run's results back, Seed.Invalid unless each holds the folder's rows.
-// A folder the API would refuse only partway, a body over its cap among
-// it, is Seed.Invalid before the run is written.
+// author. Each of the run's papers has an engine id of author, year and
+// PMID ("Author_2019_31234567"), each PMID its own, or the run is
+// Seed.Invalid before any write; for each it adds the publication and
+// finds or creates the topic's paper including it. Then it finds the run
+// by name and recorder, Seed.Conflict when that run holds another engine
+// or other pins than the folder, or creates it; creates each vocabulary,
+// result and review set the run does not hold, the run-wide set last,
+// which completes the run; and reads the run's results back, Seed.Invalid
+// unless each holds the folder's rows. A folder the API would refuse only
+// partway, a body over its cap among it, is Seed.Invalid before the run is
+// written.
 func EnsureComparandaRun(ctx workflow.Context, req *EnsureComparandaRunInput, options ...*EnsureComparandaRunActivityOptions) (*Loaded, error) {
 	return EnsureComparandaRunAsync(ctx, req, options...).Get(ctx)
 }
 
 // EnsureComparandaRun records one run of the archive as the topic's
-// author. For each of the run's papers, whose engine id ends in its PMID,
-// it adds the publication and finds or creates the topic's paper
-// including it. Then it finds the run by name and recorder, or creates
-// it, and creates each vocabulary, result and review set the run does not
-// hold, the run-wide set last, which completes the run; and reads the
-// run's results back, Seed.Invalid unless each holds the folder's rows.
-// A folder the API would refuse only partway, a body over its cap among
-// it, is Seed.Invalid before the run is written.
+// author. Each of the run's papers has an engine id of author, year and
+// PMID ("Author_2019_31234567"), each PMID its own, or the run is
+// Seed.Invalid before any write; for each it adds the publication and
+// finds or creates the topic's paper including it. Then it finds the run
+// by name and recorder, Seed.Conflict when that run holds another engine
+// or other pins than the folder, or creates it; creates each vocabulary,
+// result and review set the run does not hold, the run-wide set last,
+// which completes the run; and reads the run's results back, Seed.Invalid
+// unless each holds the folder's rows. A folder the API would refuse only
+// partway, a body over its cap among it, is Seed.Invalid before the run is
+// written.
 func EnsureComparandaRunAsync(ctx workflow.Context, req *EnsureComparandaRunInput, options ...*EnsureComparandaRunActivityOptions) *EnsureComparandaRunFuture {
 	var o *EnsureComparandaRunActivityOptions
 	if len(options) > 0 && options[0] != nil {
@@ -3495,27 +3504,33 @@ func EnsureComparandaRunAsync(ctx workflow.Context, req *EnsureComparandaRunInpu
 }
 
 // EnsureComparandaRun records one run of the archive as the topic's
-// author. For each of the run's papers, whose engine id ends in its PMID,
-// it adds the publication and finds or creates the topic's paper
-// including it. Then it finds the run by name and recorder, or creates
-// it, and creates each vocabulary, result and review set the run does not
-// hold, the run-wide set last, which completes the run; and reads the
-// run's results back, Seed.Invalid unless each holds the folder's rows.
-// A folder the API would refuse only partway, a body over its cap among
-// it, is Seed.Invalid before the run is written.
+// author. Each of the run's papers has an engine id of author, year and
+// PMID ("Author_2019_31234567"), each PMID its own, or the run is
+// Seed.Invalid before any write; for each it adds the publication and
+// finds or creates the topic's paper including it. Then it finds the run
+// by name and recorder, Seed.Conflict when that run holds another engine
+// or other pins than the folder, or creates it; creates each vocabulary,
+// result and review set the run does not hold, the run-wide set last,
+// which completes the run; and reads the run's results back, Seed.Invalid
+// unless each holds the folder's rows. A folder the API would refuse only
+// partway, a body over its cap among it, is Seed.Invalid before the run is
+// written.
 func EnsureComparandaRunLocal(ctx workflow.Context, req *EnsureComparandaRunInput, options ...*EnsureComparandaRunLocalActivityOptions) (*Loaded, error) {
 	return EnsureComparandaRunLocalAsync(ctx, req, options...).Get(ctx)
 }
 
 // EnsureComparandaRun records one run of the archive as the topic's
-// author. For each of the run's papers, whose engine id ends in its PMID,
-// it adds the publication and finds or creates the topic's paper
-// including it. Then it finds the run by name and recorder, or creates
-// it, and creates each vocabulary, result and review set the run does not
-// hold, the run-wide set last, which completes the run; and reads the
-// run's results back, Seed.Invalid unless each holds the folder's rows.
-// A folder the API would refuse only partway, a body over its cap among
-// it, is Seed.Invalid before the run is written.
+// author. Each of the run's papers has an engine id of author, year and
+// PMID ("Author_2019_31234567"), each PMID its own, or the run is
+// Seed.Invalid before any write; for each it adds the publication and
+// finds or creates the topic's paper including it. Then it finds the run
+// by name and recorder, Seed.Conflict when that run holds another engine
+// or other pins than the folder, or creates it; creates each vocabulary,
+// result and review set the run does not hold, the run-wide set last,
+// which completes the run; and reads the run's results back, Seed.Invalid
+// unless each holds the folder's rows. A folder the API would refuse only
+// partway, a body over its cap among it, is Seed.Invalid before the run is
+// written.
 func EnsureComparandaRunLocalAsync(ctx workflow.Context, req *EnsureComparandaRunInput, options ...*EnsureComparandaRunLocalActivityOptions) *EnsureComparandaRunFuture {
 	var o *EnsureComparandaRunLocalActivityOptions
 	if len(options) > 0 && options[0] != nil {

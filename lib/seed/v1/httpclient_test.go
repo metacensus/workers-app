@@ -90,8 +90,8 @@ func TestNewHTTPClient(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if c.hc == nil || c.hc.Timeout != 30*time.Second {
-				t.Errorf("default client = %+v, want 30s timeout", c.hc)
+			if c.hc == nil || c.hc.Timeout != 2*time.Minute {
+				t.Errorf("default client = %+v, want 2m timeout", c.hc)
 			}
 		})
 	}

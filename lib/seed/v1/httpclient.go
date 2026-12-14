@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	defaultTimeout = 30 * time.Second
+	defaultTimeout = 2 * time.Minute
 	// maxErrorBody is how much of an error response an APIError keeps.
 	maxErrorBody = 512
 	// maxResponseBody caps a successful response read into memory.

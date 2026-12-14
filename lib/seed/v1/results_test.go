@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	resKey   = "xp/runs.zip"
+	resKey   = "release/runs.zip"
 	resRun   = "run-a"
 	resPaper = "Synthetic_2019_30348537"
 	resRunID = "run:a"
@@ -30,7 +30,10 @@ const (
 
 // resZip is an archive of one run, the synthetic run with its paper renamed
 // to end in a PMID, as an engine names its papers.
-func resZip(t *testing.T) []byte {
+func resZip(t *testing.T) []byte { return resZipOf(t, resPaper) }
+
+// resZipOf is resZip with its paper named paper.
+func resZipOf(t *testing.T, paper string) []byte {
 	t.Helper()
 	src := os.DirFS("comparanda/testdata/synthetic-run")
 	out := map[string][]byte{}
@@ -39,7 +42,7 @@ func resZip(t *testing.T) []byte {
 			return err
 		}
 		b, err := fs.ReadFile(src, p)
-		out[strings.ReplaceAll(p, "synthetic-workshop", resPaper)] = bytes.ReplaceAll(b, []byte("synthetic-workshop"), []byte(resPaper))
+		out[strings.ReplaceAll(p, "synthetic-workshop", paper)] = bytes.ReplaceAll(b, []byte("synthetic-workshop"), []byte(paper))
 		return err
 	})
 	if err != nil {
@@ -156,6 +159,7 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 	tests := []struct {
 		name    string
 		in      *pb.EnsureComparandaRunInput
+		archive []byte // resZip's when nil
 		setup   func(t *testing.T, m *seedv1.MockClient)
 		want    []*pb.Ensured
 		wantErr string
@@ -202,13 +206,15 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			setup: func(t *testing.T, m *seedv1.MockClient) {
 				paper(t, m)
 				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).
-					Return(&v1.RunList{Items: []*v1.Run{{Id: "run:other", Name: plan.Run.GetName()}, {Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana")}}}, nil).Once()
+					Return(&v1.RunList{Items: []*v1.Run{{Id: "run:other", Name: plan.Run.GetName()}, {Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: plan.Run.GetEngine(), Pins: plan.Run.GetPins()}}}, nil).Once()
 				m.EXPECT().ListVocabularies(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.VocabularyListRequest) bool {
 					return req.GetName() == vocab && req.GetRunId() == resRunID
 				})).Return(&v1.VocabularyList{Items: []*v1.Vocabulary{{Id: "vocabulary:a"}}}, nil).Once()
 				readBack(m, rows)
 				m.EXPECT().ListReviewSets(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.ReviewSetList{Items: []*v1.ReviewSet{{Id: "review-set:a"}}}, nil).Once()
 				m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.Anything).Return(nil, errAPIConflict).Once()
+				m.EXPECT().ListReviewSets(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.ReviewSetListRequest) bool { return req.GetPaperId() == "" })).
+					Return(&v1.ReviewSetList{Items: []*v1.ReviewSet{{Id: "review-set:a", PaperId: actPaperID}, {Id: "review-set:run"}}}, nil).Once()
 				readBack(m, rows)
 			},
 			want: []*pb.Ensured{
@@ -218,7 +224,7 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 				k("vocabulary", vocab, "vocabulary:a", pb.Outcome_OUTCOME_FOUND),
 				k("result", resPaper, "result:a", pb.Outcome_OUTCOME_FOUND),
 				k("review-set", resPaper, "review-set:a", pb.Outcome_OUTCOME_FOUND),
-				k("review-set", "run", "", pb.Outcome_OUTCOME_FOUND),
+				k("review-set", "run", "review-set:run", pb.Outcome_OUTCOME_FOUND),
 			},
 		},
 		{
@@ -227,11 +233,12 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			setup: func(t *testing.T, m *seedv1.MockClient) {
 				paper(t, m)
 				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).
-					Return(&v1.RunList{Items: []*v1.Run{{Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana")}}}, nil).Once()
+					Return(&v1.RunList{Items: []*v1.Run{{Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: plan.Run.GetEngine(), Pins: plan.Run.GetPins()}}}, nil).Once()
 				m.EXPECT().ListVocabularies(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.VocabularyList{Items: []*v1.Vocabulary{{Id: "vocabulary:a"}}}, nil).Once()
 				readBack(m, rows+1)
 				m.EXPECT().ListReviewSets(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.ReviewSetList{Items: []*v1.ReviewSet{{Id: "review-set:a"}}}, nil).Once()
 				m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.Anything).Return(nil, errAPIConflict).Once()
+				m.EXPECT().ListReviewSets(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.ReviewSetList{Items: []*v1.ReviewSet{{Id: "review-set:run"}}}, nil).Once()
 				readBack(m, rows+1)
 			},
 			wantErr: seed.ErrTypeInvalid,
@@ -251,6 +258,19 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			},
 			wantErr: seed.ErrTypeInvalid,
 		},
+		{
+			name: "error - a run of the folder's name holds another engine",
+			in:   in,
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				paper(t, m)
+				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).
+					Return(&v1.RunList{Items: []*v1.Run{{Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: &v1.RunEngine{}, Pins: plan.Run.GetPins()}}}, nil).Once()
+			},
+			wantErr: seed.ErrTypeConflict,
+		},
+		// No call is expected: a paper id without its PMID fails before any write.
+		{name: "error - a paper id ending in a year alone", in: in, archive: resZipOf(t, "Smith_2019"), wantErr: seed.ErrTypeInvalid},
+		{name: "error - a paper id ending in a zero-led number", in: in, archive: resZipOf(t, "Synth_2026_0001"), wantErr: seed.ErrTypeInvalid},
 		{name: "error - unknown topic", in: &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "nope", TopicId: actTopicID}, wantErr: seed.ErrTypeUnknownKey},
 		{name: "error - no topic id", in: &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd"}, wantErr: seed.ErrTypeInvalid},
 		{name: "error - unknown archive", in: &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: "nope", Run: resRun, Topic: "dpyd", TopicId: actTopicID}, wantErr: seed.ErrTypeUnknownKey},
@@ -261,7 +281,11 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			if tt.setup != nil {
 				tt.setup(t, m)
 			}
-			a := resActivities(t, m, resArchives{resZip(t)})
+			archive := tt.archive
+			if archive == nil {
+				archive = resZip(t)
+			}
+			a := resActivities(t, m, resArchives{archive})
 			got, err := a.EnsureComparandaRun(context.Background(), tt.in)
 			if tt.wantErr != "" {
 				requireErrType(t, err, tt.wantErr)

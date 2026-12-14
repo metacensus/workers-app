@@ -15,6 +15,8 @@ workflow LoadDataset(dataset: DatasetVersion, environment: Environment, excludeU
 	# The users a review rejected drop out of the index, with everything that
 	# depends on them; the index lists what it dropped.
 	activity IndexDataset(dataset, excludeUsers) -> index
+	if (results && !(results.topic in index.topics)):
+		close fail(ErrUnknownKey)
 	workflow LoadUsers(dataset, index.users) -> users
 	workflow LoadTopics(dataset, index.topics) -> topics
 	await all:
@@ -103,15 +105,11 @@ activity EnsureProp(dataset: DatasetVersion, prop: Key, topicId: Id) -> (Ensured
 activity SetVote(dataset: DatasetVersion, vote: Key, topicId: Id, propId: Id) -> (Ensured):
 	return api.setVoteIfChanged(datasets.vote(dataset, vote), topicId, propId)
 
-# Reads the archive at key from the worker's results bucket, held in memory
-# between activities; names each top-level folder holding a manifest.json.
+# Held in memory between activities.
 activity IndexComparandaResults(key: Key) -> (ComparandaResultsIndex):
 	return results.index(key)
 
-# As the topic's author: each paper's publication by the PMID its engine id
-# ends in, and the topic's paper; then the run by name and recorder, each
-# vocabulary, result and review set it lacks, the run-wide set last, and the
-# results read back. Heartbeats between writes.
+# As the topic's author; heartbeats between writes.
 activity EnsureComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id) -> (Loaded):
 	return api.recordRun(results.run(key, run), datasets.topic(dataset, topic), topicId)
 

@@ -7,16 +7,19 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
+	"slices"
 
 	v1 "github.com/metacensus/library-api/go/metacensus/v1"
 	"go.temporal.io/sdk/activity"
+	"google.golang.org/protobuf/proto"
 
 	pb "github.com/metacensus/workers-app/gen/seed/v1"
 	"github.com/metacensus/workers-app/lib/seed/v1/comparanda"
 )
 
-// enginePaperPMID is the PMID an engine paper id ends in: "Author_2019_31234567".
-var enginePaperPMID = regexp.MustCompile(`_(\d+)$`)
+// enginePaperPMID is the PMID an engine paper id ends in, after its author
+// and year: "Author_2019_31234567".
+var enginePaperPMID = regexp.MustCompile(`^.+_\d{4}_([1-9]\d{0,8})$`)
 
 // IndexComparandaResults names the runs of the archive at the input's key:
 // each top-level folder holding a manifest.json, in the archive's order.
@@ -29,7 +32,7 @@ func (a *Activities) IndexComparandaResults(ctx context.Context, in *pb.IndexCom
 }
 
 func (a *Activities) indexComparandaResults(ctx context.Context, in *pb.IndexComparandaResultsInput) (*pb.ComparandaResultsIndex, error) {
-	zr, err := a.archives.open(ctx, a.results, in.GetKey())
+	zr, err := a.archives.open(ctx, in.GetKey())
 	if err != nil {
 		return nil, err
 	}
@@ -49,10 +52,7 @@ func (a *Activities) indexComparandaResults(ctx context.Context, in *pb.IndexCom
 	return out, nil
 }
 
-// EnsureComparandaRun records one run of the archive in the topic as the
-// topic's author: the run's publications and papers, then the run and each
-// record it does not hold yet, the run-wide review set last; then it reads
-// the run's results back.
+// EnsureComparandaRun: see seed.proto.
 func (a *Activities) EnsureComparandaRun(ctx context.Context, in *pb.EnsureComparandaRunInput) (*pb.Loaded, error) {
 	out, err := a.ensureComparandaRun(ctx, in)
 	if err != nil {
@@ -77,10 +77,12 @@ func (a *Activities) ensureComparandaRun(ctx context.Context, in *pb.EnsureCompa
 	if err != nil {
 		return nil, err
 	}
-	zr, err := a.archives.open(ctx, a.results, in.GetKey())
+	heartbeat(ctx)
+	zr, err := a.archives.open(ctx, in.GetKey())
 	if err != nil {
 		return nil, err
 	}
+	heartbeat(ctx)
 	folder, err := fs.Sub(zr, in.GetRun())
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
@@ -90,12 +92,16 @@ func (a *Activities) ensureComparandaRun(ctx context.Context, in *pb.EnsureCompa
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
 	pmids := make(map[string]string, len(enginePapers))
+	byPMID := make(map[string]string, len(enginePapers))
 	for _, p := range enginePapers {
 		m := enginePaperPMID.FindStringSubmatch(p)
 		if m == nil {
-			return nil, fmt.Errorf("%w: run %s's paper %q ends in no PMID", ErrInvalid, in.GetRun(), p)
+			return nil, fmt.Errorf("%w: run %s's paper %q ends in no author, year and PMID", ErrInvalid, in.GetRun(), p)
 		}
-		pmids[p] = m[1]
+		if other, ok := byPMID[m[1]]; ok {
+			return nil, fmt.Errorf("%w: run %s's papers %q and %q share PMID %s", ErrInvalid, in.GetRun(), other, p, m[1])
+		}
+		pmids[p], byPMID[m[1]] = m[1], p
 	}
 	return authenticated(ctx, a, ds, topic.Author, func(s session) (*pb.Loaded, error) {
 		r := &runLoad{a: a, s: s, run: in.GetRun(), topicID: in.GetTopicId(), loaded: &pb.Loaded{}, engineOf: map[string]string{}}
@@ -135,8 +141,7 @@ func (r *runLoad) add(kind, key, id string, outcome pb.Outcome) {
 	r.loaded.Items = append(r.loaded.Items, ensured(kind, r.run+"/"+key, id, outcome))
 }
 
-// beat tells Temporal the activity is alive, between writes that take long.
-func beat(ctx context.Context) {
+func heartbeat(ctx context.Context) {
 	if activity.IsActivity(ctx) {
 		activity.RecordHeartbeat(ctx)
 	}
@@ -156,7 +161,7 @@ func (r *runLoad) ensurePaper(ctx context.Context, id *Identity, enginePaper, pm
 	}
 	r.add("paper", enginePaper, paperID, outcome)
 	r.engineOf[paperID] = enginePaper
-	beat(ctx)
+	heartbeat(ctx)
 	return paperID, nil
 }
 
@@ -168,6 +173,7 @@ func (r *runLoad) record(ctx context.Context, plan *comparanda.Plan) error {
 		return err
 	}
 	for _, v := range plan.Vocabularies {
+		heartbeat(ctx)
 		v.RunId = r.runID
 		held, err := r.a.client.ListVocabularies(ctx, r.s.token, &v1.VocabularyListRequest{TopicId: r.topicID, RunId: r.runID, Name: v.GetName()})
 		if err != nil {
@@ -182,7 +188,6 @@ func (r *runLoad) record(ctx context.Context, plan *comparanda.Plan) error {
 			return fmt.Errorf("create vocabulary %s: %w", v.GetName(), err)
 		}
 		r.add("vocabulary", v.GetName(), got.GetId(), pb.Outcome_OUTCOME_CREATED)
-		beat(ctx)
 	}
 	results, err := r.a.client.ListResults(ctx, r.s.token, &v1.ResultListRequest{TopicId: r.topicID, RunId: r.runID})
 	if err != nil {
@@ -193,6 +198,7 @@ func (r *runLoad) record(ctx context.Context, plan *comparanda.Plan) error {
 		heldResult[it.GetPaperId()] = it.GetId()
 	}
 	for _, p := range plan.Papers {
+		heartbeat(ctx)
 		paperID, key := p.Result.GetPaperId(), r.engineOf[p.Result.GetPaperId()]
 		if have, ok := heldResult[paperID]; ok {
 			r.add("result", key, have, pb.Outcome_OUTCOME_FOUND)
@@ -203,7 +209,6 @@ func (r *runLoad) record(ctx context.Context, plan *comparanda.Plan) error {
 				return fmt.Errorf("create the result of %s: %w", key, err)
 			}
 			r.add("result", key, got.GetId(), pb.Outcome_OUTCOME_CREATED)
-			beat(ctx)
 		}
 		sets, err := r.a.client.ListReviewSets(ctx, r.s.token, &v1.ReviewSetListRequest{TopicId: r.topicID, RunId: r.runID, PaperId: paperID})
 		if err != nil {
@@ -219,15 +224,19 @@ func (r *runLoad) record(ctx context.Context, plan *comparanda.Plan) error {
 			return fmt.Errorf("create the review set of %s: %w", key, err)
 		}
 		r.add("review-set", key, got.GetId(), pb.Outcome_OUTCOME_CREATED)
-		beat(ctx)
 	}
 	// The run-wide set completes the run, so the run answers 409 to it once
 	// it holds it.
+	heartbeat(ctx)
 	plan.RunWide.RunId = r.runID
 	got, err := r.a.client.CreateReviewSet(ctx, r.s.token, plan.RunWide)
 	switch {
 	case errors.Is(err, ErrConflict):
-		r.add("review-set", "run", "", pb.Outcome_OUTCOME_FOUND)
+		id, err := r.runWideSet(ctx)
+		if err != nil {
+			return err
+		}
+		r.add("review-set", "run", id, pb.Outcome_OUTCOME_FOUND)
 	case err != nil:
 		return fmt.Errorf("create the run-wide review set: %w", err)
 	default:
@@ -236,8 +245,23 @@ func (r *runLoad) record(ctx context.Context, plan *comparanda.Plan) error {
 	return r.readBack(ctx, plan)
 }
 
+// runWideSet is the id of the run's set that names no paper.
+func (r *runLoad) runWideSet(ctx context.Context) (string, error) {
+	sets, err := r.a.client.ListReviewSets(ctx, r.s.token, &v1.ReviewSetListRequest{TopicId: r.topicID, RunId: r.runID})
+	if err != nil {
+		return "", fmt.Errorf("list review sets: %w", err)
+	}
+	for _, it := range sets.GetItems() {
+		if it.GetPaperId() == "" {
+			return it.GetId(), nil
+		}
+	}
+	return "", fmt.Errorf("%w: run %s refuses its run-wide set and holds none", ErrConflict, r.run)
+}
+
 // ensureRun finds the topic's run of the plan's name that the recorder
-// recorded, or creates it.
+// recorded, or creates it. A found run holding another engine or other pins
+// than the folder's is Seed.Conflict: a release never reuses a run's name.
 func (r *runLoad) ensureRun(ctx context.Context, req *v1.RunCreateRequest) error {
 	runs, err := r.a.client.ListRuns(ctx, r.s.token, &v1.RunListRequest{TopicId: r.topicID})
 	if err != nil {
@@ -245,6 +269,9 @@ func (r *runLoad) ensureRun(ctx context.Context, req *v1.RunCreateRequest) error
 	}
 	for _, it := range runs.GetItems() {
 		if it.GetName() == req.GetName() && it.GetUserId() == r.s.userID {
+			if !proto.Equal(it.GetEngine(), req.GetEngine()) || !slices.EqualFunc(it.GetPins(), req.GetPins(), func(a, b *v1.RunPin) bool { return proto.Equal(a, b) }) {
+				return fmt.Errorf("%w: run %s holds another engine or other pins than its folder", ErrConflict, req.GetName())
+			}
 			r.runID = it.GetId()
 			r.add("run", "run", r.runID, pb.Outcome_OUTCOME_FOUND)
 			return nil

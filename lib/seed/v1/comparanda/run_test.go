@@ -233,7 +233,7 @@ func TestRead_Refusals(t *testing.T) {
 	}
 
 	p := read(t, fixture)
-	p.Vocabularies[0].Entries = append(p.Vocabularies[0].Entries, &v1.VocabularyEntry{Id: "x", Label: strings.Repeat("x", RecordMaxBody)})
+	p.Vocabularies[0].Entries = append(p.Vocabularies[0].Entries, &v1.VocabularyEntry{Id: "x", Label: strings.Repeat("x", recordMaxBody)})
 	if err := p.whole(); err == nil || !strings.Contains(err.Error(), "over its cap") {
 		t.Errorf("a vocabulary over the cap: %v", err)
 	}

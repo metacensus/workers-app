@@ -47,8 +47,7 @@ type Activities struct {
 	origin     string
 	now        func() time.Time
 	sessions   sessionCache
-	results    Archives
-	archives   archiveCache
+	archives   *archiveCache
 }
 
 var _ pb.SeedActivities = (*Activities)(nil)
@@ -78,7 +77,7 @@ func NewActivities(cfg ActivitiesConfig) (*Activities, error) {
 		client:     cfg.Client,
 		origin:     cfg.SigningOrigin,
 		now:        now,
-		results:    cfg.Results,
+		archives:   &archiveCache{archives: cfg.Results},
 	}, nil
 }
 

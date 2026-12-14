@@ -2,6 +2,7 @@ package seed
 
 import (
 	"fmt"
+	"slices"
 
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
@@ -81,6 +82,11 @@ func (l *loadDataset) Execute(ctx workflow.Context) (*pb.LoadDatasetOutput, erro
 	index, err := pb.IndexDataset(ctx, &pb.IndexDatasetInput{Dataset: dataset, ExcludeUsers: l.req.GetExcludeUsers()})
 	if err != nil {
 		return nil, err
+	}
+	// Results name a topic the load writes, known before the first write.
+	if results := l.req.GetResults(); results != nil && !slices.Contains(index.GetTopics(), results.GetTopic()) {
+		return nil, temporal.NewNonRetryableApplicationError(
+			fmt.Sprintf("seed: results name topic %q, which this load does not write", results.GetTopic()), ErrTypeUnknownKey, nil)
 	}
 	users, err := pb.LoadUsersChild(ctx, &pb.LoadUsersInput{Dataset: dataset, Users: index.GetUsers()})
 	if err != nil {

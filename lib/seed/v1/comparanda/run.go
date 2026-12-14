@@ -411,11 +411,11 @@ func Read(fsys fs.FS, topicID string, papers map[string]string) (*Plan, error) {
 }
 
 // The API's caps on a request body: service-api-standard takes a run's
-// results, vocabularies and review sets up to RecordMaxBody, and every other
+// results, vocabularies and review sets up to recordMaxBody, and every other
 // body, CreateRun's among them, up to library-api's default.
 const (
-	RecordMaxBody = 8 << 20
-	RunMaxBody    = 1 << 20
+	recordMaxBody = 8 << 20
+	runMaxBody    = 1 << 20
 )
 
 // whole is an error for a plan the server would refuse only at its end, once
@@ -453,11 +453,11 @@ func (p *Plan) whole() error {
 		}
 		return nil
 	}
-	if err := check(p.Run, RunMaxBody); err != nil {
+	if err := check(p.Run, runMaxBody); err != nil {
 		return err
 	}
 	for _, b := range bodies {
-		if err := check(b, RecordMaxBody); err != nil {
+		if err := check(b, recordMaxBody); err != nil {
 			return err
 		}
 	}

@@ -170,8 +170,7 @@ go_name: Props</pre></td>
 <td>results</td>
 <td><a href="#seed-v1-loaded">seed.v1.Loaded</a></td>
 <td><pre>
-Comparanda's results: each run's publications and papers, the run, and
-its vocabularies, results and review sets.<br>
+As LoadComparandaResults' output.<br>
 
 json_name: results
 go_name: Results</pre></td>
@@ -1169,14 +1168,17 @@ go_name: Runs</pre></td>
 
 <pre>
 EnsureComparandaRun records one run of the archive as the topic's
-author. For each of the run's papers, whose engine id ends in its PMID,
-it adds the publication and finds or creates the topic's paper
-including it. Then it finds the run by name and recorder, or creates
-it, and creates each vocabulary, result and review set the run does not
-hold, the run-wide set last, which completes the run; and reads the
-run's results back, Seed.Invalid unless each holds the folder's rows.
-A folder the API would refuse only partway, a body over its cap among
-it, is Seed.Invalid before the run is written.
+author. Each of the run's papers has an engine id of author, year and
+PMID ("Author_2019_31234567"), each PMID its own, or the run is
+Seed.Invalid before any write; for each it adds the publication and
+finds or creates the topic's paper including it. Then it finds the run
+by name and recorder, Seed.Conflict when that run holds another engine
+or other pins than the folder, or creates it; creates each vocabulary,
+result and review set the run does not hold, the run-wide set last,
+which completes the run; and reads the run's results back, Seed.Invalid
+unless each holds the folder's rows. A folder the API would refuse only
+partway, a body over its cap among it, is Seed.Invalid before the run is
+written.
 </pre>
 
 **Input:** [seed.v1.EnsureComparandaRunInput](#seed-v1-ensurecomparandaruninput)
@@ -1276,7 +1278,8 @@ belong to.
 <td>key</td>
 <td>string</td>
 <td><pre>
-A zip of one folder per run, keyed by the release's version.<br>
+A zip of one folder per run, keyed by the release's version. A key names
+one release and is never overwritten.<br>
 
 json_name: key
 go_name: Key</pre></td>
@@ -1285,7 +1288,7 @@ go_name: Key</pre></td>
 <td>string</td>
 <td><pre>
 The dataset key of the topic; its author records the runs. A topic the
-load excludes fails it.<br>
+load does not write fails it before any write.<br>
 
 json_name: topic
 go_name: Topic</pre></td>
@@ -1803,8 +1806,7 @@ go_name: Props</pre></td>
 <td>results</td>
 <td><a href="#seed-v1-loaded">seed.v1.Loaded</a></td>
 <td><pre>
-Comparanda's results: each run's publications and papers, the run, and
-its vocabularies, results and review sets.<br>
+As LoadComparandaResults' output.<br>
 
 json_name: results
 go_name: Results</pre></td>

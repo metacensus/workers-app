@@ -214,10 +214,11 @@ func (x *LoadDatasetInput) GetResults() *ComparandaResults {
 // belong to.
 type ComparandaResults struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// A zip of one folder per run, keyed by the release's version.
+	// A zip of one folder per run, keyed by the release's version. A key names
+	// one release and is never overwritten.
 	Key string `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
 	// The dataset key of the topic; its author records the runs. A topic the
-	// load excludes fails it.
+	// load does not write fails it before any write.
 	Topic         string `protobuf:"bytes,2,opt,name=topic,proto3" json:"topic,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -279,8 +280,7 @@ type LoadDatasetOutput struct {
 	Props *Loaded `protobuf:"bytes,4,opt,name=props,proto3" json:"props,omitempty"`
 	// The records the load dropped, each OUTCOME_EXCLUDED with no id.
 	Excluded *Loaded `protobuf:"bytes,5,opt,name=excluded,proto3" json:"excluded,omitempty"`
-	// Comparanda's results: each run's publications and papers, the run, and
-	// its vocabularies, results and review sets.
+	// As LoadComparandaResults' output.
 	Results       *Loaded `protobuf:"bytes,6,opt,name=results,proto3" json:"results,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

@@ -15,7 +15,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 )
 
-// maxArchive caps an archive read into memory.
 const maxArchive = 256 << 20
 
 // Archives reads a release archive of Comparanda's results by its key. An
@@ -31,7 +30,6 @@ type S3Archives struct {
 	client *s3.Client
 }
 
-// NewS3Archives returns the archives of bucket in region.
 func NewS3Archives(ctx context.Context, bucket, region string) (*S3Archives, error) {
 	cfg, err := config.LoadDefaultConfig(ctx, config.WithRegion(region))
 	if err != nil {
@@ -40,7 +38,6 @@ func NewS3Archives(ctx context.Context, bucket, region string) (*S3Archives, err
 	return &S3Archives{bucket: bucket, client: s3.NewFromConfig(cfg)}, nil
 }
 
-// Get reads the object at key whole.
 func (a *S3Archives) Get(ctx context.Context, key string) ([]byte, error) {
 	out, err := a.client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(a.bucket), Key: aws.String(key)})
 	var missing *types.NoSuchKey
@@ -51,7 +48,12 @@ func (a *S3Archives) Get(ctx context.Context, key string) ([]byte, error) {
 		return nil, fmt.Errorf("%w: read %q: %w", ErrUnavailable, key, err)
 	}
 	defer out.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(out.Body, maxArchive+1))
+	if n := aws.ToInt64(out.ContentLength); n > maxArchive {
+		return nil, fmt.Errorf("%w: %q is over %d bytes", ErrInvalid, key, maxArchive)
+	}
+	buf := bytes.NewBuffer(make([]byte, 0, aws.ToInt64(out.ContentLength)))
+	_, err = buf.ReadFrom(io.LimitReader(out.Body, maxArchive+1))
+	b := buf.Bytes()
 	if err != nil {
 		return nil, fmt.Errorf("%w: read %q: %w", ErrUnavailable, key, err)
 	}
@@ -62,17 +64,17 @@ func (a *S3Archives) Get(ctx context.Context, key string) ([]byte, error) {
 }
 
 // archiveCache holds the last archive read, so a load's activities read it
-// once. The zero value is ready to use and safe for concurrent use.
+// once. A key names one release, which is never overwritten, so a held key is
+// never re-read. Safe for concurrent use.
 type archiveCache struct {
-	mu  sync.Mutex
-	key string
-	zr  *zip.Reader
+	archives Archives // nil where the worker has no results bucket
+	mu       sync.Mutex
+	key      string
+	zr       *zip.Reader
 }
 
-// open is the archive at key as a zip, read through archives unless it is
-// the one held.
-func (c *archiveCache) open(ctx context.Context, archives Archives, key string) (*zip.Reader, error) {
-	if archives == nil {
+func (c *archiveCache) open(ctx context.Context, key string) (*zip.Reader, error) {
+	if c.archives == nil {
 		return nil, fmt.Errorf("%w: this worker has no results bucket", ErrInvalid)
 	}
 	c.mu.Lock()
@@ -80,7 +82,8 @@ func (c *archiveCache) open(ctx context.Context, archives Archives, key string) 
 	if c.key == key && c.zr != nil {
 		return c.zr, nil
 	}
-	b, err := archives.Get(ctx, key)
+	c.key, c.zr = "", nil // let the old archive go before the next is read
+	b, err := c.archives.Get(ctx, key)
 	if err != nil {
 		return nil, err
 	}
