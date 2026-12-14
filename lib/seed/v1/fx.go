@@ -13,11 +13,11 @@ import (
 var Module = fx.Module("seed", fx.Provide(NewActivities, NewWorkflows))
 
 // RegisterActivities registers seed.v1's activities on the worker.
-func RegisterActivities(w worker.ActivityRegistry, a *Activities) {
+func RegisterActivities(w worker.Worker, a *Activities) {
 	pb.RegisterSeedActivities(w, a)
 }
 
 // RegisterWorkflows registers seed.v1's workflows on the worker.
-func RegisterWorkflows(w worker.WorkflowRegistry, wf *Workflows) {
+func RegisterWorkflows(w worker.Worker, wf *Workflows) {
 	pb.RegisterSeedWorkflows(w, wf)
 }

@@ -20,7 +20,12 @@ func main() {
 	if err != nil {
 		log.Fatalf("configuration: %v", err)
 	}
-	fx.New(
+	fx.New(app(cfg)).Run()
+}
+
+// app is the worker's dependency graph over cfg.
+func app(cfg *workers.Config) fx.Option {
+	return fx.Options(
 		fx.Supply(cfg),
 		fx.Provide(
 			environment,
@@ -30,7 +35,7 @@ func main() {
 		),
 		seed.Module,
 		fx.Invoke(seed.RegisterActivities, seed.RegisterWorkflows, workers.Run),
-	).Run()
+	)
 }
 
 // environment is the one the worker serves, which its workflows assert.
