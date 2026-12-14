@@ -86,7 +86,7 @@ const (
 	// An upserted record differed and was written again.
 	Outcome_OUTCOME_UPDATED Outcome = 3
 	// The load dropped the record because it is, or depends on, an excluded
-	// member; nothing written.
+	// member; nothing written by this load.
 	Outcome_OUTCOME_EXCLUDED Outcome = 4
 )
 

@@ -1592,7 +1592,7 @@ An upserted record differed and was written again.
 <td>OUTCOME_EXCLUDED</td>
 <td><pre>
 The load dropped the record because it is, or depends on, an excluded
-member; nothing written.
+member; nothing written by this load.
 </pre></td>
 </tr>
 </table>
