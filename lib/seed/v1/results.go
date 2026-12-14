@@ -174,7 +174,7 @@ func (r *runLoad) record(ctx context.Context, plan *comparanda.Plan) error {
 	}
 	for _, v := range plan.Vocabularies {
 		heartbeat(ctx)
-		v.RunId = r.runID
+		v.TopicId, v.RunId = r.topicID, r.runID
 		held, err := r.a.client.ListVocabularies(ctx, r.s.token, &v1.VocabularyListRequest{TopicId: r.topicID, RunId: r.runID, Name: v.GetName()})
 		if err != nil {
 			return fmt.Errorf("list vocabularies: %w", err)
@@ -203,7 +203,7 @@ func (r *runLoad) record(ctx context.Context, plan *comparanda.Plan) error {
 		if have, ok := heldResult[paperID]; ok {
 			r.add("result", key, have, pb.Outcome_OUTCOME_FOUND)
 		} else {
-			p.Result.RunId = r.runID
+			p.Result.TopicId, p.Result.RunId = r.topicID, r.runID
 			got, err := r.a.client.CreateResult(ctx, r.s.token, p.Result)
 			if err != nil {
 				return fmt.Errorf("create the result of %s: %w", key, err)
@@ -218,7 +218,7 @@ func (r *runLoad) record(ctx context.Context, plan *comparanda.Plan) error {
 			r.add("review-set", key, sets.GetItems()[0].GetId(), pb.Outcome_OUTCOME_FOUND)
 			continue
 		}
-		p.ReviewSet.RunId = r.runID
+		p.ReviewSet.TopicId, p.ReviewSet.RunId = r.topicID, r.runID
 		got, err := r.a.client.CreateReviewSet(ctx, r.s.token, p.ReviewSet)
 		if err != nil {
 			return fmt.Errorf("create the review set of %s: %w", key, err)
@@ -228,7 +228,7 @@ func (r *runLoad) record(ctx context.Context, plan *comparanda.Plan) error {
 	// The run-wide set completes the run, so the run answers 409 to it once
 	// it holds it.
 	heartbeat(ctx)
-	plan.RunWide.RunId = r.runID
+	plan.RunWide.TopicId, plan.RunWide.RunId = r.topicID, r.runID
 	got, err := r.a.client.CreateReviewSet(ctx, r.s.token, plan.RunWide)
 	switch {
 	case errors.Is(err, ErrConflict):
