@@ -202,6 +202,186 @@ func (_c *MockClient_CreatePublication_Call) RunAndReturn(run func(context.Conte
 	return _c
 }
 
+// CreateResult provides a mock function with given fields: ctx, token, req
+func (_m *MockClient) CreateResult(ctx context.Context, token string, req *metacensusv1.ResultCreateRequest) (*metacensusv1.Result, error) {
+	ret := _m.Called(ctx, token, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateResult")
+	}
+
+	var r0 *metacensusv1.Result
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.ResultCreateRequest) (*metacensusv1.Result, error)); ok {
+		return rf(ctx, token, req)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.ResultCreateRequest) *metacensusv1.Result); ok {
+		r0 = rf(ctx, token, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*metacensusv1.Result)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, *metacensusv1.ResultCreateRequest) error); ok {
+		r1 = rf(ctx, token, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockClient_CreateResult_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateResult'
+type MockClient_CreateResult_Call struct {
+	*mock.Call
+}
+
+// CreateResult is a helper method to define mock.On call
+//   - ctx context.Context
+//   - token string
+//   - req *metacensusv1.ResultCreateRequest
+func (_e *MockClient_Expecter) CreateResult(ctx interface{}, token interface{}, req interface{}) *MockClient_CreateResult_Call {
+	return &MockClient_CreateResult_Call{Call: _e.mock.On("CreateResult", ctx, token, req)}
+}
+
+func (_c *MockClient_CreateResult_Call) Run(run func(ctx context.Context, token string, req *metacensusv1.ResultCreateRequest)) *MockClient_CreateResult_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(*metacensusv1.ResultCreateRequest))
+	})
+	return _c
+}
+
+func (_c *MockClient_CreateResult_Call) Return(_a0 *metacensusv1.Result, _a1 error) *MockClient_CreateResult_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockClient_CreateResult_Call) RunAndReturn(run func(context.Context, string, *metacensusv1.ResultCreateRequest) (*metacensusv1.Result, error)) *MockClient_CreateResult_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// CreateReviewSet provides a mock function with given fields: ctx, token, req
+func (_m *MockClient) CreateReviewSet(ctx context.Context, token string, req *metacensusv1.ReviewSetCreateRequest) (*metacensusv1.ReviewSet, error) {
+	ret := _m.Called(ctx, token, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateReviewSet")
+	}
+
+	var r0 *metacensusv1.ReviewSet
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.ReviewSetCreateRequest) (*metacensusv1.ReviewSet, error)); ok {
+		return rf(ctx, token, req)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.ReviewSetCreateRequest) *metacensusv1.ReviewSet); ok {
+		r0 = rf(ctx, token, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*metacensusv1.ReviewSet)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, *metacensusv1.ReviewSetCreateRequest) error); ok {
+		r1 = rf(ctx, token, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockClient_CreateReviewSet_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateReviewSet'
+type MockClient_CreateReviewSet_Call struct {
+	*mock.Call
+}
+
+// CreateReviewSet is a helper method to define mock.On call
+//   - ctx context.Context
+//   - token string
+//   - req *metacensusv1.ReviewSetCreateRequest
+func (_e *MockClient_Expecter) CreateReviewSet(ctx interface{}, token interface{}, req interface{}) *MockClient_CreateReviewSet_Call {
+	return &MockClient_CreateReviewSet_Call{Call: _e.mock.On("CreateReviewSet", ctx, token, req)}
+}
+
+func (_c *MockClient_CreateReviewSet_Call) Run(run func(ctx context.Context, token string, req *metacensusv1.ReviewSetCreateRequest)) *MockClient_CreateReviewSet_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(*metacensusv1.ReviewSetCreateRequest))
+	})
+	return _c
+}
+
+func (_c *MockClient_CreateReviewSet_Call) Return(_a0 *metacensusv1.ReviewSet, _a1 error) *MockClient_CreateReviewSet_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockClient_CreateReviewSet_Call) RunAndReturn(run func(context.Context, string, *metacensusv1.ReviewSetCreateRequest) (*metacensusv1.ReviewSet, error)) *MockClient_CreateReviewSet_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// CreateRun provides a mock function with given fields: ctx, token, req
+func (_m *MockClient) CreateRun(ctx context.Context, token string, req *metacensusv1.RunCreateRequest) (*metacensusv1.Run, error) {
+	ret := _m.Called(ctx, token, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateRun")
+	}
+
+	var r0 *metacensusv1.Run
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.RunCreateRequest) (*metacensusv1.Run, error)); ok {
+		return rf(ctx, token, req)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.RunCreateRequest) *metacensusv1.Run); ok {
+		r0 = rf(ctx, token, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*metacensusv1.Run)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, *metacensusv1.RunCreateRequest) error); ok {
+		r1 = rf(ctx, token, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockClient_CreateRun_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateRun'
+type MockClient_CreateRun_Call struct {
+	*mock.Call
+}
+
+// CreateRun is a helper method to define mock.On call
+//   - ctx context.Context
+//   - token string
+//   - req *metacensusv1.RunCreateRequest
+func (_e *MockClient_Expecter) CreateRun(ctx interface{}, token interface{}, req interface{}) *MockClient_CreateRun_Call {
+	return &MockClient_CreateRun_Call{Call: _e.mock.On("CreateRun", ctx, token, req)}
+}
+
+func (_c *MockClient_CreateRun_Call) Run(run func(ctx context.Context, token string, req *metacensusv1.RunCreateRequest)) *MockClient_CreateRun_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(*metacensusv1.RunCreateRequest))
+	})
+	return _c
+}
+
+func (_c *MockClient_CreateRun_Call) Return(_a0 *metacensusv1.Run, _a1 error) *MockClient_CreateRun_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockClient_CreateRun_Call) RunAndReturn(run func(context.Context, string, *metacensusv1.RunCreateRequest) (*metacensusv1.Run, error)) *MockClient_CreateRun_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CreateTopic provides a mock function with given fields: ctx, token, req
 func (_m *MockClient) CreateTopic(ctx context.Context, token string, req *metacensusv1.TopicCreateRequest) (*metacensusv1.TopicSigned, error) {
 	ret := _m.Called(ctx, token, req)
@@ -258,6 +438,66 @@ func (_c *MockClient_CreateTopic_Call) Return(_a0 *metacensusv1.TopicSigned, _a1
 }
 
 func (_c *MockClient_CreateTopic_Call) RunAndReturn(run func(context.Context, string, *metacensusv1.TopicCreateRequest) (*metacensusv1.TopicSigned, error)) *MockClient_CreateTopic_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// CreateVocabulary provides a mock function with given fields: ctx, token, req
+func (_m *MockClient) CreateVocabulary(ctx context.Context, token string, req *metacensusv1.VocabularyCreateRequest) (*metacensusv1.Vocabulary, error) {
+	ret := _m.Called(ctx, token, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateVocabulary")
+	}
+
+	var r0 *metacensusv1.Vocabulary
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.VocabularyCreateRequest) (*metacensusv1.Vocabulary, error)); ok {
+		return rf(ctx, token, req)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.VocabularyCreateRequest) *metacensusv1.Vocabulary); ok {
+		r0 = rf(ctx, token, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*metacensusv1.Vocabulary)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, *metacensusv1.VocabularyCreateRequest) error); ok {
+		r1 = rf(ctx, token, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockClient_CreateVocabulary_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateVocabulary'
+type MockClient_CreateVocabulary_Call struct {
+	*mock.Call
+}
+
+// CreateVocabulary is a helper method to define mock.On call
+//   - ctx context.Context
+//   - token string
+//   - req *metacensusv1.VocabularyCreateRequest
+func (_e *MockClient_Expecter) CreateVocabulary(ctx interface{}, token interface{}, req interface{}) *MockClient_CreateVocabulary_Call {
+	return &MockClient_CreateVocabulary_Call{Call: _e.mock.On("CreateVocabulary", ctx, token, req)}
+}
+
+func (_c *MockClient_CreateVocabulary_Call) Run(run func(ctx context.Context, token string, req *metacensusv1.VocabularyCreateRequest)) *MockClient_CreateVocabulary_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(*metacensusv1.VocabularyCreateRequest))
+	})
+	return _c
+}
+
+func (_c *MockClient_CreateVocabulary_Call) Return(_a0 *metacensusv1.Vocabulary, _a1 error) *MockClient_CreateVocabulary_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockClient_CreateVocabulary_Call) RunAndReturn(run func(context.Context, string, *metacensusv1.VocabularyCreateRequest) (*metacensusv1.Vocabulary, error)) *MockClient_CreateVocabulary_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -442,6 +682,186 @@ func (_c *MockClient_ListProps_Call) RunAndReturn(run func(context.Context, stri
 	return _c
 }
 
+// ListResults provides a mock function with given fields: ctx, token, req
+func (_m *MockClient) ListResults(ctx context.Context, token string, req *metacensusv1.ResultListRequest) (*metacensusv1.ResultList, error) {
+	ret := _m.Called(ctx, token, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListResults")
+	}
+
+	var r0 *metacensusv1.ResultList
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.ResultListRequest) (*metacensusv1.ResultList, error)); ok {
+		return rf(ctx, token, req)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.ResultListRequest) *metacensusv1.ResultList); ok {
+		r0 = rf(ctx, token, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*metacensusv1.ResultList)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, *metacensusv1.ResultListRequest) error); ok {
+		r1 = rf(ctx, token, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockClient_ListResults_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListResults'
+type MockClient_ListResults_Call struct {
+	*mock.Call
+}
+
+// ListResults is a helper method to define mock.On call
+//   - ctx context.Context
+//   - token string
+//   - req *metacensusv1.ResultListRequest
+func (_e *MockClient_Expecter) ListResults(ctx interface{}, token interface{}, req interface{}) *MockClient_ListResults_Call {
+	return &MockClient_ListResults_Call{Call: _e.mock.On("ListResults", ctx, token, req)}
+}
+
+func (_c *MockClient_ListResults_Call) Run(run func(ctx context.Context, token string, req *metacensusv1.ResultListRequest)) *MockClient_ListResults_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(*metacensusv1.ResultListRequest))
+	})
+	return _c
+}
+
+func (_c *MockClient_ListResults_Call) Return(_a0 *metacensusv1.ResultList, _a1 error) *MockClient_ListResults_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockClient_ListResults_Call) RunAndReturn(run func(context.Context, string, *metacensusv1.ResultListRequest) (*metacensusv1.ResultList, error)) *MockClient_ListResults_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListReviewSets provides a mock function with given fields: ctx, token, req
+func (_m *MockClient) ListReviewSets(ctx context.Context, token string, req *metacensusv1.ReviewSetListRequest) (*metacensusv1.ReviewSetList, error) {
+	ret := _m.Called(ctx, token, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListReviewSets")
+	}
+
+	var r0 *metacensusv1.ReviewSetList
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.ReviewSetListRequest) (*metacensusv1.ReviewSetList, error)); ok {
+		return rf(ctx, token, req)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.ReviewSetListRequest) *metacensusv1.ReviewSetList); ok {
+		r0 = rf(ctx, token, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*metacensusv1.ReviewSetList)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, *metacensusv1.ReviewSetListRequest) error); ok {
+		r1 = rf(ctx, token, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockClient_ListReviewSets_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListReviewSets'
+type MockClient_ListReviewSets_Call struct {
+	*mock.Call
+}
+
+// ListReviewSets is a helper method to define mock.On call
+//   - ctx context.Context
+//   - token string
+//   - req *metacensusv1.ReviewSetListRequest
+func (_e *MockClient_Expecter) ListReviewSets(ctx interface{}, token interface{}, req interface{}) *MockClient_ListReviewSets_Call {
+	return &MockClient_ListReviewSets_Call{Call: _e.mock.On("ListReviewSets", ctx, token, req)}
+}
+
+func (_c *MockClient_ListReviewSets_Call) Run(run func(ctx context.Context, token string, req *metacensusv1.ReviewSetListRequest)) *MockClient_ListReviewSets_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(*metacensusv1.ReviewSetListRequest))
+	})
+	return _c
+}
+
+func (_c *MockClient_ListReviewSets_Call) Return(_a0 *metacensusv1.ReviewSetList, _a1 error) *MockClient_ListReviewSets_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockClient_ListReviewSets_Call) RunAndReturn(run func(context.Context, string, *metacensusv1.ReviewSetListRequest) (*metacensusv1.ReviewSetList, error)) *MockClient_ListReviewSets_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListRuns provides a mock function with given fields: ctx, token, req
+func (_m *MockClient) ListRuns(ctx context.Context, token string, req *metacensusv1.RunListRequest) (*metacensusv1.RunList, error) {
+	ret := _m.Called(ctx, token, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListRuns")
+	}
+
+	var r0 *metacensusv1.RunList
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.RunListRequest) (*metacensusv1.RunList, error)); ok {
+		return rf(ctx, token, req)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.RunListRequest) *metacensusv1.RunList); ok {
+		r0 = rf(ctx, token, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*metacensusv1.RunList)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, *metacensusv1.RunListRequest) error); ok {
+		r1 = rf(ctx, token, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockClient_ListRuns_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListRuns'
+type MockClient_ListRuns_Call struct {
+	*mock.Call
+}
+
+// ListRuns is a helper method to define mock.On call
+//   - ctx context.Context
+//   - token string
+//   - req *metacensusv1.RunListRequest
+func (_e *MockClient_Expecter) ListRuns(ctx interface{}, token interface{}, req interface{}) *MockClient_ListRuns_Call {
+	return &MockClient_ListRuns_Call{Call: _e.mock.On("ListRuns", ctx, token, req)}
+}
+
+func (_c *MockClient_ListRuns_Call) Run(run func(ctx context.Context, token string, req *metacensusv1.RunListRequest)) *MockClient_ListRuns_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(*metacensusv1.RunListRequest))
+	})
+	return _c
+}
+
+func (_c *MockClient_ListRuns_Call) Return(_a0 *metacensusv1.RunList, _a1 error) *MockClient_ListRuns_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockClient_ListRuns_Call) RunAndReturn(run func(context.Context, string, *metacensusv1.RunListRequest) (*metacensusv1.RunList, error)) *MockClient_ListRuns_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListTopics provides a mock function with given fields: ctx, token, req
 func (_m *MockClient) ListTopics(ctx context.Context, token string, req *metacensusv1.TopicListRequest) (*metacensusv1.TopicList, error) {
 	ret := _m.Called(ctx, token, req)
@@ -498,6 +918,66 @@ func (_c *MockClient_ListTopics_Call) Return(_a0 *metacensusv1.TopicList, _a1 er
 }
 
 func (_c *MockClient_ListTopics_Call) RunAndReturn(run func(context.Context, string, *metacensusv1.TopicListRequest) (*metacensusv1.TopicList, error)) *MockClient_ListTopics_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListVocabularies provides a mock function with given fields: ctx, token, req
+func (_m *MockClient) ListVocabularies(ctx context.Context, token string, req *metacensusv1.VocabularyListRequest) (*metacensusv1.VocabularyList, error) {
+	ret := _m.Called(ctx, token, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListVocabularies")
+	}
+
+	var r0 *metacensusv1.VocabularyList
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.VocabularyListRequest) (*metacensusv1.VocabularyList, error)); ok {
+		return rf(ctx, token, req)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.VocabularyListRequest) *metacensusv1.VocabularyList); ok {
+		r0 = rf(ctx, token, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*metacensusv1.VocabularyList)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, *metacensusv1.VocabularyListRequest) error); ok {
+		r1 = rf(ctx, token, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockClient_ListVocabularies_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListVocabularies'
+type MockClient_ListVocabularies_Call struct {
+	*mock.Call
+}
+
+// ListVocabularies is a helper method to define mock.On call
+//   - ctx context.Context
+//   - token string
+//   - req *metacensusv1.VocabularyListRequest
+func (_e *MockClient_Expecter) ListVocabularies(ctx interface{}, token interface{}, req interface{}) *MockClient_ListVocabularies_Call {
+	return &MockClient_ListVocabularies_Call{Call: _e.mock.On("ListVocabularies", ctx, token, req)}
+}
+
+func (_c *MockClient_ListVocabularies_Call) Run(run func(ctx context.Context, token string, req *metacensusv1.VocabularyListRequest)) *MockClient_ListVocabularies_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(*metacensusv1.VocabularyListRequest))
+	})
+	return _c
+}
+
+func (_c *MockClient_ListVocabularies_Call) Return(_a0 *metacensusv1.VocabularyList, _a1 error) *MockClient_ListVocabularies_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockClient_ListVocabularies_Call) RunAndReturn(run func(context.Context, string, *metacensusv1.VocabularyListRequest) (*metacensusv1.VocabularyList, error)) *MockClient_ListVocabularies_Call {
 	_c.Call.Return(run)
 	return _c
 }

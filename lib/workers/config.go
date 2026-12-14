@@ -40,6 +40,9 @@ type Config struct {
 	// SeedSecretPath is SEED_SECRET_PATH, the file the Secrets Store CSI
 	// driver mounts the environment's seed secret at.
 	SeedSecretPath string
+	// ResultsBucket is RESULTS_BUCKET, the S3 bucket holding Comparanda's
+	// result archives, in AWS_REGION; both unset where the worker reads none.
+	ResultsBucket, ResultsRegion string
 }
 
 // environments maps ENVIRONMENT's values to the proto's.
@@ -73,6 +76,8 @@ func LoadConfig(getenv func(string) string) (*Config, error) {
 		APIURL:             getenv("API_URL"),
 		SigningOrigin:      getenv("SIGNING_ORIGIN"),
 		SeedSecretPath:     getenv("SEED_SECRET_PATH"),
+		ResultsBucket:      getenv("RESULTS_BUCKET"),
+		ResultsRegion:      getenv("AWS_REGION"),
 	}
 	var errs []error
 	env, ok := environments[getenv("ENVIRONMENT")]
@@ -98,6 +103,9 @@ func LoadConfig(getenv func(string) string) (*Config, error) {
 	}
 	if set != 0 && set != 3 {
 		errs = append(errs, errors.New("TEMPORAL_TLS_CA_PATH, TEMPORAL_TLS_CERT_PATH and TEMPORAL_TLS_KEY_PATH are set together or not at all"))
+	}
+	if (c.ResultsBucket == "") != (c.ResultsRegion == "") {
+		errs = append(errs, errors.New("RESULTS_BUCKET and AWS_REGION are set together or not at all"))
 	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err

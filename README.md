@@ -1,14 +1,15 @@
 # workers-app
 
-The Temporal workers of MetaCensus's App namespaces. Its one worker today, `seed`, loads a versioned dataset of simulated users, topics, publications and papers, props and votes into one environment through that environment's public API routes, signed by identities it derives. The design is [strategy#952's approved draft](https://github.com/metacensus/strategy/issues/952#issuecomment-7682930951); the design as code is [`proto/seed/v1/seed.proto`](proto/seed/v1/seed.proto) and [`twf/seed/v1/seed.twf`](twf/seed/v1/seed.twf).
+The Temporal workers of MetaCensus's App namespaces. Its one worker today, `seed`, loads a versioned dataset of simulated users, topics, publications and papers, props and votes, and Comparanda's run results, into one environment through that environment's public API routes, signed by identities it derives. The design is [strategy#952's approved draft](https://github.com/metacensus/strategy/issues/952#issuecomment-7682930951); the design as code is [`proto/seed/v1/seed.proto`](proto/seed/v1/seed.proto) and [`twf/seed/v1/seed.twf`](twf/seed/v1/seed.twf).
 
 ## How a load runs
 
-`seed.v1.LoadDataset` runs `LoadUsers`, then `LoadTopics`, then `LoadPublicationsAndPapers` beside `LoadPropsAndVotes`. Each activity writes one record and is idempotent, and every record comes back as `OUTCOME_CREATED`, `OUTCOME_FOUND` or `OUTCOME_UPDATED`. A load into a loaded environment writes nothing and reports every record `FOUND`, and a failed load is finished by starting it again.
+`seed.v1.LoadDataset` runs `LoadUsers`, then `LoadTopics`, then `LoadPublicationsAndPapers` beside `LoadPropsAndVotes`, then `LoadComparandaResults` when its input names `results`. Each activity writes one record and is idempotent, and every record comes back as `OUTCOME_CREATED`, `OUTCOME_FOUND` or `OUTCOME_UPDATED`. A load into a loaded environment writes nothing and reports every record `FOUND`, and a failed load is finished by starting it again.
 
 - **Order and references.** Inputs carry dataset keys and the ids the server minted, never content or secrets. A child resolves a key to an id from the `Loaded` its parent passes it.
 - **Identity.** Each user's P-256 key and password come from HKDF-SHA256 over the environment's seed secret, with the user's key in `info` ([`identity.go`](lib/seed/v1/identity.go)). A user signs as a software authenticator under the API's `ParticipantPolicy`, from `SIGNING_ORIGIN`. Losing or replacing the secret changes every identity, and the next load fails with `Seed.Conflict` on sign-up rather than duplicating anyone.
 - **The contract seam.** What moves with library-api#244 (topic votes, members) lives in [`contract.go`](lib/seed/v1/contract.go).
+- **Comparanda's results.** They are internal, so the image holds none: `results.key` names a zip of run folders in the worker's results bucket, and `results.topic` the dataset topic they record into. [`EnsureComparandaRun`](proto/seed/v1/seed.proto) says what a run records.
 - **Datasets.** `datasets/<version>/` is embedded in the image, so one release pins code and data. `TestEmbedded_Get` validates every version, and its users are `@example.org` only.
 
 ## Environment
@@ -22,6 +23,7 @@ The Temporal workers of MetaCensus's App namespaces. Its one worker today, `seed
 | `API_URL` | the environment's API origin, in-cluster |
 | `SIGNING_ORIGIN` | one of the API's `ALLOWED_ORIGINS`, exactly |
 | `SEED_SECRET_PATH` | the mounted seed secret: base64 of at least 32 random bytes |
+| `RESULTS_BUCKET`, `AWS_REGION` | the S3 bucket of Comparanda's result archives and its region, together or neither; credentials come from the pod's identity |
 | `HEALTH_CHECK_ADDRESS` | `/health` and `/ready`, `:8081` unless set |
 
 ## Start a load
@@ -36,6 +38,8 @@ temporal workflow execute --namespace app-staging --task-queue seed \
 ```
 
 `excludeUsers` holds the reviewers' rejected members, by dataset key; each is dropped with everything that depends on them, and the report lists each as `OUTCOME_EXCLUDED`. Rejecting a topic's author drops the topic with its question, papers, props and votes. The loader only adds, so the list is final before the first load into an environment: a member loaded once stays.
+
+To load Comparanda's results too, add `"results":{"key":"<release>/<archive>.zip","topic":"<dataset topic key>"}` to the input.
 
 The result is the outcome of every record. The workflow ids are constants, so a second start while a load runs is refused.
 

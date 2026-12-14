@@ -17,20 +17,18 @@ option go_package = "github.com/metacensus/workers-app/gen/seed/v1;seedv1";
 // nothing, and a failed run is finished by starting it again.
 //
 // Error types: Seed.WrongEnvironment, Seed.UnknownDataset, Seed.UnknownKey,
-// Seed.Invalid (the API's 400) and Seed.Conflict (the API's 409: an email
+// Seed.Invalid (the API's 400 and 413) and Seed.Conflict (the API's 409: an email
 // held under a key the seed secret no longer derives) are non-retryable;
 // Seed.Unavailable (a 5xx or no answer) is retried, ten attempts over about
 // five minutes, before it fails the load. A 401 signs in again inside the
 // activity once before it fails.
-//
-// Comparanda's run results join as a child after papers once
-// library-api#233 serves their routes (strategy#974).
 service Seed {
   option (temporal.v1.service) = {task_queue: "seed"};
 
   // LoadDataset loads one dataset version: users, then topics, then
-  // publications and papers beside props and votes. Its id is a constant because a namespace is one environment,
-  // so one load runs there at a time.
+  // publications and papers beside props and votes, then Comparanda's
+  // results when the input names them. Its id is a constant because a
+  // namespace is one environment, so one load runs there at a time.
   rpc LoadDataset(LoadDatasetInput) returns (LoadDatasetOutput) {
     option (temporal.v1.workflow) = {
       name: "seed.v1.LoadDataset"
@@ -73,6 +71,16 @@ service Seed {
     option (temporal.v1.workflow) = {
       name: "seed.v1.LoadPropsAndVotes"
       id: 'seed/load/props'
+      id_reuse_policy: WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE
+    };
+  }
+
+  // LoadComparandaResults records each run of a release archive of
+  // Comparanda's results in the topic its input names, as the topic's author.
+  rpc LoadComparandaResults(LoadComparandaResultsInput) returns (Loaded) {
+    option (temporal.v1.workflow) = {
+      name: "seed.v1.LoadComparandaResults"
+      id: 'seed/load/results'
       id_reuse_policy: WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE
     };
   }
@@ -173,6 +181,45 @@ service Seed {
       }
     };
   }
+
+  // IndexComparandaResults reads the archive at the key in the worker's
+  // results bucket and names its runs: each top-level folder holding a
+  // manifest.json. Seed.Invalid when the worker has no results bucket,
+  // Seed.UnknownKey when the bucket holds no such key.
+  rpc IndexComparandaResults(IndexComparandaResultsInput) returns (ComparandaResultsIndex) {
+    option (temporal.v1.activity) = {
+      name: "seed.v1.IndexComparandaResults"
+      start_to_close_timeout: {seconds: 300}
+      retry_policy: {
+        max_attempts: 10
+        max_interval: {seconds: 60}
+      }
+    };
+  }
+
+  // EnsureComparandaRun records one run of the archive as the topic's
+  // author. Each of the run's papers has an engine id of author, year and
+  // PMID ("Author_2019_31234567"), each PMID its own, or the run is
+  // Seed.Invalid before any write; for each it adds the publication and
+  // finds or creates the topic's paper including it. Then it finds the run
+  // by name and recorder, Seed.Conflict when that run holds another engine
+  // or other pins than the folder, or creates it; creates each vocabulary,
+  // result and review set the run does not hold, the run-wide set last,
+  // which completes the run; and reads the run's results back, Seed.Invalid
+  // unless each holds the folder's rows. A folder the API would refuse only
+  // partway, a body over its cap among it, is Seed.Invalid before the run is
+  // written.
+  rpc EnsureComparandaRun(EnsureComparandaRunInput) returns (Loaded) {
+    option (temporal.v1.activity) = {
+      name: "seed.v1.EnsureComparandaRun"
+      start_to_close_timeout: {seconds: 1800}
+      heartbeat_timeout: {seconds: 120}
+      retry_policy: {
+        max_attempts: 10
+        max_interval: {seconds: 60}
+      }
+    };
+  }
 }
 
 // Environment is the environment a worker serves, injected at its start.
@@ -207,6 +254,20 @@ message LoadDatasetInput {
   // votes, what is on a dropped topic, and a publication only dropped papers
   // include. A key that is not one of the dataset's users fails the load.
   repeated string exclude_users = 3;
+  // Comparanda's results to load after the dataset; none when unset.
+  ComparandaResults results = 4;
+}
+
+// ComparandaResults names a release archive of Comparanda's runs, by its key
+// in the worker's results bucket, never its content, and the topic they
+// belong to.
+message ComparandaResults {
+  // A zip of one folder per run, keyed by the release's version. A key names
+  // one release and is never overwritten.
+  string key = 1;
+  // The dataset key of the topic; its author records the runs. A topic the
+  // load does not write fails it before any write.
+  string topic = 2;
 }
 
 // LoadDatasetOutput reports each kind's records, so a second run reads as
@@ -220,6 +281,8 @@ message LoadDatasetOutput {
   Loaded props = 4;
   // The records the load dropped, each OUTCOME_EXCLUDED with no id.
   Loaded excluded = 5;
+  // As LoadComparandaResults' output.
+  Loaded results = 6;
 }
 
 message IndexDatasetInput {
@@ -340,4 +403,32 @@ message SetVoteInput {
   string key = 2;
   string topic_id = 3;
   string prop_id = 4;
+}
+
+message LoadComparandaResultsInput {
+  string dataset = 1;
+  ComparandaResults results = 2;
+  // LoadTopics' output, which resolves the topic.
+  Loaded topics = 3;
+}
+
+message IndexComparandaResultsInput {
+  // As ComparandaResults.key.
+  string key = 1;
+}
+
+message ComparandaResultsIndex {
+  // The run folders' names, in the archive's order.
+  repeated string runs = 1;
+}
+
+message EnsureComparandaRunInput {
+  string dataset = 1;
+  // As ComparandaResults.key.
+  string key = 2;
+  // The run's folder in the archive.
+  string run = 3;
+  // As ComparandaResults.topic.
+  string topic = 4;
+  string topic_id = 5;
 }

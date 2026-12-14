@@ -306,6 +306,50 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 			want: loadedDataset(pb.Outcome_OUTCOME_CREATED),
 		},
 		{
+			name:      "success - results load after the dataset, run by run, into the named topic",
+			workerEnv: staging,
+			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: "release/runs.zip", Topic: "dpyd"}},
+			setup: func(m *mocks.MockSeedActivities) {
+				expectUsersAndTopics(m, pb.Outcome_OUTCOME_FOUND)
+				expectPublicationsAndPapers(m, pb.Outcome_OUTCOME_FOUND)
+				expectPropsAndVotes(m, pb.Outcome_OUTCOME_FOUND)
+				m.EXPECT().IndexComparandaResults(mock.Anything, &pb.IndexComparandaResultsInput{Key: "release/runs.zip"}).
+					Return(&pb.ComparandaResultsIndex{Runs: []string{"a", "b"}}, nil).Once()
+				for _, run := range []string{"a", "b"} {
+					m.EXPECT().EnsureComparandaRun(mock.Anything, &pb.EnsureComparandaRunInput{Dataset: testDataset, Key: "release/runs.zip", Run: run, Topic: "dpyd", TopicId: topicID}).
+						Return(loaded(ensured("run", run+"/run", "run:"+run, pb.Outcome_OUTCOME_CREATED)), nil).Once()
+				}
+			},
+			want: func() *pb.LoadDatasetOutput {
+				out := loadedDataset(pb.Outcome_OUTCOME_FOUND)
+				out.Results = loaded(ensured("run", "a/run", "run:a", pb.Outcome_OUTCOME_CREATED), ensured("run", "b/run", "run:b", pb.Outcome_OUTCOME_CREATED))
+				return out
+			}(),
+		},
+		{
+			name:      "error - results name a topic the load does not write, and nothing is written",
+			workerEnv: staging,
+			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: "release/runs.zip", Topic: "missing"}},
+			setup: func(m *mocks.MockSeedActivities) {
+				m.EXPECT().IndexDataset(mock.Anything, mock.Anything).Return(datasetIndex(), nil).Once()
+			},
+			wantErrType: seed.ErrTypeUnknownKey,
+		},
+		{
+			name:      "error - a run fails and the next is not started",
+			workerEnv: staging,
+			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: "release/runs.zip", Topic: "dpyd"}},
+			setup: func(m *mocks.MockSeedActivities) {
+				expectUsersAndTopics(m, pb.Outcome_OUTCOME_FOUND)
+				expectPublicationsAndPapers(m, pb.Outcome_OUTCOME_FOUND)
+				expectPropsAndVotes(m, pb.Outcome_OUTCOME_FOUND)
+				m.EXPECT().IndexComparandaResults(mock.Anything, mock.Anything).Return(&pb.ComparandaResultsIndex{Runs: []string{"a", "b"}}, nil).Once()
+				m.EXPECT().EnsureComparandaRun(mock.Anything, mock.MatchedBy(func(r *pb.EnsureComparandaRunInput) bool { return r.GetRun() == "a" })).
+					Return(nil, failure(seed.ErrTypeInvalid)).Once()
+			},
+			wantErrType: seed.ErrTypeInvalid,
+		},
+		{
 			name:      "success - excluded users reach the index and its drops are reported",
 			workerEnv: staging,
 			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, ExcludeUsers: []string{"omar"}},

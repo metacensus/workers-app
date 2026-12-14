@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"os"
 
@@ -42,7 +43,8 @@ func app(cfg *workers.Config) fx.Option {
 func environment(cfg *workers.Config) pb.Environment { return cfg.Environment }
 
 // activitiesConfig reads the mounted seed secret and builds the API client
-// and dataset reader the activities write with.
+// and dataset reader the activities write with, and the results bucket's
+// reader where the environment names one.
 func activitiesConfig(cfg *workers.Config) (seed.ActivitiesConfig, error) {
 	secret, err := seed.ReadSecret(cfg.SeedSecretPath)
 	if err != nil {
@@ -56,10 +58,16 @@ func activitiesConfig(cfg *workers.Config) (seed.ActivitiesConfig, error) {
 	if err != nil {
 		return seed.ActivitiesConfig{}, err
 	}
-	return seed.ActivitiesConfig{
+	out := seed.ActivitiesConfig{
 		Datasets:      seed.NewDatasets(datasets.FS),
 		Identities:    identities,
 		Client:        client,
 		SigningOrigin: cfg.SigningOrigin,
-	}, nil
+	}
+	if cfg.ResultsBucket != "" {
+		if out.Results, err = seed.NewS3Archives(context.Background(), cfg.ResultsBucket, cfg.ResultsRegion); err != nil {
+			return seed.ActivitiesConfig{}, err
+		}
+	}
+	return out, nil
 }

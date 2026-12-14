@@ -1,0 +1,857 @@
+// Package comparanda reads a finished Comparanda run's folder into the
+// requests that record it through library-api's run routes: its Run, each
+// Vocabulary, each paper's Result and ReviewSet, and last the run-wide
+// ReviewSet. A folder is the engine's own, its state under state/ or a
+// finished curated branch under branches/, or an export of one branch, which
+// holds that branch's summary.json, schema/ and tables/ at its root.
+package comparanda
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+	"unicode"
+
+	"github.com/metacensus/library-api/go/contract"
+	v1 "github.com/metacensus/library-api/go/metacensus/v1"
+	"go.yaml.in/yaml/v3"
+	"golang.org/x/text/unicode/norm"
+	"google.golang.org/protobuf/proto"
+)
+
+// engineName is the engine whose run folders this reads.
+const engineName = "comparanda-dev"
+
+// curatorBranch is the branch whose saved state is a finished run's output.
+const curatorBranch = "curator-on"
+
+// Plan is every request one run folder becomes, in the order the API takes
+// them. Each request's run id is left for the loader, once CreateRun answers.
+type Plan struct {
+	Run          *v1.RunCreateRequest
+	Vocabularies []*v1.VocabularyCreateRequest
+	Papers       []PaperRecords
+	// RunWide is posted last: it completes the run.
+	RunWide *v1.ReviewSetCreateRequest
+	// Warnings are what the folder holds that the contract takes only in part.
+	Warnings []string
+}
+
+// PaperRecords are one extracted paper's result and review set.
+type PaperRecords struct {
+	Result    *v1.ResultCreateRequest
+	ReviewSet *v1.ReviewSetCreateRequest
+}
+
+// The run folder's manifest.json, as far as a record reads it.
+type manifest struct {
+	RunID   string `json:"run_id"`
+	RunName string `json:"run_name"`
+	Code    struct {
+		GitSHA        string `json:"git_sha"`
+		GitDirtySrc   bool   `json:"git_dirty_src"`
+		SrcTreeSHA256 string `json:"src_tree_sha256"`
+	} `json:"code"`
+	Prompts map[string]map[string]string `json:"prompts"`
+	Models  map[string]struct {
+		Provider string `json:"provider"`
+		Model    string `json:"model"`
+		Thinking string `json:"thinking"`
+	} `json:"models"`
+	Papers []string `json:"papers"`
+	Inputs struct {
+		Bundles     map[string]string `json:"bundles"`
+		Seeds       map[string]string `json:"seeds"`
+		Authorities map[string]string `json:"authorities"`
+		FormalRules *struct {
+			Version string `json:"version"`
+		} `json:"formal_rules"`
+	} `json:"inputs"`
+	Schema map[string]struct {
+		Version string `json:"version"`
+	} `json:"schema"`
+	PapersStatus map[string]map[string]any `json:"papers_status"`
+	FailedPapers map[string]struct {
+		Status string `json:"status"`
+		Reason string `json:"reason"`
+	} `json:"failed_papers"`
+}
+
+// A schema.yaml: its entities and their fields.
+type schemaFile struct {
+	Version  string      `yaml:"version"`
+	Entities []entityDef `yaml:"entities"`
+}
+
+type entityDef struct {
+	Name   string     `yaml:"name"`
+	Table  string     `yaml:"table"`
+	Parent string     `yaml:"parent"`
+	Key    []string   `yaml:"key"`
+	Fields []fieldDef `yaml:"fields"`
+}
+
+func (e entityDef) table() string {
+	if e.Table != "" {
+		return e.Table
+	}
+	return e.Name + "s"
+}
+
+func (e entityDef) idColumn() string { return e.Name + "_id" }
+
+type fieldDef struct {
+	Name           string   `yaml:"name"`
+	Type           string   `yaml:"type"`
+	Description    string   `yaml:"description"`
+	Required       bool     `yaml:"required"`
+	MissingReasons []string `yaml:"missing_reasons"`
+	FieldMode      string   `yaml:"field_mode"`
+	PrintedField   string   `yaml:"printed_field"`
+	Vocabulary     *struct {
+		Mode           string `yaml:"mode"`
+		Authority      string `yaml:"authority"`
+		Store          string `yaml:"store"`
+		AuthorityTable string `yaml:"authority_table"`
+	} `yaml:"vocabulary"`
+	Computed *struct {
+		FromField string `yaml:"from_field"`
+		Via       string `yaml:"via"`
+	} `yaml:"computed"`
+}
+
+func (f fieldDef) mode() string { return firstOf(f.FieldMode, "free") }
+
+// derived is true for a field whose value the run computed, which cites no
+// evidence of its own.
+func (f fieldDef) derived() bool {
+	return f.Computed != nil || f.mode() == "computed" || f.mode() == "read"
+}
+
+// loaded is one schema version, read from its folder.
+type loaded struct {
+	fsys   fs.FS
+	dir    string
+	file   schemaFile
+	vocabs map[string]string // store key -> vocabulary name
+}
+
+// vocabularyOf is the name of the vocabulary f's values are entries of, or "".
+func (l *loaded) vocabularyOf(f fieldDef) string {
+	if f.Vocabulary == nil {
+		return ""
+	}
+	return l.vocabs[storeKey(f)]
+}
+
+// storeKey identifies a field's store: the engine shares one store between
+// the fields of one name.
+func storeKey(f fieldDef) string { return f.Name }
+
+func loadSchema(fsys fs.FS, dir string) (*loaded, error) {
+	b, err := readFile(fsys, path.Join(dir, "schema.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	l := &loaded{fsys: fsys, dir: dir, vocabs: map[string]string{}}
+	if err := yaml.Unmarshal(b, &l.file); err != nil {
+		return nil, fmt.Errorf("%s: %w", dir, err)
+	}
+	if len(l.file.Entities) == 0 {
+		return nil, fmt.Errorf("%s: the schema declares no entities, so its rows have no tables", dir)
+	}
+	// A vocabulary is named as its first field names it: "batch.material".
+	for _, e := range l.file.Entities {
+		for _, f := range e.Fields {
+			if f.Vocabulary == nil {
+				continue
+			}
+			if _, ok := l.vocabs[storeKey(f)]; !ok {
+				l.vocabs[storeKey(f)] = e.Name + "." + f.Name
+			}
+		}
+	}
+	return l, nil
+}
+
+func (l *loaded) frame() (*v1.RunFrame, error) {
+	digest, err := fileDigest(l.fsys, path.Join(l.dir, "schema.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	fr := &v1.RunFrame{Version: l.file.Version, Sha256: digest}
+	for _, e := range l.file.Entities {
+		ent := &v1.RunFrame_Entity{Name: e.Name, Parent: e.Parent, Key: e.Key}
+		for _, f := range e.Fields {
+			field := &v1.RunFrame_Field{
+				Name: f.Name, Type: f.Type, Description: f.Description, Mode: f.mode(), Required: f.Required,
+				Vocabulary: l.vocabularyOf(f), PrintedField: f.PrintedField, MissingReasons: missingReasons(f),
+			}
+			if f.Computed != nil {
+				field.Computed = &v1.RunFrame_Computed{FromField: f.Computed.FromField, Via: f.Computed.Via}
+			}
+			ent.Fields = append(ent.Fields, field)
+		}
+		fr.Entities = append(fr.Entities, ent)
+	}
+	return fr, nil
+}
+
+// missingReasons are the reasons a Missing value of f may give: the engine's
+// default unless the schema names them.
+func missingReasons(f fieldDef) []string {
+	if f.MissingReasons != nil {
+		return f.MissingReasons
+	}
+	return []string{"not_reported", "not_applicable"}
+}
+
+// PaperIDs are the run's papers, as its engine names them: every paper it was
+// given, then any it holds tables for.
+func PaperIDs(fsys fs.FS) ([]string, error) {
+	var m manifest
+	if err := readJSON(fsys, "manifest.json", &m); err != nil {
+		return nil, err
+	}
+	stateDir, _, err := chooseState(fsys, ".", &m)
+	if err != nil {
+		return nil, err
+	}
+	listed, _ := listPapers(fsys, &m, path.Join(stateDir, "tables"))
+	return listed, nil
+}
+
+// listPapers are the papers the manifest lists, then any others tablesDir
+// holds tables for, and which of them it holds tables for.
+func listPapers(fsys fs.FS, m *manifest, tablesDir string) ([]string, map[string]bool) {
+	extracted := map[string]bool{}
+	if entries, err := fs.ReadDir(fsys, tablesDir); err == nil {
+		for _, e := range entries {
+			if e.IsDir() {
+				extracted[e.Name()] = true
+			}
+		}
+	}
+	listed := slices.Clone(m.Papers)
+	for _, paper := range sortedKeys(extracted) {
+		if !slices.Contains(listed, paper) {
+			listed = append(listed, paper)
+		}
+	}
+	return listed, extracted
+}
+
+// Read reads the run folder at the root of fsys into the requests that
+// record it in the topic. papers maps each of the run's paper ids, as
+// PaperIDs lists them, to the topic's. A plan the API would refuse only at
+// its end, once records it cannot take back are written, is an error.
+func Read(fsys fs.FS, topicID string, papers map[string]string) (*Plan, error) {
+	const dir = "."
+	var m manifest
+	if err := readJSON(fsys, path.Join(dir, "manifest.json"), &m); err != nil {
+		return nil, err
+	}
+	p := &Plan{}
+	stateDir, version, err := chooseState(fsys, dir, &m)
+	if err != nil {
+		return nil, err
+	}
+	versions, err := schemaVersions(fsys, stateDir)
+	if err != nil {
+		return nil, err
+	}
+	var current *loaded
+	var frames []*v1.RunFrame
+	for _, v := range versions {
+		l, err := loadSchema(fsys, path.Join(stateDir, "schema", v))
+		if err != nil {
+			return nil, err
+		}
+		fr, err := l.frame()
+		if err != nil {
+			return nil, err
+		}
+		frames = append(frames, fr)
+		if v == version {
+			current = l
+		}
+	}
+	if current == nil {
+		return nil, fmt.Errorf("%s holds no schema %q", stateDir, version)
+	}
+
+	tablesDir := path.Join(stateDir, "tables")
+	listed, extracted := listPapers(fsys, &m, tablesDir)
+	for _, paper := range listed {
+		if _, ok := papers[paper]; !ok {
+			return nil, fmt.Errorf("the run's paper %q has no paper of the topic", paper)
+		}
+	}
+
+	run := &v1.RunCreateRequest{
+		TopicId: topicID,
+		Name:    firstOf(m.RunName, m.RunID),
+		Engine: &v1.RunEngine{
+			Name: engineName, Version: m.Code.GitSHA, Modified: m.Code.GitDirtySrc,
+			SourceSha256: prefixed(m.Code.SrcTreeSHA256),
+		},
+		Frames: frames,
+	}
+	for _, role := range sortedKeys(m.Models) {
+		route := m.Models[role]
+		r := &v1.RunRole{Name: role, PromptSha256: prefixed(m.Prompts[role]["composed"])}
+		if route.Provider != "" || route.Model != "" {
+			r.Model = &v1.Model{Provider: route.Provider, Name: route.Model, Effort: route.Thinking}
+		}
+		run.Roles = append(run.Roles, r)
+	}
+	shared, err := sharedLookups(fsys, dir)
+	if err != nil {
+		return nil, err
+	}
+	for _, paper := range listed {
+		rp := &v1.RunPaper{PaperId: papers[paper], InputSha256: prefixed(m.Inputs.Bundles[paper]), Outcome: v1.RunPaper_Extracted}
+		if extracted[paper] {
+			if rp.Pins, err = paperPins(fsys, dir, stateDir, paper, shared); err != nil {
+				return nil, err
+			}
+		} else {
+			rp.Outcome = v1.RunPaper_Failed
+			rp.Reason = failedReason(&m, paper)
+		}
+		run.Papers = append(run.Papers, rp)
+	}
+	if run.Pins, err = runPins(fsys, dir, stateDir, versions, &m); err != nil {
+		return nil, err
+	}
+	p.Run = run
+
+	// Vocabularies, as the run ended: one per store a frame field names.
+	terms := map[string]*v1.VocabularyCreateRequest{} // store field -> vocabulary
+	for _, e := range current.file.Entities {
+		for _, f := range e.Fields {
+			name := e.Name + "." + f.Name
+			if f.Vocabulary == nil || current.vocabs[storeKey(f)] != name {
+				continue
+			}
+			var v *v1.VocabularyCreateRequest
+			// As the engine does, an authority table wins over a store.
+			if f.Vocabulary.AuthorityTable != "" {
+				v, err = readAuthorityTable(fsys, current.dir, f, name)
+			} else {
+				v, err = readVocabulary(fsys, path.Join(current.dir, f.Vocabulary.Store), name, f.Vocabulary.Mode == "closed", f.Vocabulary.Authority)
+			}
+			if err != nil {
+				return nil, err
+			}
+			p.Vocabularies = append(p.Vocabularies, v)
+			terms[f.Name] = v
+		}
+	}
+
+	// Results and review sets, paper by paper, then the run-wide set.
+	rs := newReviewItems(m, terms)
+	for _, paper := range listed {
+		if !extracted[paper] {
+			continue
+		}
+		pdir := path.Join(tablesDir, paper)
+		var trace map[string]any
+		if err := readJSON(fsys, path.Join(pdir, "formal.json"), &trace); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		res, rows, err := readResult(fsys, pdir, paper, papers[paper], current, trace)
+		if err != nil {
+			return nil, err
+		}
+		if n := replaceNUL(res.GetEvidence()); n > 0 {
+			p.Warnings = append(p.Warnings, fmt.Sprintf("%s: %d evidence passages hold a NUL character, which the API's store cannot hold; each is written as U+FFFD", paper, n))
+		}
+		if trace != nil {
+			selected, err := certificateSelection(fsys, dir, pdir, paper, trace)
+			if err != nil {
+				return nil, err
+			}
+			rs.addPaper(paper, trace, rows, selected)
+		}
+		p.Papers = append(p.Papers, PaperRecords{Result: res})
+	}
+	logged, err := readReviewLog(fsys, path.Join(dir, "logs", "review.jsonl"))
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range logged {
+		paper := l.paper
+		if !extracted[paper] {
+			paper = ""
+		}
+		rs.addLogged(paper, l.item)
+	}
+	for i, paper := range slices.DeleteFunc(slices.Clone(listed), func(s string) bool { return !extracted[s] }) {
+		// An item shows only evidence its paper's result holds.
+		held := map[string]bool{}
+		for _, e := range p.Papers[i].Result.GetEvidence() {
+			held[e.GetKey()] = true
+		}
+		items := rs.itemsOf(paper)
+		for _, item := range items {
+			item.EvidenceKeys = slices.DeleteFunc(item.EvidenceKeys, func(k string) bool { return !held[k] })
+		}
+		p.Papers[i].ReviewSet = &v1.ReviewSetCreateRequest{TopicId: topicID, PaperId: papers[paper], ReviewItems: items}
+	}
+	p.RunWide = &v1.ReviewSetCreateRequest{TopicId: topicID, ReviewItems: rs.itemsOf("")}
+	p.Warnings = append(p.Warnings, rs.warnings...)
+	return p, p.whole()
+}
+
+// The API's caps on a request body: service-api-standard takes a run's
+// results, vocabularies and review sets up to recordMaxBody, and every other
+// body, CreateRun's among them, up to library-api's default.
+const (
+	recordMaxBody = 8 << 20
+	runMaxBody    = 1 << 20
+)
+
+// whole is an error for a plan the server would refuse only at its end, once
+// records it cannot take back are written: a vocabulary a frame names and the
+// plan lacks, which makes the run-wide set incomplete, or a body over its cap.
+func (p *Plan) whole() error {
+	held := map[string]bool{}
+	for _, v := range p.Vocabularies {
+		held[v.GetName()] = true
+	}
+	for _, f := range p.Run.GetFrames() {
+		for _, e := range f.GetEntities() {
+			for _, field := range e.GetFields() {
+				if name := field.GetVocabulary(); name != "" && !held[name] {
+					return fmt.Errorf("frame %s names vocabulary %s, which the run folder does not hold as the run ended", f.GetVersion(), name)
+				}
+			}
+		}
+	}
+	bodies := []proto.Message{p.RunWide}
+	for _, v := range p.Vocabularies {
+		bodies = append(bodies, v)
+	}
+	for _, r := range p.Papers {
+		bodies = append(bodies, r.Result, r.ReviewSet)
+	}
+	var over []string
+	check := func(b proto.Message, limit int) error {
+		doc, err := contract.Marshal(b)
+		if err != nil {
+			return err
+		}
+		if len(doc) > limit {
+			over = append(over, fmt.Sprintf("%s of %d bytes, over its cap of %d", b.ProtoReflect().Descriptor().Name(), len(doc), limit))
+		}
+		return nil
+	}
+	if err := check(p.Run, runMaxBody); err != nil {
+		return err
+	}
+	for _, b := range bodies {
+		if err := check(b, recordMaxBody); err != nil {
+			return err
+		}
+	}
+	if len(over) > 0 {
+		return fmt.Errorf("%d requests are over the API's cap on a request body: %s", len(over), strings.Join(over, ", "))
+	}
+	return nil
+}
+
+// replaceNUL writes each NUL character of the evidence's text as U+FFFD, as
+// a Postgres jsonb string cannot hold one, and is how many passages held one.
+func replaceNUL(evidence []*v1.ResultEvidence) int {
+	n := 0
+	for _, e := range evidence {
+		if strings.ContainsRune(e.GetText(), 0) || strings.ContainsRune(e.GetAt(), 0) || strings.ContainsRune(e.GetRef(), 0) {
+			n++
+			e.Text = strings.ReplaceAll(e.GetText(), "\x00", "\uFFFD")
+			e.At = strings.ReplaceAll(e.GetAt(), "\x00", "\uFFFD")
+			e.Ref = strings.ReplaceAll(e.GetRef(), "\x00", "\uFFFD")
+		}
+	}
+	return n
+}
+
+// chooseState is the folder holding the run's final state and its schema
+// version: the curated branch once it saved its summary, else state/. A run
+// folder exported as one branch's state holds that branch's summary.json,
+// schema/ and tables/ at its root.
+func chooseState(fsys fs.FS, dir string, m *manifest) (string, string, error) {
+	pick := func(rel, branch string) (string, string, error) {
+		stateDir := path.Join(dir, rel)
+		version := m.Schema[branch].Version
+		if version == "" {
+			vs, err := schemaVersions(fsys, stateDir)
+			if err != nil {
+				return "", "", err
+			}
+			if len(vs) == 0 {
+				return "", "", fmt.Errorf("%s holds no schema version", stateDir)
+			}
+			version = vs[len(vs)-1]
+		}
+		return stateDir, version, nil
+	}
+	branch := path.Join("branches", curatorBranch)
+	if _, err := fs.Stat(fsys, path.Join(dir, branch, "summary.json")); err == nil {
+		return pick(branch, curatorBranch)
+	}
+	var exported struct {
+		Branch        string `json:"branch"`
+		SchemaVersion string `json:"schema_version"`
+	}
+	if _, err := fs.Stat(fsys, path.Join(dir, "schema")); err == nil {
+		if err := readJSON(fsys, path.Join(dir, "summary.json"), &exported); err == nil {
+			if exported.SchemaVersion != "" {
+				return dir, exported.SchemaVersion, nil
+			}
+			return pick(".", exported.Branch)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return "", "", err
+		}
+	}
+	return pick("state", "start")
+}
+
+// schemaVersions are the state's schema versions in the order the run
+// adopted them.
+func schemaVersions(fsys fs.FS, stateDir string) ([]string, error) {
+	entries, err := fs.ReadDir(fsys, path.Join(stateDir, "schema"))
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		if _, err := fs.Stat(fsys, path.Join(stateDir, "schema", e.Name(), "schema.yaml")); e.IsDir() && err == nil {
+			out = append(out, e.Name())
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+func failedReason(m *manifest, paper string) string {
+	if f, ok := m.FailedPapers[paper]; ok {
+		return firstOf(f.Reason, f.Status, "failed its extraction gate")
+	}
+	if s, ok := m.PapersStatus[paper]["extract"].(string); ok && s != "" {
+		return "extract: " + s
+	}
+	return "not extracted"
+}
+
+// pinner digests files of the run folder, each once, named relative to it.
+type pinner struct {
+	fsys fs.FS
+	seen map[string]bool
+	out  []*v1.RunPin
+}
+
+func (p *pinner) glob(role, pattern string) error {
+	matches, _ := fs.Glob(p.fsys, pattern)
+	sort.Strings(matches)
+	for _, rel := range matches {
+		if p.seen[rel] {
+			continue
+		}
+		digest, err := fileDigest(p.fsys, rel)
+		if err != nil {
+			return err
+		}
+		p.seen[rel] = true
+		p.out = append(p.out, &v1.RunPin{Role: role, Name: rel, Sha256: digest})
+	}
+	return nil
+}
+
+// runPins digests the run-wide files no record holds: its rules, seeds,
+// authority tables and its replay of the formal rules. A schema's and a
+// vocabulary's digests are their records'.
+func runPins(fsys fs.FS, dir, stateDir string, versions []string, m *manifest) ([]*v1.RunPin, error) {
+	p := &pinner{fsys: fsys, seen: map[string]bool{}}
+	for _, v := range versions {
+		sdir := path.Join(stateDir, "schema", v)
+		if err := p.glob("rules", path.Join(sdir, "rules.yaml")); err != nil {
+			return nil, err
+		}
+		if err := p.glob("authority", path.Join(sdir, "authorities", "*")); err != nil {
+			return nil, err
+		}
+	}
+	if err := p.glob("replay", path.Join(dir, "formal-replay.json")); err != nil {
+		return nil, err
+	}
+	// Inputs the run read from outside its folder, by the digests it recorded.
+	for _, in := range []struct {
+		role, folder string
+		files        map[string]string
+	}{{"seed", "seeds", m.Inputs.Seeds}, {"authority", "authorities", m.Inputs.Authorities}} {
+		for _, name := range sortedKeys(in.files) {
+			if digest := prefixed(in.files[name]); digest != "" {
+				p.out = append(p.out, &v1.RunPin{Role: in.role, Name: in.folder + "/" + name, Sha256: digest})
+			}
+		}
+	}
+	return p.out, nil
+}
+
+// paperPins digests what the run wrote for one paper: its formal records,
+// its certificate, its tables, its extraction program and the extractor's
+// check of it, and its judge's rows. shared are the lookup tables an export
+// holds once for every paper, in shared_lookups/.
+func paperPins(fsys fs.FS, dir, stateDir, paper string, shared []string) ([]*v1.RunPin, error) {
+	p := &pinner{fsys: fsys, seen: map[string]bool{}}
+	pdir := path.Join(stateDir, "tables", paper)
+	edir := path.Join(dir, "extractions", paper)
+	for _, g := range []struct{ role, pattern string }{
+		{"ir", path.Join(pdir, "formal.json")},
+		{"ir", path.Join(edir, "formal.json")},
+		{"certificate", path.Join(pdir, "cert.json")},
+		{"certificate", path.Join(edir, "cert.json")},
+		{"tables", path.Join(pdir, "*.jsonl")},
+		{"extractor", path.Join(edir, "extract.py")},
+		{"check", path.Join(edir, "check.json")},
+		{"judge", path.Join(dir, "judge", paper+".jsonl")},
+	} {
+		if err := p.glob(g.role, g.pattern); err != nil {
+			return nil, err
+		}
+	}
+	for _, name := range shared {
+		if _, err := fs.Stat(fsys, path.Join(pdir, name)); err == nil {
+			continue // the paper's own copy is pinned among its tables
+		}
+		if err := p.glob("tables", path.Join(dir, "shared_lookups", name)); err != nil {
+			return nil, err
+		}
+	}
+	return p.out, nil
+}
+
+// sharedLookups are the lookup tables shared_lookups_manifest.json says an
+// export holds once, in shared_lookups/, for each of its papers' tables.
+func sharedLookups(fsys fs.FS, dir string) ([]string, error) {
+	var m struct {
+		Files map[string]json.RawMessage `json:"files"`
+	}
+	err := readJSON(fsys, path.Join(dir, "shared_lookups_manifest.json"), &m)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	names := sortedKeys(m.Files)
+	for _, name := range names {
+		if path.Base(name) != name {
+			return nil, fmt.Errorf("shared_lookups_manifest.json names %q, which is not a file of shared_lookups/", name)
+		}
+	}
+	return names, nil
+}
+
+// entryKeys are the keys an entry has in a store file; any other is an
+// attribute.
+var entryKeys = map[string]bool{"id": true, "label": true, "scope": true, "excludes": true, "status": true, "authority": true,
+	"aliases": true, "broader": true, "components": true, "defined_from": true, "introduced_in": true, "history": true}
+
+// readVocabulary reads one store file (vocab/<field>.yaml): its live entries
+// and its retired ids.
+func readVocabulary(fsys fs.FS, path, name string, closed bool, authority string) (*v1.VocabularyCreateRequest, error) {
+	b, err := readFile(fsys, path)
+	if err != nil {
+		return nil, err
+	}
+	var store struct {
+		Version string           `yaml:"version"`
+		Entries []map[string]any `yaml:"entries"`
+		Retired []struct {
+			OldID         string   `yaml:"old_id"`
+			Reason        string   `yaml:"reason"`
+			Version       string   `yaml:"version"`
+			ReplacedBy    string   `yaml:"replaced_by"`
+			Consider      []string `yaml:"consider"`
+			TargetField   string   `yaml:"target_field"`
+			MigrationRule string   `yaml:"migration_rule"`
+		} `yaml:"retired"`
+	}
+	if err := yaml.Unmarshal(b, &store); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	v := &v1.VocabularyCreateRequest{Name: name, Version: store.Version, Sha256: digestOf(b), Closed: closed, Authority: authority}
+	for _, raw := range store.Entries {
+		e := &v1.VocabularyEntry{
+			Id: str(raw["id"]), Label: str(raw["label"]), Scope: str(raw["scope"]), Excludes: str(raw["excludes"]),
+			Broader: str(raw["broader"]), Aliases: strs(raw["aliases"]), Components: strs(raw["components"]),
+			Authority: authorityOf(raw["authority"]),
+		}
+		switch firstOf(str(raw["status"]), "active") {
+		case "active":
+			e.Status = v1.VocabularyEntry_Active
+		case "provisional":
+			e.Status = v1.VocabularyEntry_Provisional
+		default:
+			continue // a retired entry is in the retired list
+		}
+		for _, k := range sortedKeys(raw) {
+			if !entryKeys[k] {
+				e.Attributes = append(e.Attributes, &v1.VocabularyEntry_Attribute{Name: k, Value: text(raw[k])})
+			}
+		}
+		v.Entries = append(v.Entries, e)
+	}
+	for _, r := range store.Retired {
+		v.Retired = append(v.Retired, &v1.Vocabulary_Retired{
+			OldId: r.OldID, Reason: r.Reason, Version: r.Version, ReplacedBy: r.ReplacedBy,
+			Consider: r.Consider, TargetField: r.TargetField, MigrationRule: r.MigrationRule,
+		})
+	}
+	return v, nil
+}
+
+// authorityOf is an entry's mapping to a standard: its source, and every
+// other key of the engine's mapping as an attribute.
+func authorityOf(raw any) *v1.VocabularyEntry_Authority {
+	a, ok := raw.(map[string]any)
+	if !ok || len(a) == 0 {
+		return nil
+	}
+	source := firstOf(str(a["source"]), str(a["name"]))
+	out := &v1.VocabularyEntry_Authority{Source: source}
+	for _, k := range sortedKeys(a) {
+		if (k == "source" || k == "name") && str(a[k]) == source {
+			continue
+		}
+		out.Attributes = append(out.Attributes, &v1.VocabularyEntry_Attribute{Name: k, Value: text(a[k])})
+	}
+	return out
+}
+
+// readAuthorityTable builds a closed vocabulary from its authority table, as
+// the engine does on load: an entry per term, its id under the table's id
+// scheme, then the curator's aliases from vocab/<field>.closed-aliases.yaml.
+func readAuthorityTable(fsys fs.FS, schemaDir string, f fieldDef, name string) (*v1.VocabularyCreateRequest, error) {
+	file := path.Join(schemaDir, f.Vocabulary.AuthorityTable)
+	b, err := readFile(fsys, file)
+	if err != nil {
+		return nil, err
+	}
+	var table struct {
+		Standard struct {
+			Name    string `yaml:"name"`
+			Version string `yaml:"version"`
+		} `yaml:"standard"`
+		IDScheme string `yaml:"id_scheme"`
+		Terms    []struct {
+			Code       string         `yaml:"code"`
+			Label      string         `yaml:"label"`
+			Definition string         `yaml:"definition"`
+			Excludes   string         `yaml:"excludes"`
+			Broader    string         `yaml:"broader"`
+			Attributes map[string]any `yaml:"attributes"`
+			Synonyms   []struct {
+				Text string `yaml:"text"`
+			} `yaml:"synonyms"`
+		} `yaml:"terms"`
+	}
+	if err := yaml.Unmarshal(b, &table); err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	termID := func(code, label string) string {
+		if table.IDScheme == "code" {
+			return code
+		}
+		return slugify(label)
+	}
+	labels := map[string]string{}
+	for _, t := range table.Terms {
+		labels[t.Code] = t.Label
+	}
+	v := &v1.VocabularyCreateRequest{Name: name, Version: "v001", Sha256: digestOf(b), Closed: true, Authority: f.Vocabulary.Authority}
+	byID := map[string]*v1.VocabularyEntry{}
+	for _, t := range table.Terms {
+		e := &v1.VocabularyEntry{
+			Id: termID(t.Code, t.Label), Label: t.Label, Status: v1.VocabularyEntry_Active,
+			Scope: strings.TrimSpace(t.Definition), Excludes: strings.TrimSpace(t.Excludes),
+			Authority: &v1.VocabularyEntry_Authority{Source: table.Standard.Name, Attributes: []*v1.VocabularyEntry_Attribute{
+				{Name: "code", Value: t.Code}, {Name: "version", Value: table.Standard.Version},
+			}},
+		}
+		if t.Broader != "" {
+			e.Broader = termID(t.Broader, labels[t.Broader])
+		}
+		seen := map[string]bool{normalizeLabel(t.Label): true}
+		for _, s := range t.Synonyms {
+			if key := normalizeLabel(s.Text); !seen[key] {
+				seen[key] = true
+				e.Aliases = append(e.Aliases, s.Text)
+			}
+		}
+		for _, k := range sortedKeys(t.Attributes) {
+			e.Attributes = append(e.Attributes, &v1.VocabularyEntry_Attribute{Name: k, Value: text(t.Attributes[k])})
+		}
+		v.Entries = append(v.Entries, e)
+		byID[e.Id] = e
+	}
+	aliases := path.Join(schemaDir, "vocab", f.Name+".closed-aliases.yaml")
+	if ab, err := readFile(fsys, aliases); err == nil {
+		var replay struct {
+			Version string `yaml:"version"`
+			Aliases []struct {
+				ID    string `yaml:"id"`
+				Alias string `yaml:"alias"`
+			} `yaml:"aliases"`
+		}
+		if err := yaml.Unmarshal(ab, &replay); err != nil {
+			return nil, fmt.Errorf("%s: %w", aliases, err)
+		}
+		v.Version = firstOf(replay.Version, v.Version)
+		for _, a := range replay.Aliases {
+			if e := byID[a.ID]; e != nil && !slices.Contains(e.Aliases, a.Alias) {
+				e.Aliases = append(e.Aliases, a.Alias)
+			}
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	for _, e := range v.Entries {
+		sort.Strings(e.Aliases)
+	}
+	return v, nil
+}
+
+var (
+	whitespace = regexp.MustCompile(`\s+`)
+	nonSlug    = regexp.MustCompile(`[^a-z0-9]+`)
+	// dashes are folded to "-", as the engine's label key folds them.
+	dashes = strings.NewReplacer("‐", "-", "‑", "-", "‒", "-", "–", "-", "—", "-", "―", "-", "−", "-", "﹘", "-", "﹣", "-", "－", "-")
+)
+
+// normalizeLabel is the engine's lookup key for a label: NFKC, dashes folded,
+// case folded, whitespace collapsed.
+func normalizeLabel(s string) string {
+	s = dashes.Replace(norm.NFKC.String(s))
+	return strings.TrimSpace(whitespace.ReplaceAllString(strings.ToLower(s), " "))
+}
+
+// slugify is the engine's slug id: the label's key, ASCII-folded, each run
+// of anything but a-z and 0-9 one "_".
+func slugify(label string) string {
+	var b strings.Builder
+	for _, r := range norm.NFKD.String(normalizeLabel(label)) {
+		if r < unicode.MaxASCII {
+			b.WriteRune(r)
+		}
+	}
+	return strings.Trim(nonSlug.ReplaceAllString(b.String(), "_"), "_")
+}

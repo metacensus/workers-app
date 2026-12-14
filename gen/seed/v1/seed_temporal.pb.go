@@ -33,6 +33,7 @@ var SeedTaskQueue = "seed"
 
 // seed.v1.Seed workflow names
 const (
+	LoadComparandaResultsWorkflowName     = "seed.v1.LoadComparandaResults"
 	LoadDatasetWorkflowName               = "seed.v1.LoadDataset"
 	LoadPropsAndVotesWorkflowName         = "seed.v1.LoadPropsAndVotes"
 	LoadPublicationsAndPapersWorkflowName = "seed.v1.LoadPublicationsAndPapers"
@@ -42,6 +43,7 @@ const (
 
 // seed.v1.Seed workflow id expressions
 var (
+	LoadComparandaResultsIdexpression     = expression.MustParseExpression("seed/load/results")
 	LoadDatasetIdexpression               = expression.MustParseExpression("seed/load")
 	LoadPropsAndVotesIdexpression         = expression.MustParseExpression("seed/load/props")
 	LoadPublicationsAndPapersIdexpression = expression.MustParseExpression("seed/load/papers")
@@ -51,20 +53,33 @@ var (
 
 // seed.v1.Seed activity names
 const (
-	EnsurePaperActivityName       = "seed.v1.EnsurePaper"
-	EnsurePropActivityName        = "seed.v1.EnsureProp"
-	EnsurePublicationActivityName = "seed.v1.EnsurePublication"
-	EnsureTopicActivityName       = "seed.v1.EnsureTopic"
-	EnsureUserActivityName        = "seed.v1.EnsureUser"
-	IndexDatasetActivityName      = "seed.v1.IndexDataset"
-	SetVoteActivityName           = "seed.v1.SetVote"
+	EnsureComparandaRunActivityName    = "seed.v1.EnsureComparandaRun"
+	EnsurePaperActivityName            = "seed.v1.EnsurePaper"
+	EnsurePropActivityName             = "seed.v1.EnsureProp"
+	EnsurePublicationActivityName      = "seed.v1.EnsurePublication"
+	EnsureTopicActivityName            = "seed.v1.EnsureTopic"
+	EnsureUserActivityName             = "seed.v1.EnsureUser"
+	IndexComparandaResultsActivityName = "seed.v1.IndexComparandaResults"
+	IndexDatasetActivityName           = "seed.v1.IndexDataset"
+	SetVoteActivityName                = "seed.v1.SetVote"
 )
 
 // SeedClient describes a client for a(n) seed.v1.Seed worker
 type SeedClient interface {
+	// LoadComparandaResults records each run of a release archive of
+	// Comparanda's results in the topic its input names, as the topic's author.
+	LoadComparandaResults(ctx context.Context, req *LoadComparandaResultsInput, opts ...*LoadComparandaResultsOptions) (*Loaded, error)
+
+	// LoadComparandaResultsAsync starts a(n) seed.v1.LoadComparandaResults workflow and returns a handle to the workflow run
+	LoadComparandaResultsAsync(ctx context.Context, req *LoadComparandaResultsInput, opts ...*LoadComparandaResultsOptions) (LoadComparandaResultsRun, error)
+
+	// GetLoadComparandaResults retrieves a handle to an existing seed.v1.LoadComparandaResults workflow execution
+	GetLoadComparandaResults(ctx context.Context, workflowID string, runID string) LoadComparandaResultsRun
+
 	// LoadDataset loads one dataset version: users, then topics, then
-	// publications and papers beside props and votes. Its id is a constant because a namespace is one environment,
-	// so one load runs there at a time.
+	// publications and papers beside props and votes, then Comparanda's
+	// results when the input names them. Its id is a constant because a
+	// namespace is one environment, so one load runs there at a time.
 	LoadDataset(ctx context.Context, req *LoadDatasetInput, opts ...*LoadDatasetOptions) (*LoadDatasetOutput, error)
 
 	// LoadDatasetAsync starts a(n) seed.v1.LoadDataset workflow and returns a handle to the workflow run
@@ -182,9 +197,54 @@ func (opts *seedClientOptions) getLogger() *slog.Logger {
 	return slog.Default()
 }
 
+// LoadComparandaResults records each run of a release archive of
+// Comparanda's results in the topic its input names, as the topic's author.
+func (c *seedClient) LoadComparandaResults(ctx context.Context, req *LoadComparandaResultsInput, options ...*LoadComparandaResultsOptions) (*Loaded, error) {
+	run, err := c.LoadComparandaResultsAsync(ctx, req, options...)
+	if err != nil {
+		return nil, err
+	}
+	return run.Get(ctx)
+}
+
+// LoadComparandaResults records each run of a release archive of
+// Comparanda's results in the topic its input names, as the topic's author.
+func (c *seedClient) LoadComparandaResultsAsync(ctx context.Context, req *LoadComparandaResultsInput, options ...*LoadComparandaResultsOptions) (LoadComparandaResultsRun, error) {
+	var o *LoadComparandaResultsOptions
+	if len(options) > 0 && options[0] != nil {
+		o = options[0]
+	} else {
+		o = NewLoadComparandaResultsOptions()
+	}
+	opts, err := o.Build(req.ProtoReflect())
+	if err != nil {
+		return nil, fmt.Errorf("error initializing client.StartWorkflowOptions: %w", err)
+	}
+	run, err := c.client.ExecuteWorkflow(ctx, opts, LoadComparandaResultsWorkflowName, req)
+	if err != nil {
+		return nil, err
+	}
+	if run == nil {
+		return nil, errors.New("execute workflow returned nil run")
+	}
+	return &loadComparandaResultsRun{
+		client: c,
+		run:    run,
+	}, nil
+}
+
+// GetLoadComparandaResults fetches an existing seed.v1.LoadComparandaResults execution
+func (c *seedClient) GetLoadComparandaResults(ctx context.Context, workflowID string, runID string) LoadComparandaResultsRun {
+	return &loadComparandaResultsRun{
+		client: c,
+		run:    c.client.GetWorkflow(ctx, workflowID, runID),
+	}
+}
+
 // LoadDataset loads one dataset version: users, then topics, then
-// publications and papers beside props and votes. Its id is a constant because a namespace is one environment,
-// so one load runs there at a time.
+// publications and papers beside props and votes, then Comparanda's
+// results when the input names them. Its id is a constant because a
+// namespace is one environment, so one load runs there at a time.
 func (c *seedClient) LoadDataset(ctx context.Context, req *LoadDatasetInput, options ...*LoadDatasetOptions) (*LoadDatasetOutput, error) {
 	run, err := c.LoadDatasetAsync(ctx, req, options...)
 	if err != nil {
@@ -194,8 +254,9 @@ func (c *seedClient) LoadDataset(ctx context.Context, req *LoadDatasetInput, opt
 }
 
 // LoadDataset loads one dataset version: users, then topics, then
-// publications and papers beside props and votes. Its id is a constant because a namespace is one environment,
-// so one load runs there at a time.
+// publications and papers beside props and votes, then Comparanda's
+// results when the input names them. Its id is a constant because a
+// namespace is one environment, so one load runs there at a time.
 func (c *seedClient) LoadDatasetAsync(ctx context.Context, req *LoadDatasetInput, options ...*LoadDatasetOptions) (LoadDatasetRun, error) {
 	var o *LoadDatasetOptions
 	if len(options) > 0 && options[0] != nil {
@@ -406,6 +467,189 @@ func (c *seedClient) CancelWorkflow(ctx context.Context, workflowID string, runI
 // TerminateWorkflow terminates an existing workflow execution
 func (c *seedClient) TerminateWorkflow(ctx context.Context, workflowID string, runID string, reason string, details ...interface{}) error {
 	return c.client.TerminateWorkflow(ctx, workflowID, runID, reason, details...)
+}
+
+// LoadComparandaResultsOptions provides configuration for a seed.v1.LoadComparandaResults workflow operation
+type LoadComparandaResultsOptions struct {
+	options                  client.StartWorkflowOptions
+	executionTimeout         *time.Duration
+	id                       *string
+	idReusePolicy            enumsv1.WorkflowIdReusePolicy
+	retryPolicy              *temporal.RetryPolicy
+	runTimeout               *time.Duration
+	searchAttributes         map[string]any
+	taskQueue                *string
+	taskTimeout              *time.Duration
+	workflowIdConflictPolicy enumsv1.WorkflowIdConflictPolicy
+}
+
+// NewLoadComparandaResultsOptions initializes a new LoadComparandaResultsOptions value
+func NewLoadComparandaResultsOptions() *LoadComparandaResultsOptions {
+	return &LoadComparandaResultsOptions{}
+}
+
+// Build initializes a new go.temporal.io/sdk/client.StartWorkflowOptions value with defaults and overrides applied
+func (o *LoadComparandaResultsOptions) Build(req protoreflect.Message) (client.StartWorkflowOptions, error) {
+	opts := o.options
+	if v := o.id; v != nil {
+		opts.ID = *v
+	} else if opts.ID == "" {
+		id, err := expression.EvalExpression(LoadComparandaResultsIdexpression, req)
+		if err != nil {
+			return opts, fmt.Errorf("error evaluating id expression for %q workflow: %w", LoadComparandaResultsWorkflowName, err)
+		}
+		opts.ID = id
+	}
+	if v := o.idReusePolicy; v != enumsv1.WORKFLOW_ID_REUSE_POLICY_UNSPECIFIED {
+		opts.WorkflowIDReusePolicy = v
+	} else if opts.WorkflowIDReusePolicy == enumsv1.WORKFLOW_ID_REUSE_POLICY_UNSPECIFIED {
+		opts.WorkflowIDReusePolicy = enumsv1.WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE
+	}
+	if v := o.workflowIdConflictPolicy; v != enumsv1.WORKFLOW_ID_CONFLICT_POLICY_UNSPECIFIED {
+		opts.WorkflowIDConflictPolicy = v
+	}
+	if v := o.taskQueue; v != nil {
+		opts.TaskQueue = *v
+	} else if opts.TaskQueue == "" {
+		opts.TaskQueue = SeedTaskQueue
+	}
+	if v := o.retryPolicy; v != nil {
+		opts.RetryPolicy = v
+	}
+	if v := o.searchAttributes; v != nil {
+		opts.SearchAttributes = o.searchAttributes
+	}
+	if v := o.executionTimeout; v != nil {
+		opts.WorkflowExecutionTimeout = *v
+	}
+	if v := o.runTimeout; v != nil {
+		opts.WorkflowRunTimeout = *v
+	}
+	if v := o.taskTimeout; v != nil {
+		opts.WorkflowTaskTimeout = *v
+	}
+	return opts, nil
+}
+
+// WithStartWorkflowOptions sets the initial go.temporal.io/sdk/client.StartWorkflowOptions
+func (o *LoadComparandaResultsOptions) WithStartWorkflowOptions(options client.StartWorkflowOptions) *LoadComparandaResultsOptions {
+	o.options = options
+	return o
+}
+
+// WithExecutionTimeout sets the WorkflowExecutionTimeout value
+func (o *LoadComparandaResultsOptions) WithExecutionTimeout(d time.Duration) *LoadComparandaResultsOptions {
+	o.executionTimeout = &d
+	return o
+}
+
+// WithID sets the ID value
+func (o *LoadComparandaResultsOptions) WithID(id string) *LoadComparandaResultsOptions {
+	o.id = &id
+	return o
+}
+
+// WithIDReusePolicy sets the WorkflowIDReusePolicy value
+func (o *LoadComparandaResultsOptions) WithIDReusePolicy(policy enumsv1.WorkflowIdReusePolicy) *LoadComparandaResultsOptions {
+	o.idReusePolicy = policy
+	return o
+}
+
+// WithRetryPolicy sets the RetryPolicy value
+func (o *LoadComparandaResultsOptions) WithRetryPolicy(policy *temporal.RetryPolicy) *LoadComparandaResultsOptions {
+	o.retryPolicy = policy
+	return o
+}
+
+// WithRunTimeout sets the WorkflowRunTimeout value
+func (o *LoadComparandaResultsOptions) WithRunTimeout(d time.Duration) *LoadComparandaResultsOptions {
+	o.runTimeout = &d
+	return o
+}
+
+// WithSearchAttributes sets the SearchAttributes value
+func (o *LoadComparandaResultsOptions) WithSearchAttributes(sa map[string]any) *LoadComparandaResultsOptions {
+	o.searchAttributes = sa
+	return o
+}
+
+// WithTaskTimeout sets the WorkflowTaskTimeout value
+func (o *LoadComparandaResultsOptions) WithTaskTimeout(d time.Duration) *LoadComparandaResultsOptions {
+	o.taskTimeout = &d
+	return o
+}
+
+// WithTaskQueue sets the TaskQueue value
+func (o *LoadComparandaResultsOptions) WithTaskQueue(tq string) *LoadComparandaResultsOptions {
+	o.taskQueue = &tq
+	return o
+}
+
+// WithWorkflowIdConflictPolicy sets the WorkflowIdConflictPolicy value
+func (o *LoadComparandaResultsOptions) WithWorkflowIdConflictPolicy(policy enumsv1.WorkflowIdConflictPolicy) *LoadComparandaResultsOptions {
+	o.workflowIdConflictPolicy = policy
+	return o
+}
+
+// LoadComparandaResultsRun describes a(n) seed.v1.LoadComparandaResults workflow run
+type LoadComparandaResultsRun interface {
+	// ID returns the workflow ID
+	ID() string
+
+	// RunID returns the workflow instance ID
+	RunID() string
+
+	// Run returns the inner client.WorkflowRun
+	Run() client.WorkflowRun
+
+	// Get blocks until the workflow is complete and returns the result
+	Get(ctx context.Context) (*Loaded, error)
+
+	// Cancel requests cancellation of a workflow in execution, returning an error if applicable
+	Cancel(ctx context.Context) error
+
+	// Terminate terminates a workflow in execution, returning an error if applicable
+	Terminate(ctx context.Context, reason string, details ...interface{}) error
+}
+
+// loadComparandaResultsRun provides an internal implementation of a(n) LoadComparandaResultsRunRun
+type loadComparandaResultsRun struct {
+	client *seedClient
+	run    client.WorkflowRun
+}
+
+// ID returns the workflow ID
+func (r *loadComparandaResultsRun) ID() string {
+	return r.run.GetID()
+}
+
+// Run returns the inner client.WorkflowRun
+func (r *loadComparandaResultsRun) Run() client.WorkflowRun {
+	return r.run
+}
+
+// RunID returns the execution ID
+func (r *loadComparandaResultsRun) RunID() string {
+	return r.run.GetRunID()
+}
+
+// Cancel requests cancellation of a workflow in execution, returning an error if applicable
+func (r *loadComparandaResultsRun) Cancel(ctx context.Context) error {
+	return r.client.CancelWorkflow(ctx, r.ID(), r.RunID())
+}
+
+// Get blocks until the workflow is complete, returning the result if applicable
+func (r *loadComparandaResultsRun) Get(ctx context.Context) (*Loaded, error) {
+	var resp Loaded
+	if err := r.run.Get(ctx, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// Terminate terminates a workflow in execution, returning an error if applicable
+func (r *loadComparandaResultsRun) Terminate(ctx context.Context, reason string, details ...interface{}) error {
+	return r.client.TerminateWorkflow(ctx, r.ID(), r.RunID(), reason, details...)
 }
 
 // LoadDatasetOptions provides configuration for a seed.v1.LoadDataset workflow operation
@@ -1329,9 +1573,13 @@ func (r *loadUsersRun) Terminate(ctx context.Context, reason string, details ...
 var (
 	// seedRegistrationMutex is a mutex for registering seed.v1.Seed workflows
 	seedRegistrationMutex sync.Mutex
+	// LoadComparandaResults records each run of a release archive of
+	// Comparanda's results in the topic its input names, as the topic's author.
+	LoadComparandaResultsFunction func(workflow.Context, *LoadComparandaResultsInput) (*Loaded, error)
 	// LoadDataset loads one dataset version: users, then topics, then
-	// publications and papers beside props and votes. Its id is a constant because a namespace is one environment,
-	// so one load runs there at a time.
+	// publications and papers beside props and votes, then Comparanda's
+	// results when the input names them. Its id is a constant because a
+	// namespace is one environment, so one load runs there at a time.
 	LoadDatasetFunction func(workflow.Context, *LoadDatasetInput) (*LoadDatasetOutput, error)
 	// LoadPropsAndVotes finds or creates each prop, then sets each vote.
 	LoadPropsAndVotesFunction func(workflow.Context, *LoadPropsAndVotesInput) (*Loaded, error)
@@ -1348,9 +1596,13 @@ var (
 type (
 	// SeedWorkflowFunctions describes a mockable dependency for inlining workflows within other workflows
 	SeedWorkflowFunctions interface {
+		// LoadComparandaResults records each run of a release archive of
+		// Comparanda's results in the topic its input names, as the topic's author.
+		LoadComparandaResults(workflow.Context, *LoadComparandaResultsInput) (*Loaded, error)
 		// LoadDataset loads one dataset version: users, then topics, then
-		// publications and papers beside props and votes. Its id is a constant because a namespace is one environment,
-		// so one load runs there at a time.
+		// publications and papers beside props and votes, then Comparanda's
+		// results when the input names them. Its id is a constant because a
+		// namespace is one environment, so one load runs there at a time.
 		LoadDataset(workflow.Context, *LoadDatasetInput) (*LoadDatasetOutput, error)
 		// LoadPropsAndVotes finds or creates each prop, then sets each vote.
 		LoadPropsAndVotes(workflow.Context, *LoadPropsAndVotesInput) (*Loaded, error)
@@ -1370,9 +1622,19 @@ func NewSeedWorkflowFunctions() SeedWorkflowFunctions {
 	return &seedWorkflowFunctions{}
 }
 
+// LoadComparandaResults records each run of a release archive of
+// Comparanda's results in the topic its input names, as the topic's author.
+func (f *seedWorkflowFunctions) LoadComparandaResults(ctx workflow.Context, req *LoadComparandaResultsInput) (*Loaded, error) {
+	if LoadComparandaResultsFunction == nil {
+		return nil, errors.New("LoadComparandaResults requires workflow registration via RegisterSeedWorkflows or RegisterLoadComparandaResultsWorkflow")
+	}
+	return LoadComparandaResultsFunction(ctx, req)
+}
+
 // LoadDataset loads one dataset version: users, then topics, then
-// publications and papers beside props and votes. Its id is a constant because a namespace is one environment,
-// so one load runs there at a time.
+// publications and papers beside props and votes, then Comparanda's
+// results when the input names them. Its id is a constant because a
+// namespace is one environment, so one load runs there at a time.
 func (f *seedWorkflowFunctions) LoadDataset(ctx workflow.Context, req *LoadDatasetInput) (*LoadDatasetOutput, error) {
 	if LoadDatasetFunction == nil {
 		return nil, errors.New("LoadDataset requires workflow registration via RegisterSeedWorkflows or RegisterLoadDatasetWorkflow")
@@ -1415,9 +1677,14 @@ func (f *seedWorkflowFunctions) LoadUsers(ctx workflow.Context, req *LoadUsersIn
 
 // SeedWorkflows provides methods for initializing new seed.v1.Seed workflow values
 type SeedWorkflows interface {
+	// LoadComparandaResults records each run of a release archive of
+	// Comparanda's results in the topic its input names, as the topic's author.
+	LoadComparandaResults(ctx workflow.Context, input *LoadComparandaResultsWorkflowInput) (LoadComparandaResultsWorkflow, error)
+
 	// LoadDataset loads one dataset version: users, then topics, then
-	// publications and papers beside props and votes. Its id is a constant because a namespace is one environment,
-	// so one load runs there at a time.
+	// publications and papers beside props and votes, then Comparanda's
+	// results when the input names them. Its id is a constant because a
+	// namespace is one environment, so one load runs there at a time.
 	LoadDataset(ctx workflow.Context, input *LoadDatasetWorkflowInput) (LoadDatasetWorkflow, error)
 
 	// LoadPropsAndVotes finds or creates each prop, then sets each vote.
@@ -1436,11 +1703,286 @@ type SeedWorkflows interface {
 
 // RegisterSeedWorkflows registers seed.v1.Seed workflows with the given worker
 func RegisterSeedWorkflows(r worker.WorkflowRegistry, workflows SeedWorkflows) {
+	RegisterLoadComparandaResultsWorkflow(r, workflows.LoadComparandaResults)
 	RegisterLoadDatasetWorkflow(r, workflows.LoadDataset)
 	RegisterLoadPropsAndVotesWorkflow(r, workflows.LoadPropsAndVotes)
 	RegisterLoadPublicationsAndPapersWorkflow(r, workflows.LoadPublicationsAndPapers)
 	RegisterLoadTopicsWorkflow(r, workflows.LoadTopics)
 	RegisterLoadUsersWorkflow(r, workflows.LoadUsers)
+}
+
+// RegisterLoadComparandaResultsWorkflow registers a seed.v1.Seed.LoadComparandaResults workflow with the given worker
+func RegisterLoadComparandaResultsWorkflow(r worker.WorkflowRegistry, wf func(workflow.Context, *LoadComparandaResultsWorkflowInput) (LoadComparandaResultsWorkflow, error)) {
+	seedRegistrationMutex.Lock()
+	defer seedRegistrationMutex.Unlock()
+	LoadComparandaResultsFunction = buildLoadComparandaResults(wf)
+	r.RegisterWorkflowWithOptions(LoadComparandaResultsFunction, workflow.RegisterOptions{Name: LoadComparandaResultsWorkflowName})
+}
+
+// buildLoadComparandaResults converts a LoadComparandaResults workflow struct into a valid workflow function
+func buildLoadComparandaResults(ctor func(workflow.Context, *LoadComparandaResultsWorkflowInput) (LoadComparandaResultsWorkflow, error)) func(workflow.Context, *LoadComparandaResultsInput) (*Loaded, error) {
+	return func(ctx workflow.Context, req *LoadComparandaResultsInput) (*Loaded, error) {
+		input := &LoadComparandaResultsWorkflowInput{
+			Req: req,
+		}
+		wf, err := ctor(ctx, input)
+		if err != nil {
+			return nil, err
+		}
+		if initializable, ok := wf.(helpers.Initializable); ok {
+			if err := initializable.Initialize(ctx); err != nil {
+				return nil, err
+			}
+		}
+		return wf.Execute(ctx)
+	}
+}
+
+// LoadComparandaResultsWorkflowInput describes the input to a(n) seed.v1.LoadComparandaResults workflow constructor
+type LoadComparandaResultsWorkflowInput struct {
+	Req *LoadComparandaResultsInput
+}
+
+// LoadComparandaResults records each run of a release archive of
+// Comparanda's results in the topic its input names, as the topic's author.
+//
+// workflow details: (name: "seed.v1.LoadComparandaResults", id: "seed/load/results")
+type LoadComparandaResultsWorkflow interface {
+	// Execute defines the entrypoint to a(n) seed.v1.LoadComparandaResults workflow
+	Execute(ctx workflow.Context) (*Loaded, error)
+}
+
+// LoadComparandaResults records each run of a release archive of
+// Comparanda's results in the topic its input names, as the topic's author.
+func LoadComparandaResultsChild(ctx workflow.Context, req *LoadComparandaResultsInput, options ...*LoadComparandaResultsChildOptions) (*Loaded, error) {
+	childRun, err := LoadComparandaResultsChildAsync(ctx, req, options...)
+	if err != nil {
+		return nil, err
+	}
+	return childRun.Get(ctx)
+}
+
+// LoadComparandaResults records each run of a release archive of
+// Comparanda's results in the topic its input names, as the topic's author.
+func LoadComparandaResultsChildAsync(ctx workflow.Context, req *LoadComparandaResultsInput, options ...*LoadComparandaResultsChildOptions) (*LoadComparandaResultsChildRun, error) {
+	var o *LoadComparandaResultsChildOptions
+	if len(options) > 0 && options[0] != nil {
+		o = options[0]
+	} else {
+		o = NewLoadComparandaResultsChildOptions()
+	}
+	opts, err := o.Build(ctx, req.ProtoReflect())
+	if err != nil {
+		return nil, fmt.Errorf("error initializing workflow.ChildWorkflowOptions: %w", err)
+	}
+	ctx = workflow.WithChildOptions(ctx, opts)
+	if o.dc != nil {
+		ctx = workflow.WithDataConverter(ctx, o.dc)
+	}
+	return &LoadComparandaResultsChildRun{Future: workflow.ExecuteChildWorkflow(ctx, LoadComparandaResultsWorkflowName, req)}, nil
+}
+
+// LoadComparandaResultsChildOptions provides configuration for a child seed.v1.LoadComparandaResults workflow operation
+type LoadComparandaResultsChildOptions struct {
+	options                  workflow.ChildWorkflowOptions
+	executionTimeout         *time.Duration
+	id                       *string
+	idReusePolicy            enumsv1.WorkflowIdReusePolicy
+	retryPolicy              *temporal.RetryPolicy
+	runTimeout               *time.Duration
+	searchAttributes         map[string]any
+	taskQueue                *string
+	taskTimeout              *time.Duration
+	workflowIdConflictPolicy enumsv1.WorkflowIdConflictPolicy
+	dc                       converter.DataConverter
+	parentClosePolicy        enumsv1.ParentClosePolicy
+	waitForCancellation      *bool
+}
+
+// NewLoadComparandaResultsChildOptions initializes a new LoadComparandaResultsChildOptions value
+func NewLoadComparandaResultsChildOptions() *LoadComparandaResultsChildOptions {
+	return &LoadComparandaResultsChildOptions{}
+}
+
+// Build initializes a new go.temporal.io/sdk/workflow.ChildWorkflowOptions value with defaults and overrides applied
+func (o *LoadComparandaResultsChildOptions) Build(ctx workflow.Context, req protoreflect.Message) (workflow.ChildWorkflowOptions, error) {
+	opts := o.options
+	if v := o.id; v != nil {
+		opts.WorkflowID = *v
+	} else if opts.WorkflowID == "" {
+		// wrap expression evaluation in local activity
+		// more info: https://cludden.github.io/protoc-gen-go-temporal/docs/guides/patches#pv_64-expression-evaluation-local-activity
+		if workflow.GetVersion(ctx, "cludden_protoc-gen-go-temporal_64_expression-evaluation-local-activity", workflow.DefaultVersion, 1) == 1 {
+			lao := workflow.GetLocalActivityOptions(ctx)
+			lao.ScheduleToCloseTimeout = time.Second * 10
+			if err := workflow.ExecuteLocalActivity(workflow.WithLocalActivityOptions(ctx, lao), func(ctx context.Context) (string, error) {
+				id, err := expression.EvalExpression(LoadComparandaResultsIdexpression, req)
+				if err != nil {
+					return "", fmt.Errorf("error evaluating id expression for %q workflow: %w", LoadComparandaResultsWorkflowName, err)
+				}
+				return id, nil
+			}).Get(ctx, &opts.WorkflowID); err != nil {
+				return opts, fmt.Errorf("error evaluating id expression for %q workflow: %w", LoadComparandaResultsWorkflowName, err)
+			}
+		} else {
+			id, err := expression.EvalExpression(LoadComparandaResultsIdexpression, req)
+			if err != nil {
+				return opts, fmt.Errorf("error evaluating id expression for %q workflow: %w", LoadComparandaResultsWorkflowName, err)
+			}
+			opts.WorkflowID = id
+		}
+	}
+	if v := o.idReusePolicy; v != enumsv1.WORKFLOW_ID_REUSE_POLICY_UNSPECIFIED {
+		opts.WorkflowIDReusePolicy = v
+	} else if opts.WorkflowIDReusePolicy == enumsv1.WORKFLOW_ID_REUSE_POLICY_UNSPECIFIED {
+		opts.WorkflowIDReusePolicy = enumsv1.WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE
+	}
+	if v := o.taskQueue; v != nil {
+		opts.TaskQueue = *v
+	} else if opts.TaskQueue == "" {
+		opts.TaskQueue = SeedTaskQueue
+	}
+	if v := o.retryPolicy; v != nil {
+		opts.RetryPolicy = v
+	}
+	if v := o.searchAttributes; v != nil {
+		opts.SearchAttributes = o.searchAttributes
+	}
+	if v := o.executionTimeout; v != nil {
+		opts.WorkflowExecutionTimeout = *v
+	}
+	if v := o.runTimeout; v != nil {
+		opts.WorkflowRunTimeout = *v
+	}
+	if v := o.taskTimeout; v != nil {
+		opts.WorkflowTaskTimeout = *v
+	}
+	if v := o.parentClosePolicy; v != enumsv1.PARENT_CLOSE_POLICY_UNSPECIFIED {
+		opts.ParentClosePolicy = v
+	}
+	if v := o.waitForCancellation; v != nil {
+		opts.WaitForCancellation = *v
+	}
+	return opts, nil
+}
+
+// WithChildWorkflowOptions sets the initial go.temporal.io/sdk/workflow.ChildWorkflowOptions
+func (o *LoadComparandaResultsChildOptions) WithChildWorkflowOptions(options workflow.ChildWorkflowOptions) *LoadComparandaResultsChildOptions {
+	o.options = options
+	return o
+}
+
+// WithDataConverter registers a DataConverter for the child workflow
+func (o *LoadComparandaResultsChildOptions) WithDataConverter(dc converter.DataConverter) *LoadComparandaResultsChildOptions {
+	o.dc = dc
+	return o
+}
+
+// WithExecutionTimeout sets the WorkflowExecutionTimeout value
+func (o *LoadComparandaResultsChildOptions) WithExecutionTimeout(d time.Duration) *LoadComparandaResultsChildOptions {
+	o.executionTimeout = &d
+	return o
+}
+
+// WithID sets the WorkflowID value
+func (o *LoadComparandaResultsChildOptions) WithID(id string) *LoadComparandaResultsChildOptions {
+	o.id = &id
+	return o
+}
+
+// WithIDReusePolicy sets the WorkflowIDReusePolicy value
+func (o *LoadComparandaResultsChildOptions) WithIDReusePolicy(policy enumsv1.WorkflowIdReusePolicy) *LoadComparandaResultsChildOptions {
+	o.idReusePolicy = policy
+	return o
+}
+
+// WithParentClosePolicy sets the WorkflowIDReusePolicy value
+func (o *LoadComparandaResultsChildOptions) WithParentClosePolicy(policy enumsv1.ParentClosePolicy) *LoadComparandaResultsChildOptions {
+	o.parentClosePolicy = policy
+	return o
+}
+
+// WithRetryPolicy sets the RetryPolicy value
+func (o *LoadComparandaResultsChildOptions) WithRetryPolicy(policy *temporal.RetryPolicy) *LoadComparandaResultsChildOptions {
+	o.retryPolicy = policy
+	return o
+}
+
+// WithRunTimeout sets the WorkflowRunTimeout value
+func (o *LoadComparandaResultsChildOptions) WithRunTimeout(d time.Duration) *LoadComparandaResultsChildOptions {
+	o.runTimeout = &d
+	return o
+}
+
+// WithSearchAttributes sets the SearchAttributes value
+func (o *LoadComparandaResultsChildOptions) WithSearchAttributes(sa map[string]any) *LoadComparandaResultsChildOptions {
+	o.searchAttributes = sa
+	return o
+}
+
+// WithTaskTimeout sets the WorkflowTaskTimeout value
+func (o *LoadComparandaResultsChildOptions) WithTaskTimeout(d time.Duration) *LoadComparandaResultsChildOptions {
+	o.taskTimeout = &d
+	return o
+}
+
+// WithTaskQueue sets the TaskQueue value
+func (o *LoadComparandaResultsChildOptions) WithTaskQueue(tq string) *LoadComparandaResultsChildOptions {
+	o.taskQueue = &tq
+	return o
+}
+
+// WithWaitForCancellation sets the WaitForCancellation value
+func (o *LoadComparandaResultsChildOptions) WithWaitForCancellation(wait bool) *LoadComparandaResultsChildOptions {
+	o.waitForCancellation = &wait
+	return o
+}
+
+// WithWorkflowIdConflictPolicy sets the WorkflowIdConflictPolicy value
+func (o *LoadComparandaResultsChildOptions) WithWorkflowIdConflictPolicy(policy enumsv1.WorkflowIdConflictPolicy) *LoadComparandaResultsChildOptions {
+	o.workflowIdConflictPolicy = policy
+	return o
+}
+
+// LoadComparandaResultsChildRun describes a child LoadComparandaResults workflow run
+type LoadComparandaResultsChildRun struct {
+	Future workflow.ChildWorkflowFuture
+}
+
+// Get blocks until the workflow is completed, returning the response value
+func (r *LoadComparandaResultsChildRun) Get(ctx workflow.Context) (*Loaded, error) {
+	var resp Loaded
+	if err := r.Future.Get(ctx, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// Select adds this completion to the selector. Callback can be nil.
+func (r *LoadComparandaResultsChildRun) Select(sel workflow.Selector, fn func(*LoadComparandaResultsChildRun)) workflow.Selector {
+	return sel.AddFuture(r.Future, func(workflow.Future) {
+		if fn != nil {
+			fn(r)
+		}
+	})
+}
+
+// SelectStart adds waiting for start to the selector. Callback can be nil.
+func (r *LoadComparandaResultsChildRun) SelectStart(sel workflow.Selector, fn func(*LoadComparandaResultsChildRun)) workflow.Selector {
+	return sel.AddFuture(r.Future.GetChildWorkflowExecution(), func(workflow.Future) {
+		if fn != nil {
+			fn(r)
+		}
+	})
+}
+
+// WaitStart waits for the child workflow to start
+func (r *LoadComparandaResultsChildRun) WaitStart(ctx workflow.Context) (*workflow.Execution, error) {
+	var exec workflow.Execution
+	if err := r.Future.GetChildWorkflowExecution().Get(ctx, &exec); err != nil {
+		return nil, err
+	}
+	return &exec, nil
 }
 
 // RegisterLoadDatasetWorkflow registers a seed.v1.Seed.LoadDataset workflow with the given worker
@@ -1476,8 +2018,9 @@ type LoadDatasetWorkflowInput struct {
 }
 
 // LoadDataset loads one dataset version: users, then topics, then
-// publications and papers beside props and votes. Its id is a constant because a namespace is one environment,
-// so one load runs there at a time.
+// publications and papers beside props and votes, then Comparanda's
+// results when the input names them. Its id is a constant because a
+// namespace is one environment, so one load runs there at a time.
 //
 // workflow details: (name: "seed.v1.LoadDataset", id: "seed/load")
 type LoadDatasetWorkflow interface {
@@ -1486,8 +2029,9 @@ type LoadDatasetWorkflow interface {
 }
 
 // LoadDataset loads one dataset version: users, then topics, then
-// publications and papers beside props and votes. Its id is a constant because a namespace is one environment,
-// so one load runs there at a time.
+// publications and papers beside props and votes, then Comparanda's
+// results when the input names them. Its id is a constant because a
+// namespace is one environment, so one load runs there at a time.
 func LoadDatasetChild(ctx workflow.Context, req *LoadDatasetInput, options ...*LoadDatasetChildOptions) (*LoadDatasetOutput, error) {
 	childRun, err := LoadDatasetChildAsync(ctx, req, options...)
 	if err != nil {
@@ -1497,8 +2041,9 @@ func LoadDatasetChild(ctx workflow.Context, req *LoadDatasetInput, options ...*L
 }
 
 // LoadDataset loads one dataset version: users, then topics, then
-// publications and papers beside props and votes. Its id is a constant because a namespace is one environment,
-// so one load runs there at a time.
+// publications and papers beside props and votes, then Comparanda's
+// results when the input names them. Its id is a constant because a
+// namespace is one environment, so one load runs there at a time.
 func LoadDatasetChildAsync(ctx workflow.Context, req *LoadDatasetInput, options ...*LoadDatasetChildOptions) (*LoadDatasetChildRun, error) {
 	var o *LoadDatasetChildOptions
 	if len(options) > 0 && options[0] != nil {
@@ -2811,6 +3356,20 @@ func (r *LoadUsersChildRun) WaitStart(ctx workflow.Context) (*workflow.Execution
 
 // SeedActivities describes available worker activities
 type SeedActivities interface {
+	// EnsureComparandaRun records one run of the archive as the topic's
+	// author. Each of the run's papers has an engine id of author, year and
+	// PMID ("Author_2019_31234567"), each PMID its own, or the run is
+	// Seed.Invalid before any write; for each it adds the publication and
+	// finds or creates the topic's paper including it. Then it finds the run
+	// by name and recorder, Seed.Conflict when that run holds another engine
+	// or other pins than the folder, or creates it; creates each vocabulary,
+	// result and review set the run does not hold, the run-wide set last,
+	// which completes the run; and reads the run's results back, Seed.Invalid
+	// unless each holds the folder's rows. A folder the API would refuse only
+	// partway, a body over its cap among it, is Seed.Invalid before the run is
+	// written.
+	EnsureComparandaRun(ctx context.Context, req *EnsureComparandaRunInput) (*Loaded, error)
+
 	// EnsurePaper finds the paper by which the topic includes the publication,
 	// and creates it, signed by its author, only when there is none.
 	EnsurePaper(ctx context.Context, req *EnsurePaperInput) (*Ensured, error)
@@ -2834,6 +3393,12 @@ type SeedActivities interface {
 	// signs up, signed by the key derived for it, only when sign-in answers 401.
 	EnsureUser(ctx context.Context, req *EnsureInput) (*Ensured, error)
 
+	// IndexComparandaResults reads the archive at the key in the worker's
+	// results bucket and names its runs: each top-level folder holding a
+	// manifest.json. Seed.Invalid when the worker has no results bucket,
+	// Seed.UnknownKey when the bucket holds no such key.
+	IndexComparandaResults(ctx context.Context, req *IndexComparandaResultsInput) (*ComparandaResultsIndex, error)
+
 	// IndexDataset reads the dataset the worker was built with and returns the
 	// keys and references of what a load writes: every record but the excluded
 	// users and what depends on them, which it lists. Seed.UnknownDataset when
@@ -2848,13 +3413,325 @@ type SeedActivities interface {
 
 // RegisterSeedActivities registers activities with a worker
 func RegisterSeedActivities(r worker.ActivityRegistry, activities SeedActivities) {
+	RegisterEnsureComparandaRunActivity(r, activities.EnsureComparandaRun)
 	RegisterEnsurePaperActivity(r, activities.EnsurePaper)
 	RegisterEnsurePropActivity(r, activities.EnsureProp)
 	RegisterEnsurePublicationActivity(r, activities.EnsurePublication)
 	RegisterEnsureTopicActivity(r, activities.EnsureTopic)
 	RegisterEnsureUserActivity(r, activities.EnsureUser)
+	RegisterIndexComparandaResultsActivity(r, activities.IndexComparandaResults)
 	RegisterIndexDatasetActivity(r, activities.IndexDataset)
 	RegisterSetVoteActivity(r, activities.SetVote)
+}
+
+// RegisterEnsureComparandaRunActivity registers a seed.v1.EnsureComparandaRun activity
+func RegisterEnsureComparandaRunActivity(r worker.ActivityRegistry, fn func(context.Context, *EnsureComparandaRunInput) (*Loaded, error)) {
+	r.RegisterActivityWithOptions(fn, activity.RegisterOptions{
+		Name: EnsureComparandaRunActivityName,
+	})
+}
+
+// EnsureComparandaRunFuture describes a(n) seed.v1.EnsureComparandaRun activity execution
+type EnsureComparandaRunFuture struct {
+	Future workflow.Future
+}
+
+// Get blocks on the activity's completion, returning the response
+func (f *EnsureComparandaRunFuture) Get(ctx workflow.Context) (*Loaded, error) {
+	var resp Loaded
+	if err := f.Future.Get(ctx, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// Select adds the activity's completion to the selector, callback can be nil
+func (f *EnsureComparandaRunFuture) Select(sel workflow.Selector, fn func(*EnsureComparandaRunFuture)) workflow.Selector {
+	return sel.AddFuture(f.Future, func(workflow.Future) {
+		if fn != nil {
+			fn(f)
+		}
+	})
+}
+
+// EnsureComparandaRun records one run of the archive as the topic's
+// author. Each of the run's papers has an engine id of author, year and
+// PMID ("Author_2019_31234567"), each PMID its own, or the run is
+// Seed.Invalid before any write; for each it adds the publication and
+// finds or creates the topic's paper including it. Then it finds the run
+// by name and recorder, Seed.Conflict when that run holds another engine
+// or other pins than the folder, or creates it; creates each vocabulary,
+// result and review set the run does not hold, the run-wide set last,
+// which completes the run; and reads the run's results back, Seed.Invalid
+// unless each holds the folder's rows. A folder the API would refuse only
+// partway, a body over its cap among it, is Seed.Invalid before the run is
+// written.
+func EnsureComparandaRun(ctx workflow.Context, req *EnsureComparandaRunInput, options ...*EnsureComparandaRunActivityOptions) (*Loaded, error) {
+	return EnsureComparandaRunAsync(ctx, req, options...).Get(ctx)
+}
+
+// EnsureComparandaRun records one run of the archive as the topic's
+// author. Each of the run's papers has an engine id of author, year and
+// PMID ("Author_2019_31234567"), each PMID its own, or the run is
+// Seed.Invalid before any write; for each it adds the publication and
+// finds or creates the topic's paper including it. Then it finds the run
+// by name and recorder, Seed.Conflict when that run holds another engine
+// or other pins than the folder, or creates it; creates each vocabulary,
+// result and review set the run does not hold, the run-wide set last,
+// which completes the run; and reads the run's results back, Seed.Invalid
+// unless each holds the folder's rows. A folder the API would refuse only
+// partway, a body over its cap among it, is Seed.Invalid before the run is
+// written.
+func EnsureComparandaRunAsync(ctx workflow.Context, req *EnsureComparandaRunInput, options ...*EnsureComparandaRunActivityOptions) *EnsureComparandaRunFuture {
+	var o *EnsureComparandaRunActivityOptions
+	if len(options) > 0 && options[0] != nil {
+		o = options[0]
+	} else {
+		o = NewEnsureComparandaRunActivityOptions()
+	}
+	var err error
+	if ctx, err = o.Build(ctx); err != nil {
+		errF, errS := workflow.NewFuture(ctx)
+		errS.SetError(err)
+		return &EnsureComparandaRunFuture{Future: errF}
+	}
+	activity := EnsureComparandaRunActivityName
+	if o.dc != nil {
+		ctx = workflow.WithDataConverter(ctx, o.dc)
+	}
+	future := &EnsureComparandaRunFuture{Future: workflow.ExecuteActivity(ctx, activity, req)}
+	return future
+}
+
+// EnsureComparandaRun records one run of the archive as the topic's
+// author. Each of the run's papers has an engine id of author, year and
+// PMID ("Author_2019_31234567"), each PMID its own, or the run is
+// Seed.Invalid before any write; for each it adds the publication and
+// finds or creates the topic's paper including it. Then it finds the run
+// by name and recorder, Seed.Conflict when that run holds another engine
+// or other pins than the folder, or creates it; creates each vocabulary,
+// result and review set the run does not hold, the run-wide set last,
+// which completes the run; and reads the run's results back, Seed.Invalid
+// unless each holds the folder's rows. A folder the API would refuse only
+// partway, a body over its cap among it, is Seed.Invalid before the run is
+// written.
+func EnsureComparandaRunLocal(ctx workflow.Context, req *EnsureComparandaRunInput, options ...*EnsureComparandaRunLocalActivityOptions) (*Loaded, error) {
+	return EnsureComparandaRunLocalAsync(ctx, req, options...).Get(ctx)
+}
+
+// EnsureComparandaRun records one run of the archive as the topic's
+// author. Each of the run's papers has an engine id of author, year and
+// PMID ("Author_2019_31234567"), each PMID its own, or the run is
+// Seed.Invalid before any write; for each it adds the publication and
+// finds or creates the topic's paper including it. Then it finds the run
+// by name and recorder, Seed.Conflict when that run holds another engine
+// or other pins than the folder, or creates it; creates each vocabulary,
+// result and review set the run does not hold, the run-wide set last,
+// which completes the run; and reads the run's results back, Seed.Invalid
+// unless each holds the folder's rows. A folder the API would refuse only
+// partway, a body over its cap among it, is Seed.Invalid before the run is
+// written.
+func EnsureComparandaRunLocalAsync(ctx workflow.Context, req *EnsureComparandaRunInput, options ...*EnsureComparandaRunLocalActivityOptions) *EnsureComparandaRunFuture {
+	var o *EnsureComparandaRunLocalActivityOptions
+	if len(options) > 0 && options[0] != nil {
+		o = options[0]
+	} else {
+		o = NewEnsureComparandaRunLocalActivityOptions()
+	}
+	var err error
+	if ctx, err = o.Build(ctx); err != nil {
+		errF, errS := workflow.NewFuture(ctx)
+		errS.SetError(err)
+		return &EnsureComparandaRunFuture{Future: errF}
+	}
+	var activity any
+	if o.fn != nil {
+		activity = o.fn
+	} else {
+		activity = EnsureComparandaRunActivityName
+	}
+	if o.dc != nil {
+		ctx = workflow.WithDataConverter(ctx, o.dc)
+	}
+	future := &EnsureComparandaRunFuture{Future: workflow.ExecuteLocalActivity(ctx, activity, req)}
+	return future
+}
+
+// EnsureComparandaRunActivityOptions provides configuration for a(n) seed.v1.EnsureComparandaRun activity
+type EnsureComparandaRunActivityOptions struct {
+	options                workflow.ActivityOptions
+	retryPolicy            *temporal.RetryPolicy
+	scheduleToCloseTimeout *time.Duration
+	startToCloseTimeout    *time.Duration
+	dc                     converter.DataConverter
+	heartbeatTimeout       *time.Duration
+	scheduleToStartTimeout *time.Duration
+	taskQueue              *string
+	waitForCancellation    *bool
+}
+
+// NewEnsureComparandaRunActivityOptions initializes a new EnsureComparandaRunActivityOptions value
+func NewEnsureComparandaRunActivityOptions() *EnsureComparandaRunActivityOptions {
+	return &EnsureComparandaRunActivityOptions{}
+}
+
+// Build initializes a workflow.Context with appropriate ActivityOptions values derived from schema defaults and any user-defined overrides
+func (o *EnsureComparandaRunActivityOptions) Build(ctx workflow.Context) (workflow.Context, error) {
+	opts := o.options
+	if v := o.heartbeatTimeout; v != nil {
+		opts.HeartbeatTimeout = *v
+	} else if opts.HeartbeatTimeout == 0 {
+		opts.HeartbeatTimeout = 120000000000 // 2 minutes
+	}
+	if v := o.retryPolicy; v != nil {
+		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
+	}
+	if v := o.scheduleToCloseTimeout; v != nil {
+		opts.ScheduleToCloseTimeout = *v
+	}
+	if v := o.scheduleToStartTimeout; v != nil {
+		opts.ScheduleToStartTimeout = *v
+	}
+	if v := o.startToCloseTimeout; v != nil {
+		opts.StartToCloseTimeout = *v
+	} else if opts.StartToCloseTimeout == 0 {
+		opts.StartToCloseTimeout = 1800000000000 // 30 minutes
+	}
+	if v := o.taskQueue; v != nil {
+		opts.TaskQueue = *v
+	} else if opts.TaskQueue == "" {
+		opts.TaskQueue = SeedTaskQueue
+	}
+	if v := o.waitForCancellation; v != nil {
+		opts.WaitForCancellation = *v
+	}
+	return workflow.WithActivityOptions(ctx, opts), nil
+}
+
+// WithActivityOptions specifies an initial ActivityOptions value to which defaults will be applied
+func (o *EnsureComparandaRunActivityOptions) WithActivityOptions(options workflow.ActivityOptions) *EnsureComparandaRunActivityOptions {
+	o.options = options
+	return o
+}
+
+// WithDataConverter registers a DataConverter for the (local) activity
+func (o *EnsureComparandaRunActivityOptions) WithDataConverter(dc converter.DataConverter) *EnsureComparandaRunActivityOptions {
+	o.dc = dc
+	return o
+}
+
+// WithHeartbeatTimeout sets the HeartbeatTimeout value
+func (o *EnsureComparandaRunActivityOptions) WithHeartbeatTimeout(d time.Duration) *EnsureComparandaRunActivityOptions {
+	o.heartbeatTimeout = &d
+	return o
+}
+
+// WithRetryPolicy sets the RetryPolicy value
+func (o *EnsureComparandaRunActivityOptions) WithRetryPolicy(policy *temporal.RetryPolicy) *EnsureComparandaRunActivityOptions {
+	o.retryPolicy = policy
+	return o
+}
+
+// WithScheduleToCloseTimeout sets the ScheduleToCloseTimeout value
+func (o *EnsureComparandaRunActivityOptions) WithScheduleToCloseTimeout(d time.Duration) *EnsureComparandaRunActivityOptions {
+	o.scheduleToCloseTimeout = &d
+	return o
+}
+
+// WithScheduleToStartTimeout sets the ScheduleToStartTimeout value
+func (o *EnsureComparandaRunActivityOptions) WithScheduleToStartTimeout(d time.Duration) *EnsureComparandaRunActivityOptions {
+	o.scheduleToStartTimeout = &d
+	return o
+}
+
+// WithStartToCloseTimeout sets the StartToCloseTimeout value
+func (o *EnsureComparandaRunActivityOptions) WithStartToCloseTimeout(d time.Duration) *EnsureComparandaRunActivityOptions {
+	o.startToCloseTimeout = &d
+	return o
+}
+
+// WithTaskQueue sets the TaskQueue value
+func (o *EnsureComparandaRunActivityOptions) WithTaskQueue(tq string) *EnsureComparandaRunActivityOptions {
+	o.taskQueue = &tq
+	return o
+}
+
+// WithWaitForCancellation sets the WaitForCancellation value
+func (o *EnsureComparandaRunActivityOptions) WithWaitForCancellation(wait bool) *EnsureComparandaRunActivityOptions {
+	o.waitForCancellation = &wait
+	return o
+}
+
+// EnsureComparandaRunLocalActivityOptions provides configuration for a(n) seed.v1.EnsureComparandaRun activity
+type EnsureComparandaRunLocalActivityOptions struct {
+	options                workflow.LocalActivityOptions
+	retryPolicy            *temporal.RetryPolicy
+	scheduleToCloseTimeout *time.Duration
+	startToCloseTimeout    *time.Duration
+	dc                     converter.DataConverter
+	fn                     func(context.Context, *EnsureComparandaRunInput) (*Loaded, error)
+}
+
+// NewEnsureComparandaRunLocalActivityOptions initializes a new EnsureComparandaRunLocalActivityOptions value
+func NewEnsureComparandaRunLocalActivityOptions() *EnsureComparandaRunLocalActivityOptions {
+	return &EnsureComparandaRunLocalActivityOptions{}
+}
+
+// Build initializes a workflow.Context with appropriate LocalActivityOptions values derived from schema defaults and any user-defined overrides
+func (o *EnsureComparandaRunLocalActivityOptions) Build(ctx workflow.Context) (workflow.Context, error) {
+	opts := o.options
+	if v := o.retryPolicy; v != nil {
+		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
+	}
+	if v := o.scheduleToCloseTimeout; v != nil {
+		opts.ScheduleToCloseTimeout = *v
+	}
+	if v := o.startToCloseTimeout; v != nil {
+		opts.StartToCloseTimeout = *v
+	} else if opts.StartToCloseTimeout == 0 {
+		opts.StartToCloseTimeout = 1800000000000 // 30 minutes
+	}
+	return workflow.WithLocalActivityOptions(ctx, opts), nil
+}
+
+// Local specifies a custom seed.v1.EnsureComparandaRun implementation
+func (o *EnsureComparandaRunLocalActivityOptions) Local(fn func(context.Context, *EnsureComparandaRunInput) (*Loaded, error)) *EnsureComparandaRunLocalActivityOptions {
+	o.fn = fn
+	return o
+}
+
+// WithLocalActivityOptions specifies an initial LocalActivityOptions value to which defaults will be applied
+func (o *EnsureComparandaRunLocalActivityOptions) WithLocalActivityOptions(options workflow.LocalActivityOptions) *EnsureComparandaRunLocalActivityOptions {
+	o.options = options
+	return o
+}
+
+// WithDataConverter registers a DataConverter for the (local) activity
+func (o *EnsureComparandaRunLocalActivityOptions) WithDataConverter(dc converter.DataConverter) *EnsureComparandaRunLocalActivityOptions {
+	o.dc = dc
+	return o
+}
+
+// WithRetryPolicy sets the RetryPolicy value
+func (o *EnsureComparandaRunLocalActivityOptions) WithRetryPolicy(policy *temporal.RetryPolicy) *EnsureComparandaRunLocalActivityOptions {
+	o.retryPolicy = policy
+	return o
+}
+
+// WithScheduleToCloseTimeout sets the ScheduleToCloseTimeout value
+func (o *EnsureComparandaRunLocalActivityOptions) WithScheduleToCloseTimeout(d time.Duration) *EnsureComparandaRunLocalActivityOptions {
+	o.scheduleToCloseTimeout = &d
+	return o
+}
+
+// WithStartToCloseTimeout sets the StartToCloseTimeout value
+func (o *EnsureComparandaRunLocalActivityOptions) WithStartToCloseTimeout(d time.Duration) *EnsureComparandaRunLocalActivityOptions {
+	o.startToCloseTimeout = &d
+	return o
 }
 
 // RegisterEnsurePaperActivity registers a seed.v1.EnsurePaper activity
@@ -4209,6 +5086,282 @@ func (o *EnsureUserLocalActivityOptions) WithStartToCloseTimeout(d time.Duration
 	return o
 }
 
+// RegisterIndexComparandaResultsActivity registers a seed.v1.IndexComparandaResults activity
+func RegisterIndexComparandaResultsActivity(r worker.ActivityRegistry, fn func(context.Context, *IndexComparandaResultsInput) (*ComparandaResultsIndex, error)) {
+	r.RegisterActivityWithOptions(fn, activity.RegisterOptions{
+		Name: IndexComparandaResultsActivityName,
+	})
+}
+
+// IndexComparandaResultsFuture describes a(n) seed.v1.IndexComparandaResults activity execution
+type IndexComparandaResultsFuture struct {
+	Future workflow.Future
+}
+
+// Get blocks on the activity's completion, returning the response
+func (f *IndexComparandaResultsFuture) Get(ctx workflow.Context) (*ComparandaResultsIndex, error) {
+	var resp ComparandaResultsIndex
+	if err := f.Future.Get(ctx, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// Select adds the activity's completion to the selector, callback can be nil
+func (f *IndexComparandaResultsFuture) Select(sel workflow.Selector, fn func(*IndexComparandaResultsFuture)) workflow.Selector {
+	return sel.AddFuture(f.Future, func(workflow.Future) {
+		if fn != nil {
+			fn(f)
+		}
+	})
+}
+
+// IndexComparandaResults reads the archive at the key in the worker's
+// results bucket and names its runs: each top-level folder holding a
+// manifest.json. Seed.Invalid when the worker has no results bucket,
+// Seed.UnknownKey when the bucket holds no such key.
+func IndexComparandaResults(ctx workflow.Context, req *IndexComparandaResultsInput, options ...*IndexComparandaResultsActivityOptions) (*ComparandaResultsIndex, error) {
+	return IndexComparandaResultsAsync(ctx, req, options...).Get(ctx)
+}
+
+// IndexComparandaResults reads the archive at the key in the worker's
+// results bucket and names its runs: each top-level folder holding a
+// manifest.json. Seed.Invalid when the worker has no results bucket,
+// Seed.UnknownKey when the bucket holds no such key.
+func IndexComparandaResultsAsync(ctx workflow.Context, req *IndexComparandaResultsInput, options ...*IndexComparandaResultsActivityOptions) *IndexComparandaResultsFuture {
+	var o *IndexComparandaResultsActivityOptions
+	if len(options) > 0 && options[0] != nil {
+		o = options[0]
+	} else {
+		o = NewIndexComparandaResultsActivityOptions()
+	}
+	var err error
+	if ctx, err = o.Build(ctx); err != nil {
+		errF, errS := workflow.NewFuture(ctx)
+		errS.SetError(err)
+		return &IndexComparandaResultsFuture{Future: errF}
+	}
+	activity := IndexComparandaResultsActivityName
+	if o.dc != nil {
+		ctx = workflow.WithDataConverter(ctx, o.dc)
+	}
+	future := &IndexComparandaResultsFuture{Future: workflow.ExecuteActivity(ctx, activity, req)}
+	return future
+}
+
+// IndexComparandaResults reads the archive at the key in the worker's
+// results bucket and names its runs: each top-level folder holding a
+// manifest.json. Seed.Invalid when the worker has no results bucket,
+// Seed.UnknownKey when the bucket holds no such key.
+func IndexComparandaResultsLocal(ctx workflow.Context, req *IndexComparandaResultsInput, options ...*IndexComparandaResultsLocalActivityOptions) (*ComparandaResultsIndex, error) {
+	return IndexComparandaResultsLocalAsync(ctx, req, options...).Get(ctx)
+}
+
+// IndexComparandaResults reads the archive at the key in the worker's
+// results bucket and names its runs: each top-level folder holding a
+// manifest.json. Seed.Invalid when the worker has no results bucket,
+// Seed.UnknownKey when the bucket holds no such key.
+func IndexComparandaResultsLocalAsync(ctx workflow.Context, req *IndexComparandaResultsInput, options ...*IndexComparandaResultsLocalActivityOptions) *IndexComparandaResultsFuture {
+	var o *IndexComparandaResultsLocalActivityOptions
+	if len(options) > 0 && options[0] != nil {
+		o = options[0]
+	} else {
+		o = NewIndexComparandaResultsLocalActivityOptions()
+	}
+	var err error
+	if ctx, err = o.Build(ctx); err != nil {
+		errF, errS := workflow.NewFuture(ctx)
+		errS.SetError(err)
+		return &IndexComparandaResultsFuture{Future: errF}
+	}
+	var activity any
+	if o.fn != nil {
+		activity = o.fn
+	} else {
+		activity = IndexComparandaResultsActivityName
+	}
+	if o.dc != nil {
+		ctx = workflow.WithDataConverter(ctx, o.dc)
+	}
+	future := &IndexComparandaResultsFuture{Future: workflow.ExecuteLocalActivity(ctx, activity, req)}
+	return future
+}
+
+// IndexComparandaResultsActivityOptions provides configuration for a(n) seed.v1.IndexComparandaResults activity
+type IndexComparandaResultsActivityOptions struct {
+	options                workflow.ActivityOptions
+	retryPolicy            *temporal.RetryPolicy
+	scheduleToCloseTimeout *time.Duration
+	startToCloseTimeout    *time.Duration
+	dc                     converter.DataConverter
+	heartbeatTimeout       *time.Duration
+	scheduleToStartTimeout *time.Duration
+	taskQueue              *string
+	waitForCancellation    *bool
+}
+
+// NewIndexComparandaResultsActivityOptions initializes a new IndexComparandaResultsActivityOptions value
+func NewIndexComparandaResultsActivityOptions() *IndexComparandaResultsActivityOptions {
+	return &IndexComparandaResultsActivityOptions{}
+}
+
+// Build initializes a workflow.Context with appropriate ActivityOptions values derived from schema defaults and any user-defined overrides
+func (o *IndexComparandaResultsActivityOptions) Build(ctx workflow.Context) (workflow.Context, error) {
+	opts := o.options
+	if v := o.heartbeatTimeout; v != nil {
+		opts.HeartbeatTimeout = *v
+	}
+	if v := o.retryPolicy; v != nil {
+		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
+	}
+	if v := o.scheduleToCloseTimeout; v != nil {
+		opts.ScheduleToCloseTimeout = *v
+	}
+	if v := o.scheduleToStartTimeout; v != nil {
+		opts.ScheduleToStartTimeout = *v
+	}
+	if v := o.startToCloseTimeout; v != nil {
+		opts.StartToCloseTimeout = *v
+	} else if opts.StartToCloseTimeout == 0 {
+		opts.StartToCloseTimeout = 300000000000 // 5 minutes
+	}
+	if v := o.taskQueue; v != nil {
+		opts.TaskQueue = *v
+	} else if opts.TaskQueue == "" {
+		opts.TaskQueue = SeedTaskQueue
+	}
+	if v := o.waitForCancellation; v != nil {
+		opts.WaitForCancellation = *v
+	}
+	return workflow.WithActivityOptions(ctx, opts), nil
+}
+
+// WithActivityOptions specifies an initial ActivityOptions value to which defaults will be applied
+func (o *IndexComparandaResultsActivityOptions) WithActivityOptions(options workflow.ActivityOptions) *IndexComparandaResultsActivityOptions {
+	o.options = options
+	return o
+}
+
+// WithDataConverter registers a DataConverter for the (local) activity
+func (o *IndexComparandaResultsActivityOptions) WithDataConverter(dc converter.DataConverter) *IndexComparandaResultsActivityOptions {
+	o.dc = dc
+	return o
+}
+
+// WithHeartbeatTimeout sets the HeartbeatTimeout value
+func (o *IndexComparandaResultsActivityOptions) WithHeartbeatTimeout(d time.Duration) *IndexComparandaResultsActivityOptions {
+	o.heartbeatTimeout = &d
+	return o
+}
+
+// WithRetryPolicy sets the RetryPolicy value
+func (o *IndexComparandaResultsActivityOptions) WithRetryPolicy(policy *temporal.RetryPolicy) *IndexComparandaResultsActivityOptions {
+	o.retryPolicy = policy
+	return o
+}
+
+// WithScheduleToCloseTimeout sets the ScheduleToCloseTimeout value
+func (o *IndexComparandaResultsActivityOptions) WithScheduleToCloseTimeout(d time.Duration) *IndexComparandaResultsActivityOptions {
+	o.scheduleToCloseTimeout = &d
+	return o
+}
+
+// WithScheduleToStartTimeout sets the ScheduleToStartTimeout value
+func (o *IndexComparandaResultsActivityOptions) WithScheduleToStartTimeout(d time.Duration) *IndexComparandaResultsActivityOptions {
+	o.scheduleToStartTimeout = &d
+	return o
+}
+
+// WithStartToCloseTimeout sets the StartToCloseTimeout value
+func (o *IndexComparandaResultsActivityOptions) WithStartToCloseTimeout(d time.Duration) *IndexComparandaResultsActivityOptions {
+	o.startToCloseTimeout = &d
+	return o
+}
+
+// WithTaskQueue sets the TaskQueue value
+func (o *IndexComparandaResultsActivityOptions) WithTaskQueue(tq string) *IndexComparandaResultsActivityOptions {
+	o.taskQueue = &tq
+	return o
+}
+
+// WithWaitForCancellation sets the WaitForCancellation value
+func (o *IndexComparandaResultsActivityOptions) WithWaitForCancellation(wait bool) *IndexComparandaResultsActivityOptions {
+	o.waitForCancellation = &wait
+	return o
+}
+
+// IndexComparandaResultsLocalActivityOptions provides configuration for a(n) seed.v1.IndexComparandaResults activity
+type IndexComparandaResultsLocalActivityOptions struct {
+	options                workflow.LocalActivityOptions
+	retryPolicy            *temporal.RetryPolicy
+	scheduleToCloseTimeout *time.Duration
+	startToCloseTimeout    *time.Duration
+	dc                     converter.DataConverter
+	fn                     func(context.Context, *IndexComparandaResultsInput) (*ComparandaResultsIndex, error)
+}
+
+// NewIndexComparandaResultsLocalActivityOptions initializes a new IndexComparandaResultsLocalActivityOptions value
+func NewIndexComparandaResultsLocalActivityOptions() *IndexComparandaResultsLocalActivityOptions {
+	return &IndexComparandaResultsLocalActivityOptions{}
+}
+
+// Build initializes a workflow.Context with appropriate LocalActivityOptions values derived from schema defaults and any user-defined overrides
+func (o *IndexComparandaResultsLocalActivityOptions) Build(ctx workflow.Context) (workflow.Context, error) {
+	opts := o.options
+	if v := o.retryPolicy; v != nil {
+		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
+	}
+	if v := o.scheduleToCloseTimeout; v != nil {
+		opts.ScheduleToCloseTimeout = *v
+	}
+	if v := o.startToCloseTimeout; v != nil {
+		opts.StartToCloseTimeout = *v
+	} else if opts.StartToCloseTimeout == 0 {
+		opts.StartToCloseTimeout = 300000000000 // 5 minutes
+	}
+	return workflow.WithLocalActivityOptions(ctx, opts), nil
+}
+
+// Local specifies a custom seed.v1.IndexComparandaResults implementation
+func (o *IndexComparandaResultsLocalActivityOptions) Local(fn func(context.Context, *IndexComparandaResultsInput) (*ComparandaResultsIndex, error)) *IndexComparandaResultsLocalActivityOptions {
+	o.fn = fn
+	return o
+}
+
+// WithLocalActivityOptions specifies an initial LocalActivityOptions value to which defaults will be applied
+func (o *IndexComparandaResultsLocalActivityOptions) WithLocalActivityOptions(options workflow.LocalActivityOptions) *IndexComparandaResultsLocalActivityOptions {
+	o.options = options
+	return o
+}
+
+// WithDataConverter registers a DataConverter for the (local) activity
+func (o *IndexComparandaResultsLocalActivityOptions) WithDataConverter(dc converter.DataConverter) *IndexComparandaResultsLocalActivityOptions {
+	o.dc = dc
+	return o
+}
+
+// WithRetryPolicy sets the RetryPolicy value
+func (o *IndexComparandaResultsLocalActivityOptions) WithRetryPolicy(policy *temporal.RetryPolicy) *IndexComparandaResultsLocalActivityOptions {
+	o.retryPolicy = policy
+	return o
+}
+
+// WithScheduleToCloseTimeout sets the ScheduleToCloseTimeout value
+func (o *IndexComparandaResultsLocalActivityOptions) WithScheduleToCloseTimeout(d time.Duration) *IndexComparandaResultsLocalActivityOptions {
+	o.scheduleToCloseTimeout = &d
+	return o
+}
+
+// WithStartToCloseTimeout sets the StartToCloseTimeout value
+func (o *IndexComparandaResultsLocalActivityOptions) WithStartToCloseTimeout(d time.Duration) *IndexComparandaResultsLocalActivityOptions {
+	o.startToCloseTimeout = &d
+	return o
+}
+
 // RegisterIndexDatasetActivity registers a seed.v1.IndexDataset activity
 func RegisterIndexDatasetActivity(r worker.ActivityRegistry, fn func(context.Context, *IndexDatasetInput) (*DatasetIndex, error)) {
 	r.RegisterActivityWithOptions(fn, activity.RegisterOptions{
@@ -4776,6 +5929,35 @@ func NewTestSeedClient(env *testsuite.TestWorkflowEnvironment, workflows SeedWor
 	return &TestSeedClient{env, workflows}
 }
 
+// LoadComparandaResults executes a(n) seed.v1.LoadComparandaResults workflow in the test environment
+func (c *TestSeedClient) LoadComparandaResults(ctx context.Context, req *LoadComparandaResultsInput, opts ...*LoadComparandaResultsOptions) (*Loaded, error) {
+	run, err := c.LoadComparandaResultsAsync(ctx, req, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return run.Get(ctx)
+}
+
+// LoadComparandaResultsAsync executes a(n) seed.v1.LoadComparandaResults workflow in the test environment
+func (c *TestSeedClient) LoadComparandaResultsAsync(ctx context.Context, req *LoadComparandaResultsInput, options ...*LoadComparandaResultsOptions) (LoadComparandaResultsRun, error) {
+	var o *LoadComparandaResultsOptions
+	if len(options) > 0 && options[0] != nil {
+		o = options[0]
+	} else {
+		o = NewLoadComparandaResultsOptions()
+	}
+	opts, err := o.Build(req.ProtoReflect())
+	if err != nil {
+		return nil, fmt.Errorf("error initializing client.StartWorkflowOptions: %w", err)
+	}
+	return &testLoadComparandaResultsRun{client: c, env: c.env, opts: &opts, req: req, workflows: c.workflows}, nil
+}
+
+// GetLoadComparandaResults is a noop
+func (c *TestSeedClient) GetLoadComparandaResults(ctx context.Context, workflowID string, runID string) LoadComparandaResultsRun {
+	return &testLoadComparandaResultsRun{env: c.env, workflows: c.workflows}
+}
+
 // LoadDataset executes a(n) seed.v1.LoadDataset workflow in the test environment
 func (c *TestSeedClient) LoadDataset(ctx context.Context, req *LoadDatasetInput, opts ...*LoadDatasetOptions) (*LoadDatasetOutput, error) {
 	run, err := c.LoadDatasetAsync(ctx, req, opts...)
@@ -4930,6 +6112,64 @@ func (c *TestSeedClient) CancelWorkflow(ctx context.Context, workflowID string, 
 // TerminateWorkflow terminates an existing workflow execution
 func (c *TestSeedClient) TerminateWorkflow(ctx context.Context, workflowID string, runID string, reason string, details ...interface{}) error {
 	return c.CancelWorkflow(ctx, workflowID, runID)
+}
+
+var _ LoadComparandaResultsRun = &testLoadComparandaResultsRun{}
+
+// testLoadComparandaResultsRun provides convenience methods for interacting with a(n) seed.v1.LoadComparandaResults workflow in the test environment
+type testLoadComparandaResultsRun struct {
+	client    *TestSeedClient
+	env       *testsuite.TestWorkflowEnvironment
+	isStarted atomic.Bool
+	opts      *client.StartWorkflowOptions
+	req       *LoadComparandaResultsInput
+	workflows SeedWorkflows
+}
+
+// Cancel requests cancellation of a workflow in execution, returning an error if applicable
+func (r *testLoadComparandaResultsRun) Cancel(ctx context.Context) error {
+	return r.client.CancelWorkflow(ctx, r.ID(), r.RunID())
+}
+
+// Get retrieves a test seed.v1.LoadComparandaResults workflow result
+func (r *testLoadComparandaResultsRun) Get(context.Context) (*Loaded, error) {
+	if r.isStarted.CompareAndSwap(false, true) {
+		r.env.ExecuteWorkflow(LoadComparandaResultsWorkflowName, r.req)
+	}
+	if !r.env.IsWorkflowCompleted() {
+		return nil, errors.New("workflow in progress")
+	}
+	if err := r.env.GetWorkflowError(); err != nil {
+		return nil, err
+	}
+	var result Loaded
+	if err := r.env.GetWorkflowResult(&result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// ID returns a test seed.v1.LoadComparandaResults workflow run's workflow ID
+func (r *testLoadComparandaResultsRun) ID() string {
+	if r.opts != nil {
+		return r.opts.ID
+	}
+	return ""
+}
+
+// Run noop implementation
+func (r *testLoadComparandaResultsRun) Run() client.WorkflowRun {
+	return nil
+}
+
+// RunID noop implementation
+func (r *testLoadComparandaResultsRun) RunID() string {
+	return ""
+}
+
+// Terminate terminates a workflow in execution, returning an error if applicable
+func (r *testLoadComparandaResultsRun) Terminate(ctx context.Context, reason string, details ...interface{}) error {
+	return r.client.TerminateWorkflow(ctx, r.ID(), r.RunID(), reason, details...)
 }
 
 var _ LoadDatasetRun = &testLoadDatasetRun{}

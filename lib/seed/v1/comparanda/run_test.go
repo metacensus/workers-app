@@ -1,0 +1,253 @@
+package comparanda
+
+import (
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
+	"github.com/metacensus/library-api/go/contract"
+	v1 "github.com/metacensus/library-api/go/metacensus/v1"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/testing/protocmp"
+)
+
+// testdata/synthetic-run is a run folder in the engine's layout, assembled
+// from the engine's synthetic public bundle: its schema, vocabulary, rules
+// and certificate files as they are, its one row as the table builder
+// writes it, and a formal sidecar holding the bundle's atoms, readings and
+// certificate derivations under their legacy ids. Its manifest, its one log
+// line and its engine and prompt digests are synthetic. library-api's
+// contract examples were built from the same bundle, and the tests hold the
+// plan's records to them.
+const (
+	topic = "topc:0192a642-817d-7a3e-a282-d7a282ebd482"
+	paper = "papr:0192a642-817d-7a3e-a282-d7a282ebd483"
+)
+
+var fixture = os.DirFS("testdata/synthetic-run")
+
+func read(t *testing.T, fsys fs.FS) *Plan {
+	t.Helper()
+	p, err := Read(fsys, topic, map[string]string{"synthetic-workshop": paper})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// example reads one of library-api's contract examples of a run's records.
+func example(t *testing.T, name string, m proto.Message) {
+	t.Helper()
+	cmd := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/metacensus/library-api")
+	cmd.Env = append(os.Environ(), "GOWORK=off")
+	dir, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("locate library-api: %v", err)
+	}
+	b, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(dir)), "go", "contract", "testdata", "run", name+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := contract.Unmarshal(b, m); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// same fails unless got equals the contract's example want.
+func same(t *testing.T, what string, got, want any, opts ...cmp.Option) {
+	t.Helper()
+	if diff := cmp.Diff(want, got, append(opts, protocmp.Transform())...); diff != "" {
+		t.Errorf("%s differs (-want +got):\n%s", what, diff)
+	}
+}
+
+// items compares a set's items as the contract's examples hold them: a
+// summary is words for a person, and covers have no order.
+var items = cmp.Options{
+	protocmp.IgnoreFields(&v1.ReviewItem{}, "summary"),
+	protocmp.SortRepeated(func(a, b *v1.ReviewItem_Claim) bool { return a.GetRowKey()+a.GetField() < b.GetRowKey()+b.GetField() }),
+	cmpopts.SortSlices(func(a, b *v1.ReviewItem) bool { return a.GetKey() < b.GetKey() }),
+}
+
+func pinned(pins []*v1.RunPin) (out []string) {
+	for _, p := range pins {
+		out = append(out, p.GetRole()+" "+p.GetName())
+	}
+	return out
+}
+
+func TestRead_MatchesTheContractExamples(t *testing.T) {
+	p := read(t, fixture)
+
+	var wantRun v1.Run
+	example(t, "Run", &wantRun)
+	same(t, "the run's frames", p.Run.GetFrames(), wantRun.GetFrames())
+	if len(p.Run.GetPapers()) != 1 || p.Run.GetPapers()[0].GetPaperId() != paper || p.Run.GetPapers()[0].GetOutcome() != v1.RunPaper_Extracted {
+		t.Fatalf("papers = %v", p.Run.GetPapers())
+	}
+	if got, want := pinned(p.Run.GetPins()), []string{"rules state/schema/s001/rules.yaml"}; !slices.Equal(got, want) {
+		t.Errorf("run pins = %v, want %v", got, want)
+	}
+	if got, want := pinned(p.Run.GetPapers()[0].GetPins()), []string{
+		"ir state/tables/synthetic-workshop/formal.json",
+		"certificate state/tables/synthetic-workshop/cert.json",
+		"tables state/tables/synthetic-workshop/batchs.jsonl",
+	}; !slices.Equal(got, want) {
+		t.Fatalf("paper pins = %v, want %v", got, want)
+	}
+	// The certificate and rules are the bundle's, so their digests are the example's.
+	same(t, "the certificate's digest", p.Run.GetPapers()[0].GetPins()[1].GetSha256(), wantRun.GetPapers()[0].GetPins()[1].GetSha256())
+	same(t, "the rules' digest", p.Run.GetPins()[0].GetSha256(), wantRun.GetPins()[0].GetSha256())
+
+	if len(p.Vocabularies) != 1 || len(p.Papers) != 1 {
+		t.Fatalf("%d vocabularies and %d papers, want one of each", len(p.Vocabularies), len(p.Papers))
+	}
+	var vocab, wantVocab v1.Vocabulary
+	reencode(t, p.Vocabularies[0], &vocab)
+	example(t, "Vocabulary", &wantVocab)
+	same(t, "the vocabulary", &vocab, &wantVocab, protocmp.IgnoreFields(&v1.Vocabulary{}, "id", "recorded", "topic_id", "run_id"))
+
+	var result, wantResult v1.Result
+	reencode(t, p.Papers[0].Result, &result)
+	example(t, "Result", &wantResult)
+	same(t, "the result", &result, &wantResult, protocmp.IgnoreFields(&v1.Result{}, "id", "recorded", "topic_id", "run_id", "paper_id"))
+
+	var wantSet v1.ReviewSet
+	example(t, "ReviewSet", &wantSet)
+	if p.Papers[0].ReviewSet.GetPaperId() != paper {
+		t.Errorf("the paper's set names %q", p.Papers[0].ReviewSet.GetPaperId())
+	}
+	same(t, "the paper's review items", p.Papers[0].ReviewSet.GetReviewItems(), wantSet.GetReviewItems(), items)
+
+	var wantWide v1.ReviewSet
+	example(t, "ReviewSet-run-wide", &wantWide)
+	wide := p.RunWide.GetReviewItems()
+	if p.RunWide.GetPaperId() != "" || len(wide) == 0 {
+		t.Fatalf("the run-wide set names %q and holds %d items", p.RunWide.GetPaperId(), len(wide))
+	}
+	// The fixture's one log line names no paper, so it joins the run-wide set.
+	n := len(wide) - 1
+	if wide[n].GetKind() != "low_confidence" {
+		t.Fatalf("last run-wide item = %v, want the log's", wide[n])
+	}
+	same(t, "the run-wide review items", wide[:n], wantWide.GetReviewItems(), items)
+}
+
+// reencode carries a create request into its record by its JSON, as the API
+// does with the fields they share.
+func reencode(t *testing.T, from, to proto.Message) {
+	t.Helper()
+	b, err := contract.Marshal(from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := contract.Unmarshal(b, to); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPaperIDs_ListsTheRunsPapers(t *testing.T) {
+	got, err := PaperIDs(fixture)
+	if err != nil || !slices.Equal(got, []string{"synthetic-workshop"}) {
+		t.Errorf("PaperIDs = %v, %v", got, err)
+	}
+}
+
+// exported lays the fixture out as an engine export of its curated branch:
+// that branch's summary.json, schema/ and tables/ at the folder's root, a
+// paper's extraction and judge files beside them, and a lookup table held
+// once in shared_lookups/ for every paper.
+func exported(t *testing.T) fs.FS {
+	t.Helper()
+	out := fstest.MapFS{}
+	state, err := fs.Sub(fixture, "state")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = fs.WalkDir(state, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(state, name)
+		out[name] = &fstest.MapFile{Data: b}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := fs.ReadFile(fixture, "manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{
+		"manifest.json":      string(manifest),
+		"summary.json":       `{"branch": "curator-on", "schema_version": "s001"}`,
+		"formal-replay.json": `{}`,
+		"extractions/synthetic-workshop/extract.py": "\n",
+		"extractions/synthetic-workshop/check.json": `{"ok": true}`,
+		"judge/synthetic-workshop.jsonl":            "",
+		"shared_lookups/material.jsonl":             `{"material": "foil"}` + "\n",
+		"shared_lookups_manifest.json":              `{"files": {"material.jsonl": {}}}`,
+	} {
+		out[name] = &fstest.MapFile{Data: []byte(content)}
+	}
+	return out
+}
+
+func TestRead_ReadsAnExportedBranch(t *testing.T) {
+	want := read(t, fixture)
+	got := read(t, exported(t))
+	pins := protocmp.IgnoreFields(&v1.RunCreateRequest{}, "pins")
+	paperPins := protocmp.IgnoreFields(&v1.RunPaper{}, "pins")
+	same(t, "the exported run", got.Run, want.Run, pins, paperPins)
+	same(t, "its vocabularies", got.Vocabularies, want.Vocabularies)
+	same(t, "its paper's result", got.Papers[0].Result, want.Papers[0].Result)
+	same(t, "its paper's review set", got.Papers[0].ReviewSet, want.Papers[0].ReviewSet)
+
+	if roles := pinned(got.Run.GetPins()); !slices.Contains(roles, "replay formal-replay.json") {
+		t.Errorf("run pins = %v, want the formal replay's", roles)
+	}
+	if roles, want := pinned(got.Run.GetPapers()[0].GetPins()), []string{
+		"ir tables/synthetic-workshop/formal.json",
+		"certificate tables/synthetic-workshop/cert.json",
+		"tables tables/synthetic-workshop/batchs.jsonl",
+		"extractor extractions/synthetic-workshop/extract.py",
+		"check extractions/synthetic-workshop/check.json",
+		"judge judge/synthetic-workshop.jsonl",
+		"tables shared_lookups/material.jsonl",
+	}; !slices.Equal(roles, want) {
+		t.Errorf("paper pins = %v, want %v", roles, want)
+	}
+}
+
+func TestRead_Refusals(t *testing.T) {
+	if _, err := Read(fixture, topic, map[string]string{"other": paper}); err == nil || !strings.Contains(err.Error(), "synthetic-workshop") {
+		t.Errorf("a paper with no topic paper: %v, want it named", err)
+	}
+
+	p := read(t, fixture)
+	p.Vocabularies[0].Entries = append(p.Vocabularies[0].Entries, &v1.VocabularyEntry{Id: "x", Label: strings.Repeat("x", recordMaxBody)})
+	if err := p.whole(); err == nil || !strings.Contains(err.Error(), "over its cap") {
+		t.Errorf("a vocabulary over the cap: %v", err)
+	}
+
+	p = read(t, fixture)
+	p.Vocabularies = nil
+	if err := p.whole(); err == nil || !strings.Contains(err.Error(), "does not hold") {
+		t.Errorf("a frame's vocabulary missing: %v", err)
+	}
+}
+
+func TestReplaceNUL(t *testing.T) {
+	evidence := []*v1.ResultEvidence{{Key: "a", Text: "x\x00y"}, {Key: "b", Text: "clean"}}
+	if n := replaceNUL(evidence); n != 1 || evidence[0].GetText() != "x�y" || evidence[1].GetText() != "clean" {
+		t.Errorf("replaceNUL = %d, %q", n, evidence[0].GetText())
+	}
+}
