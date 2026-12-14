@@ -1,5 +1,5 @@
 [
-  {"key": "dpyd-question", "author": "james-anderson", "topic": "dpyd-genotype-guided-5-fu", "content": {"type": "TopicQuestion", "description": "Should fluoropyrimidine dosing be genotype-guided for carriers of the DPYD HapB3 causal variant c.1129-5923C>G?"}},
+  {"key": "dpyd-question", "author": "ethan-anderson", "topic": "dpyd-genotype-guided-5-fu", "content": {"type": "TopicQuestion", "description": "Should fluoropyrimidine dosing be genotype-guided for carriers of the DPYD HapB3 causal variant c.1129-5923C>G?"}},
   {"key": "allele-value", "author": "sophia-taylor", "topic": "dpyd-genotype-guided-5-fu", "content": {"type": "Statement", "description": "c.1129-5923C>G, the causal allele of the DPYD HapB3 haplotype, is assigned an allele value of 0.75."}},
   {"key": "activity-score", "author": "emily-davis", "topic": "dpyd-genotype-guided-5-fu", "content": {"type": "Statement", "description": "A heterozygous c.1129-5923C>G carrier has a DPYD activity score of 1.75."}},
   {"key": "starting-dose", "author": "liam-brooks", "topic": "dpyd-genotype-guided-5-fu", "content": {"type": "Statement", "description": "For a heterozygous c.1129-5923C>G carrier, initiate fluoropyrimidine treatment at 75% of the intended dose in cycle 1, where the intended dose is the regimen-specific dose selected independent of DPYD genotype."}},

@@ -194,7 +194,7 @@ enum Outcome {
   // An upserted record differed and was written again.
   OUTCOME_UPDATED = 3;
   // The load dropped the record because it is, or depends on, an excluded
-  // member; nothing written.
+  // member; nothing written by this load.
   OUTCOME_EXCLUDED = 4;
 }
 

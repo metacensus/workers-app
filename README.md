@@ -32,10 +32,10 @@ From admintools or any `temporal` CLI that reaches the namespace. The input is p
 temporal workflow execute --namespace app-staging --task-queue seed \
   --type seed.v1.LoadDataset --workflow-id seed/load \
   --input-meta encoding=json/protobuf --input-meta messageType=seed.v1.LoadDatasetInput \
-  --input '{"dataset":"v0.2.0","environment":"ENVIRONMENT_STAGING","excludeUsers":["<key>","<key>"]}'
+  --input '{"dataset":"v0.1.0","environment":"ENVIRONMENT_STAGING","excludeUsers":["<key>","<key>"]}'
 ```
 
-`excludeUsers` holds the reviewers' rejected members, by dataset key; each is dropped with everything that depends on them, and the report lists each as `OUTCOME_EXCLUDED`.
+`excludeUsers` holds the reviewers' rejected members, by dataset key; each is dropped with everything that depends on them, and the report lists each as `OUTCOME_EXCLUDED`. Rejecting a topic's author drops the topic with its question, papers, props and votes. The loader only adds, so the list is final before the first load into an environment: a member loaded once stays.
 
 The result is the outcome of every record. The workflow ids are constants, so a second start while a load runs is refused.
 

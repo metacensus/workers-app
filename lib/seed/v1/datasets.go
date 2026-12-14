@@ -115,7 +115,7 @@ func (d *Dataset) Vote(key string) (Vote, error) {
 // without the users in exclude and what depends on them, and lists what it
 // dropped. The drop follows the references: an excluded user's topics, papers,
 // props and votes; the papers and props on a dropped topic; the votes on a
-// dropped prop or topic; and every publication no kept paper includes. A key
+// dropped prop or topic; and the publications whose papers are all dropped. A key
 // in exclude that is not one of the dataset's users is ErrUnknownKey, so a
 // misspelled rejection never loads the member.
 //
@@ -342,6 +342,9 @@ func (s *Datasets) load(version string) (*Dataset, error) {
 		}
 		d.Users = append(d.Users, User{Key: r.Key, Content: c})
 	}
+	// A topic's author also writes its TopicQuestion, as the app signs them
+	// together, so excluding a member never keeps a topic without its question.
+	topicAuthor := map[string]string{}
 	for _, r := range files["topics"] {
 		c := &v1.Topic{}
 		if err := decode(r, c); err != nil {
@@ -351,6 +354,7 @@ func (s *Datasets) load(version string) (*Dataset, error) {
 			v.fail("topics.json", r.Key, "content needs a name")
 		}
 		v.ref("topics.json", r.Key, "author", r.Author, "user", userKeys)
+		topicAuthor[r.Key] = r.Author
 		d.Topics = append(d.Topics, Topic{Key: r.Key, Author: r.Author, Content: c})
 	}
 	for _, r := range files["publications"] {
@@ -362,11 +366,20 @@ func (s *Datasets) load(version string) (*Dataset, error) {
 		}
 		d.Publications = append(d.Publications, Publication{Key: r.Key, DOI: r.DOI, PMID: r.PMID})
 	}
+	included := map[string]bool{}
 	for _, r := range files["papers"] {
 		v.ref("papers.json", r.Key, "author", r.Author, "user", userKeys)
 		v.ref("papers.json", r.Key, "topic", r.Topic, "topic", topicKeys)
 		v.ref("papers.json", r.Key, "publication", r.Publication, "publication", pubKeys)
+		included[r.Publication] = true
 		d.Papers = append(d.Papers, Paper{Key: r.Key, Author: r.Author, Topic: r.Topic, Publication: r.Publication})
+	}
+	// A publication is created in the session of a paper's author, so each one
+	// is included by a paper.
+	for _, r := range files["publications"] {
+		if !included[r.Key] {
+			v.fail("publications.json", r.Key, "no paper includes it")
+		}
 	}
 	propTopic := map[string]string{}
 	for _, r := range files["props"] {
@@ -382,6 +395,9 @@ func (s *Datasets) load(version string) (*Dataset, error) {
 		}
 		v.ref("props.json", r.Key, "author", r.Author, "user", userKeys)
 		v.ref("props.json", r.Key, "topic", r.Topic, "topic", topicKeys)
+		if a, ok := topicAuthor[r.Topic]; ok && c.GetType() == v1.Prop_TopicQuestion && r.Author != a {
+			v.fail("props.json", r.Key, "a TopicQuestion is written by its topic's author %q", a)
+		}
 		propTopic[r.Key] = r.Topic
 		d.Props = append(d.Props, Prop{Key: r.Key, Author: r.Author, Topic: r.Topic, Content: c})
 	}
