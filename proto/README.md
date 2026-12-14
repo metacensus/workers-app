@@ -1320,7 +1320,7 @@ go_name: Key</pre></td>
 <td>run_names</td>
 <td><a href="#seed-v1-comparandaresults-runnamesentry">seed.v1.ComparandaResults.RunNamesEntry</a></td>
 <td><pre>
-Each run's name, the label people know it by ("DPYD extraction c23"), by
+Each run's name, the label people know the extraction by, matched to
 its folder in the archive. A folder it names is recorded under that
 name; any other under its manifest's run_name, else its run_id. A name
 the topic's author has not recorded makes a new run, so a reload under a
