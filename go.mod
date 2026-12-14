@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	github.com/cludden/protoc-gen-go-temporal v1.17.7
 	github.com/metacensus/library-api v0.15.0
+	github.com/stretchr/testify v1.11.1
 	go.temporal.io/api v1.46.0
 	go.temporal.io/sdk v1.34.0
 	google.golang.org/protobuf v1.36.11
@@ -47,7 +48,6 @@ require (
 	github.com/segmentio/ksuid v1.0.4 // indirect
 	github.com/shopspring/decimal v1.3.1 // indirect
 	github.com/stretchr/objx v0.5.2 // indirect
-	github.com/stretchr/testify v1.11.1 // indirect
 	github.com/tilinna/z85 v1.0.0 // indirect
 	github.com/vmihailenco/msgpack/v5 v5.4.1 // indirect
 	github.com/vmihailenco/tagparser/v2 v2.0.0 // indirect
