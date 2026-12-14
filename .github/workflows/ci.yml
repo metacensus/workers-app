@@ -5,6 +5,7 @@ on:
     branches: [main]
   push:
     branches: [main]
+    tags: ['v*']
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -53,3 +54,65 @@ jobs:
           platforms: linux/amd64,linux/arm64
           build-args: VERSION=${{ github.sha }}
           push: false
+
+      - name: Say why nothing is published
+        if: github.event_name == 'push' && vars.MAIN_IMAGE_ROLE_ARN == ''
+        run: echo "::warning title=Not published::MAIN_IMAGE_ROLE_ARN is not set, so Publish is skipped. Set it to the push role from metacensus/terraform's aws/ (metacensus/terraform#433). gh variable set MAIN_IMAGE_ROLE_ARN --repo metacensus/workers-app --body <arn>"
+
+  # A push to main publishes tags main and sha-<7>; a v* tag publishes its
+  # version. Skipped, not failed, until metacensus/terraform#433 gives the role.
+  publish:
+    name: Publish
+    if: github.event_name == 'push' && vars.MAIN_IMAGE_ROLE_ARN != ''
+    needs: [check, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # A newer run waits instead of cancelling, so it never stops a publish midway.
+    concurrency:
+      group: ${{ github.workflow }}-publish
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: us-east-2
+      ECR_REPOSITORY: metacensus/workers-app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.MAIN_IMAGE_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Log in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      # The main tag moves only while the commit is still main's head, so a
+      # re-run of an older run never moves it back.
+      - name: Choose tags
+        id: tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          image="$REGISTRY/$ECR_REPOSITORY"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tags="$image:$GITHUB_REF_NAME"
+          else
+            tags="$image:sha-${GITHUB_SHA::7}"
+            head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+            if [ "$head" = "$GITHUB_SHA" ]; then tags="$tags,$image:main"; fi
+          fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: cmd/workers/seed/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
