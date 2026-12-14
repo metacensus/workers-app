@@ -1,0 +1,109 @@
+# Seed: load a versioned dataset into the environment this worker serves,
+# through the environment's public API routes, as the simulated users the
+# dataset names. Every write is find-or-create or an upsert, so a run onto a
+# loaded environment writes nothing and a failed run is finished by running it
+# again. Workflow ids are constants: a namespace is one environment, so one
+# load runs there at a time.
+package seed
+
+workflow LoadDataset(dataset: DatasetVersion, environment: Environment) -> (LoadReport):
+	id_scheme: "seed/load"
+	# The worker's environment is injected at start; the input only asserts it,
+	# so a start sent to the wrong namespace fails before any write.
+	if (environment != worker.environment):
+		close fail(ErrWrongEnvironment)
+	activity IndexDataset(dataset) -> index
+	workflow LoadUsers(dataset, index.users) -> users
+	workflow LoadTopics(dataset, index.topics) -> topics
+	await all:
+		workflow LoadPublicationsAndPapers(dataset, index.publications, index.papers, topics) -> papers
+		workflow LoadPropsAndVotes(dataset, index.props, index.votes, topics) -> props
+	close complete(LoadReport{users, topics, papers, props})
+
+workflow LoadUsers(dataset: DatasetVersion, users: UserKeys) -> (Loaded):
+	id_scheme: "seed/load/users"
+	loaded = []
+	for (user in users):
+		activity EnsureUser(dataset, user) -> ensured
+		loaded = loaded + ensured
+	close complete(Loaded{loaded})
+
+workflow LoadTopics(dataset: DatasetVersion, topics: TopicKeys) -> (Loaded):
+	id_scheme: "seed/load/topics"
+	loaded = []
+	for (topic in topics):
+		activity EnsureTopic(dataset, topic) -> ensured
+		loaded = loaded + ensured
+	close complete(Loaded{loaded})
+
+workflow LoadPublicationsAndPapers(dataset: DatasetVersion, publications: PublicationKeys, papers: PaperEntries, topics: Loaded) -> (Loaded):
+	id_scheme: "seed/load/papers"
+	loaded = []
+	for (publication in publications):
+		activity EnsurePublication(dataset, publication) -> ensured
+		loaded = loaded + ensured
+	for (paper in papers):
+		activity EnsurePaper(dataset, paper.key, topics.id(paper.topic), loaded.id(paper.publication)) -> ensured
+		loaded = loaded + ensured
+	close complete(Loaded{loaded})
+
+workflow LoadPropsAndVotes(dataset: DatasetVersion, props: PropEntries, votes: VoteEntries, topics: Loaded) -> (Loaded):
+	id_scheme: "seed/load/props"
+	loaded = []
+	for (prop in props):
+		activity EnsureProp(dataset, prop.key, topics.id(prop.topic)) -> ensured
+		loaded = loaded + ensured
+	for (vote in votes):
+		activity SetVote(dataset, vote.key, topics.id(vote.topic), loaded.id(vote.prop)) -> ensured
+		loaded = loaded + ensured
+	close complete(Loaded{loaded})
+
+# Reads the dataset the worker was built with; keys and references only.
+activity IndexDataset(dataset: DatasetVersion) -> (DatasetIndex):
+	return datasets.index(dataset)
+
+# Signs in with the derived password; signs up, signed by the derived key, only on 401.
+activity EnsureUser(dataset: DatasetVersion, user: Key) -> (Ensured):
+	return api.loginOrSignUp(datasets.user(dataset, user), seed.derive(user))
+
+# Lists the topics and matches name and the author's key id; creates only when none does.
+activity EnsureTopic(dataset: DatasetVersion, topic: Key) -> (Ensured):
+	return api.findOrCreateTopic(datasets.topic(dataset, topic))
+
+# The API already returns the publication holding the DOI or PMID.
+activity EnsurePublication(dataset: DatasetVersion, publication: Key) -> (Ensured):
+	return api.createPublication(datasets.publication(dataset, publication))
+
+activity EnsurePaper(dataset: DatasetVersion, paper: Key, topicId: Id, publicationId: Id) -> (Ensured):
+	return api.findOrCreatePaper(datasets.paper(dataset, paper), topicId, publicationId)
+
+# Matches type, description and the author's key id within the topic.
+activity EnsureProp(dataset: DatasetVersion, prop: Key, topicId: Id) -> (Ensured):
+	return api.findOrCreateProp(datasets.prop(dataset, prop), topicId)
+
+# A vote is keyed (prop, user) and Set is an upsert; it writes only when the stored vote differs.
+activity SetVote(dataset: DatasetVersion, vote: Key, topicId: Id, propId: Id) -> (Ensured):
+	return api.setVoteIfChanged(datasets.vote(dataset, vote), topicId, propId)
+
+# pseudo-twf(owner): image metacensus/workers-app, Kubernetes namespace {environment} (the App
+# namespace), ENVIRONMENT, API_URL and SIGNING_ORIGIN injected, the seed secret mounted
+# by name from Vault through the Secrets Store CSI driver.
+worker seed:
+	workflow LoadDataset
+	workflow LoadUsers
+	workflow LoadTopics
+	workflow LoadPublicationsAndPapers
+	workflow LoadPropsAndVotes
+	activity IndexDataset
+	activity EnsureUser
+	activity EnsureTopic
+	activity EnsurePublication
+	activity EnsurePaper
+	activity EnsureProp
+	activity SetVote
+
+# One Temporal namespace per environment, its client certificate's CN.
+namespace app-{environment}:
+	worker seed
+		options:
+			task_queue: "seed"

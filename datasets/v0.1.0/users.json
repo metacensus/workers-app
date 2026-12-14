@@ -1,0 +1,4 @@
+[
+  {"key": "dana", "content": {"name": "Dana Reyes (simulated)", "email": "dana.reyes@example.org", "country": "US"}},
+  {"key": "omar", "content": {"name": "Omar Haddad (simulated)", "email": "omar.haddad@example.org", "country": "US"}}
+]

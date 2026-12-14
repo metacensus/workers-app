@@ -1,0 +1,27 @@
+package seed
+
+import (
+	"context"
+
+	v1 "github.com/metacensus/library-api/go/metacensus/v1"
+)
+
+// Client is the part of the MetaCensus API the loader writes through: the
+// contract's routes, called by RPC name over library-api's route manifest.
+// Every method but Login and SignUp is sent with token as its bearer. An error
+// wraps one of ErrInvalid, ErrUnauthenticated, ErrNotFound, ErrConflict or
+// ErrUnavailable.
+type Client interface {
+	Login(ctx context.Context, req *v1.LoginRequest) (*v1.Session, error)
+	SignUp(ctx context.Context, req *v1.SignUpRequest) (*v1.Session, error)
+	GetSelf(ctx context.Context, token string, req *v1.SelfGetRequest) (*v1.UserSigned, error)
+	ListTopics(ctx context.Context, token string, req *v1.TopicListRequest) (*v1.TopicList, error)
+	CreateTopic(ctx context.Context, token string, req *v1.TopicCreateRequest) (*v1.TopicSigned, error)
+	CreatePublication(ctx context.Context, token string, req *v1.PublicationCreateRequest) (*v1.Publication, error)
+	ListPapers(ctx context.Context, token string, req *v1.PaperListRequest) (*v1.PaperList, error)
+	CreatePaper(ctx context.Context, token string, req *v1.PaperCreateRequest) (*v1.PaperSigned, error)
+	ListProps(ctx context.Context, token string, req *v1.PropListRequest) (*v1.PropList, error)
+	CreateProp(ctx context.Context, token string, req *v1.PropCreateRequest) (*v1.PropSigned, error)
+	ListVotes(ctx context.Context, token string, req *v1.VoteListRequest) (*v1.VoteList, error)
+	SetVote(ctx context.Context, token string, req *v1.VoteSetRequest) (*v1.VoteSigned, error)
+}

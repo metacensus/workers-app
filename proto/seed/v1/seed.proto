@@ -1,0 +1,282 @@
+syntax = "proto3";
+
+package seed.v1;
+
+import "temporal/v1/temporal.proto";
+
+option go_package = "github.com/metacensus/workers-app/gen/seed/v1;seedv1";
+
+// Seed loads a versioned dataset into the environment its worker serves,
+// through that environment's public API routes, as the simulated users the
+// dataset names. The worker's environment, API URL, signing origin and seed
+// secret are injected at start; inputs carry a dataset version and the keys
+// and server ids of records, never a secret or a record's content.
+//
+// Every activity is idempotent: find-or-create, or an upsert that writes only
+// when the stored record differs. A run onto a loaded environment writes
+// nothing, and a failed run is finished by starting it again.
+//
+// Error types: Seed.WrongEnvironment, Seed.UnknownDataset, Seed.UnknownKey,
+// Seed.Invalid (the API's 400) and Seed.Conflict (the API's 409: an email
+// held under a key the seed secret no longer derives) are non-retryable;
+// Seed.Unavailable (a 5xx or no answer) is retryable. A 401 signs in again
+// inside the activity once before it fails.
+//
+// Comparanda's run results join as a child after papers once
+// library-api#233 serves their routes (strategy#974).
+service Seed {
+  option (temporal.v1.service) = {task_queue: "seed"};
+
+  // LoadDataset loads one dataset version: users, then topics, then
+  // publications and papers beside props and votes. Its id is a constant because a namespace is one environment,
+  // so one load runs there at a time.
+  rpc LoadDataset(LoadDatasetInput) returns (LoadDatasetOutput) {
+    option (temporal.v1.workflow) = {
+      name: "seed.v1.LoadDataset"
+      id: 'seed/load'
+      id_reuse_policy: WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE
+      execution_timeout: {seconds: 3600}
+    };
+  }
+
+  // LoadUsers signs each user in, or signs it up.
+  rpc LoadUsers(LoadUsersInput) returns (Loaded) {
+    option (temporal.v1.workflow) = {
+      name: "seed.v1.LoadUsers"
+      id: 'seed/load/users'
+      id_reuse_policy: WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE
+    };
+  }
+
+  // LoadTopics finds or creates each topic, signed by its author.
+  rpc LoadTopics(LoadTopicsInput) returns (Loaded) {
+    option (temporal.v1.workflow) = {
+      name: "seed.v1.LoadTopics"
+      id: 'seed/load/topics'
+      id_reuse_policy: WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE
+    };
+  }
+
+  // LoadPublicationsAndPapers adds each publication by its DOI or PMID, then
+  // finds or creates each paper that includes one in a topic.
+  rpc LoadPublicationsAndPapers(LoadPublicationsAndPapersInput) returns (Loaded) {
+    option (temporal.v1.workflow) = {
+      name: "seed.v1.LoadPublicationsAndPapers"
+      id: 'seed/load/papers'
+      id_reuse_policy: WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE
+    };
+  }
+
+  // LoadPropsAndVotes finds or creates each prop, then sets each vote.
+  rpc LoadPropsAndVotes(LoadPropsAndVotesInput) returns (Loaded) {
+    option (temporal.v1.workflow) = {
+      name: "seed.v1.LoadPropsAndVotes"
+      id: 'seed/load/props'
+      id_reuse_policy: WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE
+    };
+  }
+
+  // IndexDataset reads the dataset the worker was built with and returns its
+  // keys and the references between them. Seed.UnknownDataset when the
+  // worker holds no such version.
+  rpc IndexDataset(IndexDatasetInput) returns (DatasetIndex) {
+    option (temporal.v1.activity) = {
+      name: "seed.v1.IndexDataset"
+      start_to_close_timeout: {seconds: 30}
+    };
+  }
+
+  // EnsureUser signs in with the password derived for the user's key, and
+  // signs up, signed by the key derived for it, only when sign-in answers 401.
+  rpc EnsureUser(EnsureInput) returns (Ensured) {
+    option (temporal.v1.activity) = {
+      name: "seed.v1.EnsureUser"
+      start_to_close_timeout: {seconds: 60}
+    };
+  }
+
+  // EnsureTopic lists the topics and matches the dataset's name and its
+  // author's key id; it creates the topic, signed by the author, only when
+  // none matches.
+  rpc EnsureTopic(EnsureInput) returns (Ensured) {
+    option (temporal.v1.activity) = {
+      name: "seed.v1.EnsureTopic"
+      start_to_close_timeout: {seconds: 60}
+    };
+  }
+
+  // EnsurePublication posts the DOI or PMID; the API returns the publication
+  // already holding either one, and asks its bibliographic provider only
+  // when none does.
+  rpc EnsurePublication(EnsureInput) returns (Ensured) {
+    option (temporal.v1.activity) = {
+      name: "seed.v1.EnsurePublication"
+      start_to_close_timeout: {seconds: 120}
+    };
+  }
+
+  // EnsurePaper finds the paper by which the topic includes the publication,
+  // and creates it, signed by its author, only when there is none.
+  rpc EnsurePaper(EnsurePaperInput) returns (Ensured) {
+    option (temporal.v1.activity) = {
+      name: "seed.v1.EnsurePaper"
+      start_to_close_timeout: {seconds: 60}
+    };
+  }
+
+  // EnsureProp lists the topic's props and matches type, description and the
+  // author's key id; it creates the prop, signed by the author, only when
+  // none matches.
+  rpc EnsureProp(EnsurePropInput) returns (Ensured) {
+    option (temporal.v1.activity) = {
+      name: "seed.v1.EnsureProp"
+      start_to_close_timeout: {seconds: 60}
+    };
+  }
+
+  // SetVote reads the voter's vote on the prop and sets it, signed by the
+  // voter, only when it is absent or differs.
+  rpc SetVote(SetVoteInput) returns (Ensured) {
+    option (temporal.v1.activity) = {
+      name: "seed.v1.SetVote"
+      start_to_close_timeout: {seconds: 60}
+    };
+  }
+}
+
+// Environment is the environment a worker serves, injected at its start.
+// LoadDataset's input asserts it, so a start sent to another environment's
+// namespace fails before any write.
+enum Environment {
+  ENVIRONMENT_UNSPECIFIED = 0;
+  ENVIRONMENT_STAGING = 1;
+  ENVIRONMENT_PRODUCTION = 2;
+}
+
+// Outcome is what an activity did to one record.
+enum Outcome {
+  OUTCOME_UNSPECIFIED = 0;
+  // It wrote the record.
+  OUTCOME_CREATED = 1;
+  // The record was already there as the dataset holds it; nothing written.
+  OUTCOME_FOUND = 2;
+  // An upserted record differed and was written again.
+  OUTCOME_UPDATED = 3;
+}
+
+message LoadDatasetInput {
+  // A directory of the worker's datasets, datasets/<dataset>/.
+  string dataset = 1;
+  Environment environment = 2;
+}
+
+// LoadDatasetOutput reports each kind's records, so a second run reads as
+// all OUTCOME_FOUND.
+message LoadDatasetOutput {
+  Loaded users = 1;
+  Loaded topics = 2;
+  // Publications and papers.
+  Loaded papers = 3;
+  // Props and votes.
+  Loaded props = 4;
+}
+
+message IndexDatasetInput {
+  string dataset = 1;
+}
+
+// DatasetIndex is a dataset's keys and the references between them. A key is
+// the dataset's own name for a record, unique within its kind; the server
+// mints every id.
+message DatasetIndex {
+  repeated string users = 1;
+  repeated string topics = 2;
+  repeated string publications = 3;
+  repeated PaperEntry papers = 4;
+  repeated PropEntry props = 5;
+  repeated VoteEntry votes = 6;
+}
+
+message PaperEntry {
+  string key = 1;
+  string topic = 2;
+  string publication = 3;
+}
+
+message PropEntry {
+  string key = 1;
+  string topic = 2;
+}
+
+message VoteEntry {
+  string key = 1;
+  string topic = 2;
+  string prop = 3;
+}
+
+message LoadUsersInput {
+  string dataset = 1;
+  repeated string users = 2;
+}
+
+message LoadTopicsInput {
+  string dataset = 1;
+  repeated string topics = 2;
+}
+
+message LoadPublicationsAndPapersInput {
+  string dataset = 1;
+  repeated string publications = 2;
+  repeated PaperEntry papers = 3;
+  // LoadTopics' output, which resolves each paper's topic.
+  Loaded topics = 4;
+}
+
+message LoadPropsAndVotesInput {
+  string dataset = 1;
+  repeated PropEntry props = 2;
+  repeated VoteEntry votes = 3;
+  Loaded topics = 4;
+}
+
+// Loaded is what a child did, one entry per record, in the order it wrote
+// them.
+message Loaded {
+  repeated Ensured items = 1;
+}
+
+// Ensured is one record after its activity.
+message Ensured {
+  // The kind and the dataset's key: "user/dana".
+  string key = 1;
+  // The server's id; empty for a vote, which is keyed by its prop and voter.
+  string id = 2;
+  Outcome outcome = 3;
+}
+
+// EnsureInput names one record of a kind that references nothing the
+// server has minted.
+message EnsureInput {
+  string dataset = 1;
+  string key = 2;
+}
+
+message EnsurePaperInput {
+  string dataset = 1;
+  string key = 2;
+  string topic_id = 3;
+  string publication_id = 4;
+}
+
+message EnsurePropInput {
+  string dataset = 1;
+  string key = 2;
+  string topic_id = 3;
+}
+
+message SetVoteInput {
+  string dataset = 1;
+  string key = 2;
+  string topic_id = 3;
+  string prop_id = 4;
+}
