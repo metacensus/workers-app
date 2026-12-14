@@ -174,7 +174,7 @@ func (r *runLoad) record(ctx context.Context, plan *comparanda.Plan) error {
 	}
 	for _, v := range plan.Vocabularies {
 		heartbeat(ctx)
-		v.RunId = r.runID
+		v.TopicId, v.RunId = r.topicID, r.runID
 		held, err := r.a.client.ListVocabularies(ctx, r.s.token, &v1.VocabularyListRequest{TopicId: r.topicID, RunId: r.runID, Name: v.GetName()})
 		if err != nil {
 			return fmt.Errorf("list vocabularies: %w", err)
@@ -203,7 +203,7 @@ func (r *runLoad) record(ctx context.Context, plan *comparanda.Plan) error {
 		if have, ok := heldResult[paperID]; ok {
 			r.add("result", key, have, pb.Outcome_OUTCOME_FOUND)
 		} else {
-			p.Result.RunId = r.runID
+			p.Result.TopicId, p.Result.RunId = r.topicID, r.runID
 			got, err := r.a.client.CreateResult(ctx, r.s.token, p.Result)
 			if err != nil {
 				return fmt.Errorf("create the result of %s: %w", key, err)

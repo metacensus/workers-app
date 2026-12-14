@@ -307,3 +307,63 @@ func mustSub(t *testing.T, fsys fs.FS, dir string) fs.FS {
 	}
 	return sub
 }
+
+// TestActivities_EnsureComparandaRun_CreatesNameTheirTopicAndRun holds every
+// create the load sends to what the contract's validation needs: the topic's
+// id and, but for the run itself, the run's id.
+func TestActivities_EnsureComparandaRun_CreatesNameTheirTopicAndRun(t *testing.T) {
+	b := resZip(t)
+	zr, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := comparanda.Read(mustSub(t, zr, resRun), actTopicID, map[string]string{resPaper: actPaperID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := uint32(len(plan.Papers[0].Result.GetRows()))
+	m := seedv1.NewMockClient(t)
+	actLogin(t, m, "dana", actToken("dana"))
+	tok := actToken("dana")
+	var got []string
+	check := func(kind, topic, run string, wantRun bool) {
+		if topic != actTopicID {
+			got = append(got, kind+": topicId is "+topic)
+		}
+		if wantRun && run != resRunID {
+			got = append(got, kind+": runId is "+run)
+		}
+	}
+	m.EXPECT().CreatePublication(mock.Anything, tok, mock.Anything).Return(&v1.Publication{Id: actPubID, Recorded: timestamppb.New(actNow.Add(-time.Hour))}, nil).Once()
+	m.EXPECT().ListPapers(mock.Anything, tok, mock.Anything).Return(&v1.PaperList{Items: []*v1.PaperSigned{actPaperSigned(actPaperID, actPubID)}}, nil).Once()
+	m.EXPECT().ListRuns(mock.Anything, tok, mock.Anything).Return(&v1.RunList{}, nil).Once()
+	m.EXPECT().CreateRun(mock.Anything, tok, mock.Anything).RunAndReturn(func(_ context.Context, _ string, r *v1.RunCreateRequest) (*v1.Run, error) {
+		check("run", r.GetTopicId(), "", false)
+		return &v1.Run{Id: resRunID}, nil
+	}).Once()
+	m.EXPECT().ListVocabularies(mock.Anything, tok, mock.Anything).Return(&v1.VocabularyList{}, nil).Once()
+	m.EXPECT().CreateVocabulary(mock.Anything, tok, mock.Anything).RunAndReturn(func(_ context.Context, _ string, r *v1.VocabularyCreateRequest) (*v1.Vocabulary, error) {
+		check("vocabulary", r.GetTopicId(), r.GetRunId(), true)
+		return &v1.Vocabulary{Id: "vocabulary:a"}, nil
+	}).Once()
+	m.EXPECT().ListResults(mock.Anything, tok, mock.Anything).Return(&v1.ResultList{}, nil).Once()
+	m.EXPECT().CreateResult(mock.Anything, tok, mock.Anything).RunAndReturn(func(_ context.Context, _ string, r *v1.ResultCreateRequest) (*v1.Result, error) {
+		check("result", r.GetTopicId(), r.GetRunId(), true)
+		return &v1.Result{Id: "result:a"}, nil
+	}).Once()
+	m.EXPECT().ListReviewSets(mock.Anything, tok, mock.Anything).Return(&v1.ReviewSetList{}, nil).Once()
+	m.EXPECT().CreateReviewSet(mock.Anything, tok, mock.Anything).RunAndReturn(func(_ context.Context, _ string, r *v1.ReviewSetCreateRequest) (*v1.ReviewSet, error) {
+		check("review set", r.GetTopicId(), r.GetRunId(), true)
+		return &v1.ReviewSet{Id: "review-set:a"}, nil
+	}).Twice()
+	m.EXPECT().ListResults(mock.Anything, tok, mock.Anything).
+		Return(&v1.ResultList{Items: []*v1.ResultSummary{{Id: "result:a", PaperId: actPaperID, Rows: rows}}}, nil).Once()
+	a := resActivities(t, m, resArchives{b})
+	in := &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID}
+	if _, err := a.EnsureComparandaRun(context.Background(), in); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) > 0 {
+		t.Fatalf("creates missing ids: %v", got)
+	}
+}
