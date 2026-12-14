@@ -26,8 +26,6 @@ type Config struct {
 	// TemporalNamespace is TEMPORAL_NAMESPACE, which must be app-<environment>:
 	// the namespace the client certificate's CN maps to.
 	TemporalNamespace string
-	// TaskQueue is TEMPORAL_TASK_QUEUE, "seed" unless set.
-	TaskQueue string
 	// The TEMPORAL_TLS_* paths: all three, or none for a plaintext dial.
 	TLSCAPath, TLSCertPath, TLSKeyPath string
 	// TLSServerName is TEMPORAL_TLS_SERVER_NAME, the frontend certificate's name.
@@ -67,7 +65,6 @@ func LoadConfig(getenv func(string) string) (*Config, error) {
 	c := &Config{
 		TemporalAddress:    getenv("TEMPORAL_ADDRESS"),
 		TemporalNamespace:  getenv("TEMPORAL_NAMESPACE"),
-		TaskQueue:          or("TEMPORAL_TASK_QUEUE", "seed"),
 		TLSCAPath:          getenv("TEMPORAL_TLS_CA_PATH"),
 		TLSCertPath:        getenv("TEMPORAL_TLS_CERT_PATH"),
 		TLSKeyPath:         getenv("TEMPORAL_TLS_KEY_PATH"),

@@ -635,3 +635,46 @@ func TestWorkflows_LoadPropsAndVotes(t *testing.T) {
 		})
 	}
 }
+
+// TestWorkflows_LoadUsersRetries holds the activities' retry policy: an API
+// that stays unavailable fails the child after ten attempts rather than
+// stalling the load, and one that recovers within them loads as usual.
+func TestWorkflows_LoadUsersRetries(t *testing.T) {
+	unavailable := temporal.NewApplicationError("api down", seed.ErrTypeUnavailable)
+	tests := []struct {
+		name        string
+		setup       func(*mocks.MockSeedActivities)
+		want        *pb.Loaded
+		wantErrType string
+	}{
+		{
+			name: "error - unavailable through every attempt",
+			setup: func(m *mocks.MockSeedActivities) {
+				m.EXPECT().EnsureUser(mock.Anything, ensureInput("dana")).Return(nil, unavailable).Times(10)
+			},
+			wantErrType: seed.ErrTypeUnavailable,
+		},
+		{
+			name: "success - unavailable, then answers",
+			setup: func(m *mocks.MockSeedActivities) {
+				m.EXPECT().EnsureUser(mock.Anything, ensureInput("dana")).Return(nil, unavailable).Times(3)
+				m.EXPECT().EnsureUser(mock.Anything, ensureInput("dana")).Return(ensured("user", "dana", danaID, pb.Outcome_OUTCOME_CREATED), nil).Once()
+			},
+			want: loaded(ensured("user", "dana", danaID, pb.Outcome_OUTCOME_CREATED)),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			input := &pb.LoadUsersInput{Dataset: testDataset, Users: []string{"dana"}}
+			got, err := execute[*pb.Loaded](t, pb.Environment_ENVIRONMENT_STAGING, tt.setup, pb.LoadUsersWorkflowName, input)
+			if tt.wantErrType != "" {
+				var appErr *temporal.ApplicationError
+				require.True(t, errors.As(err, &appErr), "no application error in %v", err)
+				assert.Equal(t, tt.wantErrType, appErr.Type())
+				return
+			}
+			require.NoError(t, err)
+			requireProtoEqual(t, tt.want, got)
+		})
+	}
+}

@@ -1239,23 +1239,31 @@ const file_seed_v1_seed_proto_rawDesc = "" +
 	"\x13OUTCOME_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fOUTCOME_CREATED\x10\x01\x12\x11\n" +
 	"\rOUTCOME_FOUND\x10\x02\x12\x13\n" +
-	"\x0fOUTCOME_UPDATED\x10\x032\xd0\t\n" +
+	"\x0fOUTCOME_UPDATED\x10\x032\x88\n" +
+	"\n" +
 	"\x04Seed\x12q\n" +
 	"\vLoadDataset\x12\x19.seed.v1.LoadDatasetInput\x1a\x1a.seed.v1.LoadDatasetOutput\"+\x8a\xc4\x03'\"\x03\b\x90\x1c*\tseed/load0\x01r\x13seed.v1.LoadDataset\x12a\n" +
 	"\tLoadUsers\x12\x17.seed.v1.LoadUsersInput\x1a\x0f.seed.v1.Loaded\"*\x8a\xc4\x03&*\x0fseed/load/users0\x01r\x11seed.v1.LoadUsers\x12e\n" +
 	"\n" +
 	"LoadTopics\x12\x18.seed.v1.LoadTopicsInput\x1a\x0f.seed.v1.Loaded\",\x8a\xc4\x03(*\x10seed/load/topics0\x01r\x12seed.v1.LoadTopics\x12\x92\x01\n" +
 	"\x19LoadPublicationsAndPapers\x12'.seed.v1.LoadPublicationsAndPapersInput\x1a\x0f.seed.v1.Loaded\";\x8a\xc4\x037*\x10seed/load/papers0\x01r!seed.v1.LoadPublicationsAndPapers\x12y\n" +
-	"\x11LoadPropsAndVotes\x12\x1f.seed.v1.LoadPropsAndVotesInput\x1a\x0f.seed.v1.Loaded\"2\x8a\xc4\x03.*\x0fseed/load/props0\x01r\x19seed.v1.LoadPropsAndVotes\x12a\n" +
-	"\fIndexDataset\x12\x1a.seed.v1.IndexDatasetInput\x1a\x15.seed.v1.DatasetIndex\"\x1e\x92\xc4\x03\x1a\"\x02\b\x1e:\x14seed.v1.IndexDataset\x12R\n" +
+	"\x11LoadPropsAndVotes\x12\x1f.seed.v1.LoadPropsAndVotesInput\x1a\x0f.seed.v1.Loaded\"2\x8a\xc4\x03.*\x0fseed/load/props0\x01r\x19seed.v1.LoadPropsAndVotes\x12i\n" +
+	"\fIndexDataset\x12\x1a.seed.v1.IndexDatasetInput\x1a\x15.seed.v1.DatasetIndex\"&\x92\xc4\x03\"\"\x02\b\x1e2\x06\x1a\x02\b< \n" +
+	":\x14seed.v1.IndexDataset\x12Z\n" +
 	"\n" +
-	"EnsureUser\x12\x14.seed.v1.EnsureInput\x1a\x10.seed.v1.Ensured\"\x1c\x92\xc4\x03\x18\"\x02\b<:\x12seed.v1.EnsureUser\x12T\n" +
-	"\vEnsureTopic\x12\x14.seed.v1.EnsureInput\x1a\x10.seed.v1.Ensured\"\x1d\x92\xc4\x03\x19\"\x02\b<:\x13seed.v1.EnsureTopic\x12`\n" +
-	"\x11EnsurePublication\x12\x14.seed.v1.EnsureInput\x1a\x10.seed.v1.Ensured\"#\x92\xc4\x03\x1f\"\x02\bx:\x19seed.v1.EnsurePublication\x12Y\n" +
-	"\vEnsurePaper\x12\x19.seed.v1.EnsurePaperInput\x1a\x10.seed.v1.Ensured\"\x1d\x92\xc4\x03\x19\"\x02\b<:\x13seed.v1.EnsurePaper\x12V\n" +
+	"EnsureUser\x12\x14.seed.v1.EnsureInput\x1a\x10.seed.v1.Ensured\"$\x92\xc4\x03 \"\x02\b<2\x06\x1a\x02\b< \n" +
+	":\x12seed.v1.EnsureUser\x12\\\n" +
+	"\vEnsureTopic\x12\x14.seed.v1.EnsureInput\x1a\x10.seed.v1.Ensured\"%\x92\xc4\x03!\"\x02\b<2\x06\x1a\x02\b< \n" +
+	":\x13seed.v1.EnsureTopic\x12h\n" +
+	"\x11EnsurePublication\x12\x14.seed.v1.EnsureInput\x1a\x10.seed.v1.Ensured\"+\x92\xc4\x03'\"\x02\bx2\x06\x1a\x02\b< \n" +
+	":\x19seed.v1.EnsurePublication\x12a\n" +
+	"\vEnsurePaper\x12\x19.seed.v1.EnsurePaperInput\x1a\x10.seed.v1.Ensured\"%\x92\xc4\x03!\"\x02\b<2\x06\x1a\x02\b< \n" +
+	":\x13seed.v1.EnsurePaper\x12^\n" +
 	"\n" +
-	"EnsureProp\x12\x18.seed.v1.EnsurePropInput\x1a\x10.seed.v1.Ensured\"\x1c\x92\xc4\x03\x18\"\x02\b<:\x12seed.v1.EnsureProp\x12M\n" +
-	"\aSetVote\x12\x15.seed.v1.SetVoteInput\x1a\x10.seed.v1.Ensured\"\x19\x92\xc4\x03\x15\"\x02\b<:\x0fseed.v1.SetVote\x1a\n" +
+	"EnsureProp\x12\x18.seed.v1.EnsurePropInput\x1a\x10.seed.v1.Ensured\"$\x92\xc4\x03 \"\x02\b<2\x06\x1a\x02\b< \n" +
+	":\x12seed.v1.EnsureProp\x12U\n" +
+	"\aSetVote\x12\x15.seed.v1.SetVoteInput\x1a\x10.seed.v1.Ensured\"!\x92\xc4\x03\x1d\"\x02\b<2\x06\x1a\x02\b< \n" +
+	":\x0fseed.v1.SetVote\x1a\n" +
 	"\x8a\xc4\x03\x06\n" +
 	"\x04seedB\x8b\x01\n" +
 	"\vcom.seed.v1B\tSeedProtoP\x01Z4github.com/metacensus/workers-app/gen/seed/v1;seedv1\xa2\x02\x03SXX\xaa\x02\aSeed.V1\xca\x02\aSeed\\V1\xe2\x02\x13Seed\\V1\\GPBMetadata\xea\x02\bSeed::V1b\x06proto3"

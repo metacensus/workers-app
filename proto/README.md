@@ -61,8 +61,9 @@ nothing, and a failed run is finished by starting it again.
 Error types: Seed.WrongEnvironment, Seed.UnknownDataset, Seed.UnknownKey,
 Seed.Invalid (the API's 400) and Seed.Conflict (the API's 409: an email
 held under a key the seed secret no longer derives) are non-retryable;
-Seed.Unavailable (a 5xx or no answer) is retryable. A 401 signs in again
-inside the activity once before it fails.
+Seed.Unavailable (a 5xx or no answer) is retried, ten attempts over about
+five minutes, before it fails the load. A 401 signs in again inside the
+activity once before it fails.
 
 Comparanda's run results join as a child after papers once
 library-api#233 serves their routes (strategy#974).
@@ -486,6 +487,8 @@ go_name: Votes</pre></td>
 
 <table>
 <tr><th>Name</th><th>Value</th></tr>
+<tr><td>retry_policy.max_attempts</td><td>10</td></tr>
+<tr><td>retry_policy.max_interval</td><td>1 minute</td></tr>
 <tr><td>start_to_close_timeout</td><td>30 seconds</td></tr>
 </table> 
 
@@ -558,6 +561,8 @@ go_name: Outcome</pre></td>
 
 <table>
 <tr><th>Name</th><th>Value</th></tr>
+<tr><td>retry_policy.max_attempts</td><td>10</td></tr>
+<tr><td>retry_policy.max_interval</td><td>1 minute</td></tr>
 <tr><td>start_to_close_timeout</td><td>1 minute</td></tr>
 </table> 
 
@@ -631,6 +636,8 @@ go_name: Outcome</pre></td>
 
 <table>
 <tr><th>Name</th><th>Value</th></tr>
+<tr><td>retry_policy.max_attempts</td><td>10</td></tr>
+<tr><td>retry_policy.max_interval</td><td>1 minute</td></tr>
 <tr><td>start_to_close_timeout</td><td>1 minute</td></tr>
 </table> 
 
@@ -704,6 +711,8 @@ go_name: Outcome</pre></td>
 
 <table>
 <tr><th>Name</th><th>Value</th></tr>
+<tr><td>retry_policy.max_attempts</td><td>10</td></tr>
+<tr><td>retry_policy.max_interval</td><td>1 minute</td></tr>
 <tr><td>start_to_close_timeout</td><td>2 minutes</td></tr>
 </table> 
 
@@ -788,6 +797,8 @@ go_name: Outcome</pre></td>
 
 <table>
 <tr><th>Name</th><th>Value</th></tr>
+<tr><td>retry_policy.max_attempts</td><td>10</td></tr>
+<tr><td>retry_policy.max_interval</td><td>1 minute</td></tr>
 <tr><td>start_to_close_timeout</td><td>1 minute</td></tr>
 </table> 
 
@@ -867,6 +878,8 @@ go_name: Outcome</pre></td>
 
 <table>
 <tr><th>Name</th><th>Value</th></tr>
+<tr><td>retry_policy.max_attempts</td><td>10</td></tr>
+<tr><td>retry_policy.max_interval</td><td>1 minute</td></tr>
 <tr><td>start_to_close_timeout</td><td>1 minute</td></tr>
 </table> 
 
@@ -951,6 +964,8 @@ go_name: Outcome</pre></td>
 
 <table>
 <tr><th>Name</th><th>Value</th></tr>
+<tr><td>retry_policy.max_attempts</td><td>10</td></tr>
+<tr><td>retry_policy.max_interval</td><td>1 minute</td></tr>
 <tr><td>start_to_close_timeout</td><td>1 minute</td></tr>
 </table>   
 

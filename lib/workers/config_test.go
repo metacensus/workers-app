@@ -38,7 +38,7 @@ func TestLoadConfig(t *testing.T) {
 		{
 			name: "success - staging with defaults",
 			check: func(t *testing.T, c *workers.Config) {
-				if c.Environment != pb.Environment_ENVIRONMENT_STAGING || c.TaskQueue != "seed" || c.HealthCheckAddress != ":8081" {
+				if c.Environment != pb.Environment_ENVIRONMENT_STAGING || c.HealthCheckAddress != ":8081" {
 					t.Fatalf("got %+v", c)
 				}
 			},

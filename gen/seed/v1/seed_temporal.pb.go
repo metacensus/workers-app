@@ -2974,6 +2974,8 @@ func (o *EnsurePaperActivityOptions) Build(ctx workflow.Context) (workflow.Conte
 	}
 	if v := o.retryPolicy; v != nil {
 		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
 	}
 	if v := o.scheduleToCloseTimeout; v != nil {
 		opts.ScheduleToCloseTimeout = *v
@@ -3071,6 +3073,8 @@ func (o *EnsurePaperLocalActivityOptions) Build(ctx workflow.Context) (workflow.
 	opts := o.options
 	if v := o.retryPolicy; v != nil {
 		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
 	}
 	if v := o.scheduleToCloseTimeout; v != nil {
 		opts.ScheduleToCloseTimeout = *v
@@ -3242,6 +3246,8 @@ func (o *EnsurePropActivityOptions) Build(ctx workflow.Context) (workflow.Contex
 	}
 	if v := o.retryPolicy; v != nil {
 		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
 	}
 	if v := o.scheduleToCloseTimeout; v != nil {
 		opts.ScheduleToCloseTimeout = *v
@@ -3339,6 +3345,8 @@ func (o *EnsurePropLocalActivityOptions) Build(ctx workflow.Context) (workflow.C
 	opts := o.options
 	if v := o.retryPolicy; v != nil {
 		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
 	}
 	if v := o.scheduleToCloseTimeout; v != nil {
 		opts.ScheduleToCloseTimeout = *v
@@ -3510,6 +3518,8 @@ func (o *EnsurePublicationActivityOptions) Build(ctx workflow.Context) (workflow
 	}
 	if v := o.retryPolicy; v != nil {
 		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
 	}
 	if v := o.scheduleToCloseTimeout; v != nil {
 		opts.ScheduleToCloseTimeout = *v
@@ -3607,6 +3617,8 @@ func (o *EnsurePublicationLocalActivityOptions) Build(ctx workflow.Context) (wor
 	opts := o.options
 	if v := o.retryPolicy; v != nil {
 		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
 	}
 	if v := o.scheduleToCloseTimeout; v != nil {
 		opts.ScheduleToCloseTimeout = *v
@@ -3778,6 +3790,8 @@ func (o *EnsureTopicActivityOptions) Build(ctx workflow.Context) (workflow.Conte
 	}
 	if v := o.retryPolicy; v != nil {
 		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
 	}
 	if v := o.scheduleToCloseTimeout; v != nil {
 		opts.ScheduleToCloseTimeout = *v
@@ -3875,6 +3889,8 @@ func (o *EnsureTopicLocalActivityOptions) Build(ctx workflow.Context) (workflow.
 	opts := o.options
 	if v := o.retryPolicy; v != nil {
 		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
 	}
 	if v := o.scheduleToCloseTimeout; v != nil {
 		opts.ScheduleToCloseTimeout = *v
@@ -4042,6 +4058,8 @@ func (o *EnsureUserActivityOptions) Build(ctx workflow.Context) (workflow.Contex
 	}
 	if v := o.retryPolicy; v != nil {
 		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
 	}
 	if v := o.scheduleToCloseTimeout; v != nil {
 		opts.ScheduleToCloseTimeout = *v
@@ -4139,6 +4157,8 @@ func (o *EnsureUserLocalActivityOptions) Build(ctx workflow.Context) (workflow.C
 	opts := o.options
 	if v := o.retryPolicy; v != nil {
 		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
 	}
 	if v := o.scheduleToCloseTimeout; v != nil {
 		opts.ScheduleToCloseTimeout = *v
@@ -4310,6 +4330,8 @@ func (o *IndexDatasetActivityOptions) Build(ctx workflow.Context) (workflow.Cont
 	}
 	if v := o.retryPolicy; v != nil {
 		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
 	}
 	if v := o.scheduleToCloseTimeout; v != nil {
 		opts.ScheduleToCloseTimeout = *v
@@ -4407,6 +4429,8 @@ func (o *IndexDatasetLocalActivityOptions) Build(ctx workflow.Context) (workflow
 	opts := o.options
 	if v := o.retryPolicy; v != nil {
 		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
 	}
 	if v := o.scheduleToCloseTimeout; v != nil {
 		opts.ScheduleToCloseTimeout = *v
@@ -4574,6 +4598,8 @@ func (o *SetVoteActivityOptions) Build(ctx workflow.Context) (workflow.Context, 
 	}
 	if v := o.retryPolicy; v != nil {
 		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
 	}
 	if v := o.scheduleToCloseTimeout; v != nil {
 		opts.ScheduleToCloseTimeout = *v
@@ -4671,6 +4697,8 @@ func (o *SetVoteLocalActivityOptions) Build(ctx workflow.Context) (workflow.Cont
 	opts := o.options
 	if v := o.retryPolicy; v != nil {
 		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
 	}
 	if v := o.scheduleToCloseTimeout; v != nil {
 		opts.ScheduleToCloseTimeout = *v

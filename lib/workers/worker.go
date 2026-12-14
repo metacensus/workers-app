@@ -14,6 +14,8 @@ import (
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
 	"go.uber.org/fx"
+
+	pb "github.com/metacensus/workers-app/gen/seed/v1"
 )
 
 // NewTemporalClient dials the worker's namespace, over mTLS when the TLS
@@ -57,9 +59,10 @@ func loadTLS(cfg *Config) (*tls.Config, error) {
 	}, nil
 }
 
-// NewWorker is the worker on the configured task queue.
-func NewWorker(c client.Client, cfg *Config) worker.Worker {
-	return worker.New(c, cfg.TaskQueue, worker.Options{})
+// NewWorker is the worker on seed.v1's task queue, the one its generated
+// child workflow and activity options name.
+func NewWorker(c client.Client) worker.Worker {
+	return worker.New(c, pb.SeedTaskQueue, worker.Options{})
 }
 
 // Run starts the worker and its healthcheck with the fx lifecycle, and stops
@@ -90,7 +93,7 @@ func Run(lc fx.Lifecycle, sd fx.Shutdowner, w worker.Worker, c client.Client, cf
 			if err := w.Start(); err != nil {
 				return fmt.Errorf("start worker: %w", err)
 			}
-			log.Printf("worker %s serving %s, namespace %s, task queue %s", Version, EnvironmentName(cfg.Environment), cfg.TemporalNamespace, cfg.TaskQueue)
+			log.Printf("worker %s serving %s, namespace %s, task queue %s", Version, EnvironmentName(cfg.Environment), cfg.TemporalNamespace, pb.SeedTaskQueue)
 			return nil
 		},
 		OnStop: func(ctx context.Context) error {

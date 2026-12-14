@@ -67,7 +67,7 @@
       "taskId": "1049219",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "2",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "21320cbb-6298-4b56-9a92-362230339649",
         "historySizeBytes": "5475",
         "workerVersion": {
@@ -83,7 +83,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "2",
         "startedEventId": "3",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -143,7 +143,7 @@
       "taskId": "1049424",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "5",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "1b0bd51f-780a-4a95-b4f4-1b61cad26f33",
         "attempt": 1,
         "workerVersion": {
@@ -170,7 +170,7 @@
         },
         "scheduledEventId": "5",
         "startedEventId": "6",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -180,7 +180,7 @@
       "taskId": "1049426",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -195,7 +195,7 @@
       "taskId": "1049430",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "8",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "d9af3ce5-ff99-4b1d-864b-a6581d52cba4",
         "historySizeBytes": "6424",
         "workerVersion": {
@@ -211,7 +211,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "8",
         "startedEventId": "9",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -265,7 +265,7 @@
       "taskId": "1049570",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "11",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "597546d6-abeb-4c83-8ece-a326b8008e6d",
         "attempt": 1,
         "workerVersion": {
@@ -292,7 +292,7 @@
         },
         "scheduledEventId": "11",
         "startedEventId": "12",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -302,7 +302,7 @@
       "taskId": "1049572",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -317,7 +317,7 @@
       "taskId": "1049576",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "14",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "ae294c71-f87c-4aa9-aa5f-60888cc8de46",
         "historySizeBytes": "7346",
         "workerVersion": {
@@ -333,7 +333,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "14",
         "startedEventId": "15",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -387,7 +387,7 @@
       "taskId": "1049698",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "17",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "9f16e42a-00d3-4a3c-852a-79cfc87cbb7a",
         "attempt": 1,
         "workerVersion": {
@@ -414,7 +414,7 @@
         },
         "scheduledEventId": "17",
         "startedEventId": "18",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -424,7 +424,7 @@
       "taskId": "1049700",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -439,7 +439,7 @@
       "taskId": "1049710",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "20",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "3bf43fa2-8b8d-4c9f-87d7-780d48196601",
         "historySizeBytes": "8266",
         "workerVersion": {
@@ -455,7 +455,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "20",
         "startedEventId": "21",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -509,7 +509,7 @@
       "taskId": "1049832",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "23",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "1e262cc4-0d38-44cd-8d1a-c2a4699f45d7",
         "attempt": 1,
         "workerVersion": {
@@ -536,7 +536,7 @@
         },
         "scheduledEventId": "23",
         "startedEventId": "24",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -546,7 +546,7 @@
       "taskId": "1049834",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -561,7 +561,7 @@
       "taskId": "1049846",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "26",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "6c1726d3-7716-405b-ba4c-336817994eb3",
         "historySizeBytes": "9203",
         "workerVersion": {
@@ -577,7 +577,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "26",
         "startedEventId": "27",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -631,7 +631,7 @@
       "taskId": "1049885",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "29",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "2f47342b-d83f-4bbb-84ea-1f9520a2c887",
         "attempt": 1,
         "workerVersion": {
@@ -658,7 +658,7 @@
         },
         "scheduledEventId": "29",
         "startedEventId": "30",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -668,7 +668,7 @@
       "taskId": "1049887",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -683,7 +683,7 @@
       "taskId": "1049891",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "32",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "6da3f669-f7f2-4b1e-ac1e-5090b5a1b4dc",
         "historySizeBytes": "10131",
         "workerVersion": {
@@ -699,7 +699,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "32",
         "startedEventId": "33",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -753,7 +753,7 @@
       "taskId": "1049901",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "35",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "d1554cab-a5a9-498e-8124-fb675fde2565",
         "attempt": 1,
         "workerVersion": {
@@ -780,7 +780,7 @@
         },
         "scheduledEventId": "35",
         "startedEventId": "36",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -790,7 +790,7 @@
       "taskId": "1049903",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -805,7 +805,7 @@
       "taskId": "1049907",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "38",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "f70519a7-9f87-404f-821f-5887e293d6e5",
         "historySizeBytes": "11061",
         "workerVersion": {
@@ -821,7 +821,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "38",
         "startedEventId": "39",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -875,7 +875,7 @@
       "taskId": "1049917",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "41",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "59bbd4a5-2998-42f0-9925-608f9325dab2",
         "attempt": 1,
         "workerVersion": {
@@ -902,7 +902,7 @@
         },
         "scheduledEventId": "41",
         "startedEventId": "42",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -912,7 +912,7 @@
       "taskId": "1049919",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -927,7 +927,7 @@
       "taskId": "1049923",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "44",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "8333ab20-1917-4e4b-b8b6-196b3bc67bdd",
         "historySizeBytes": "11987",
         "workerVersion": {
@@ -943,7 +943,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "44",
         "startedEventId": "45",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -997,7 +997,7 @@
       "taskId": "1049933",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "47",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "e240428d-f530-4fe7-bf24-4045cdc468d9",
         "attempt": 1,
         "workerVersion": {
@@ -1024,7 +1024,7 @@
         },
         "scheduledEventId": "47",
         "startedEventId": "48",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -1034,7 +1034,7 @@
       "taskId": "1049935",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -1049,7 +1049,7 @@
       "taskId": "1049939",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "50",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "29b8e94c-34f5-4cc3-8ff9-60556adce1a6",
         "historySizeBytes": "12911",
         "workerVersion": {
@@ -1065,7 +1065,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "50",
         "startedEventId": "51",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -1119,7 +1119,7 @@
       "taskId": "1049949",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "53",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "78331b4c-90db-42c3-8158-7cde8593f6f7",
         "attempt": 1,
         "workerVersion": {
@@ -1146,7 +1146,7 @@
         },
         "scheduledEventId": "53",
         "startedEventId": "54",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -1156,7 +1156,7 @@
       "taskId": "1049951",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -1171,7 +1171,7 @@
       "taskId": "1049955",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "56",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "5dbdb04a-5d50-4b84-8ac2-a5ebe4b7b3ad",
         "historySizeBytes": "13837",
         "workerVersion": {
@@ -1187,7 +1187,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "56",
         "startedEventId": "57",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -1241,7 +1241,7 @@
       "taskId": "1049965",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "59",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "6c4e43f1-69a8-448e-a340-dfeecbbe70d0",
         "attempt": 1,
         "workerVersion": {
@@ -1268,7 +1268,7 @@
         },
         "scheduledEventId": "59",
         "startedEventId": "60",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -1278,7 +1278,7 @@
       "taskId": "1049967",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -1293,7 +1293,7 @@
       "taskId": "1049971",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "62",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "01f49c60-4f02-40ab-8308-5844dac5ed60",
         "historySizeBytes": "14759",
         "workerVersion": {
@@ -1309,7 +1309,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "62",
         "startedEventId": "63",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -1363,7 +1363,7 @@
       "taskId": "1049981",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "65",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "be4939df-fd50-444a-bdca-efbc76a87fc6",
         "attempt": 1,
         "workerVersion": {
@@ -1390,7 +1390,7 @@
         },
         "scheduledEventId": "65",
         "startedEventId": "66",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -1400,7 +1400,7 @@
       "taskId": "1049983",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -1415,7 +1415,7 @@
       "taskId": "1049987",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "68",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "0aabfcd4-56f4-4e25-a628-81ddae4ac5c0",
         "historySizeBytes": "15687",
         "workerVersion": {
@@ -1431,7 +1431,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "68",
         "startedEventId": "69",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -1485,7 +1485,7 @@
       "taskId": "1049997",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "71",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "8bba6213-ace1-4144-a175-3aa9de7412de",
         "attempt": 1,
         "workerVersion": {
@@ -1512,7 +1512,7 @@
         },
         "scheduledEventId": "71",
         "startedEventId": "72",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -1522,7 +1522,7 @@
       "taskId": "1049999",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -1537,7 +1537,7 @@
       "taskId": "1050003",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "74",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "e3b49245-ac30-4db1-abac-d4624486059e",
         "historySizeBytes": "16613",
         "workerVersion": {
@@ -1553,7 +1553,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "74",
         "startedEventId": "75",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -1607,7 +1607,7 @@
       "taskId": "1050013",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "77",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "04b16bf1-82dd-41e8-8671-a7844bc7a0ed",
         "attempt": 1,
         "workerVersion": {
@@ -1634,7 +1634,7 @@
         },
         "scheduledEventId": "77",
         "startedEventId": "78",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -1644,7 +1644,7 @@
       "taskId": "1050015",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -1659,7 +1659,7 @@
       "taskId": "1050019",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "80",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "afd7d2e4-b7ff-472c-b03e-56439f19c5f8",
         "historySizeBytes": "17532",
         "workerVersion": {
@@ -1675,7 +1675,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "80",
         "startedEventId": "81",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -1729,7 +1729,7 @@
       "taskId": "1050029",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "83",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "66d550e0-941c-4a23-aa0f-6f35016a05af",
         "attempt": 1,
         "workerVersion": {
@@ -1756,7 +1756,7 @@
         },
         "scheduledEventId": "83",
         "startedEventId": "84",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -1766,7 +1766,7 @@
       "taskId": "1050031",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -1781,7 +1781,7 @@
       "taskId": "1050035",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "86",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "4a56f551-fe83-47c4-85c2-fde2107a6d8f",
         "historySizeBytes": "18451",
         "workerVersion": {
@@ -1797,7 +1797,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "86",
         "startedEventId": "87",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -1851,7 +1851,7 @@
       "taskId": "1050045",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "89",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "7872c75d-70a4-4d0d-a79f-e55023a5ed41",
         "attempt": 1,
         "workerVersion": {
@@ -1878,7 +1878,7 @@
         },
         "scheduledEventId": "89",
         "startedEventId": "90",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -1888,7 +1888,7 @@
       "taskId": "1050047",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -1903,7 +1903,7 @@
       "taskId": "1050051",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "92",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "f57e155a-ff15-4821-848a-c8ea81bd1a4b",
         "historySizeBytes": "19370",
         "workerVersion": {
@@ -1919,7 +1919,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "92",
         "startedEventId": "93",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -1973,7 +1973,7 @@
       "taskId": "1050061",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "95",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "6179ab63-129a-4315-b67f-1abc503f3154",
         "attempt": 1,
         "workerVersion": {
@@ -2000,7 +2000,7 @@
         },
         "scheduledEventId": "95",
         "startedEventId": "96",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -2010,7 +2010,7 @@
       "taskId": "1050063",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -2025,7 +2025,7 @@
       "taskId": "1050067",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "98",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "655e43ba-d85e-4288-97ea-85163a36c884",
         "historySizeBytes": "20305",
         "workerVersion": {
@@ -2041,7 +2041,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "98",
         "startedEventId": "99",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -2095,7 +2095,7 @@
       "taskId": "1050077",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "101",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "e754affa-32b2-46d0-b48a-41bc6fa515bc",
         "attempt": 1,
         "workerVersion": {
@@ -2122,7 +2122,7 @@
         },
         "scheduledEventId": "101",
         "startedEventId": "102",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -2132,7 +2132,7 @@
       "taskId": "1050079",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -2147,7 +2147,7 @@
       "taskId": "1050083",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "104",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "b05aee6e-89da-4ed9-95ee-0dd7149a35c5",
         "historySizeBytes": "21225",
         "workerVersion": {
@@ -2163,7 +2163,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "104",
         "startedEventId": "105",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -2217,7 +2217,7 @@
       "taskId": "1050093",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "107",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "e7b0a490-7416-4a56-b1da-24d02c274e5a",
         "attempt": 1,
         "workerVersion": {
@@ -2244,7 +2244,7 @@
         },
         "scheduledEventId": "107",
         "startedEventId": "108",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -2254,7 +2254,7 @@
       "taskId": "1050095",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -2269,7 +2269,7 @@
       "taskId": "1050099",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "110",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "70db7f89-d105-4502-baac-0517aa308a08",
         "historySizeBytes": "22147",
         "workerVersion": {
@@ -2285,7 +2285,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "110",
         "startedEventId": "111",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -2339,7 +2339,7 @@
       "taskId": "1050109",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "113",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "d8b29107-d0fb-4131-8c01-2cebe41902ba",
         "attempt": 1,
         "workerVersion": {
@@ -2366,7 +2366,7 @@
         },
         "scheduledEventId": "113",
         "startedEventId": "114",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -2376,7 +2376,7 @@
       "taskId": "1050111",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -2391,7 +2391,7 @@
       "taskId": "1050115",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "116",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "15f49473-8e41-4bd6-96f2-832b3998decb",
         "historySizeBytes": "23073",
         "workerVersion": {
@@ -2407,7 +2407,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "116",
         "startedEventId": "117",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -2461,7 +2461,7 @@
       "taskId": "1050125",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "119",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "de0d3803-8c8b-4c7b-8cda-f84652e2c0a1",
         "attempt": 1,
         "workerVersion": {
@@ -2488,7 +2488,7 @@
         },
         "scheduledEventId": "119",
         "startedEventId": "120",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -2498,7 +2498,7 @@
       "taskId": "1050127",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -2513,7 +2513,7 @@
       "taskId": "1050131",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "122",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "040c5ed2-4d1b-42df-b83d-8d6f9baff870",
         "historySizeBytes": "23995",
         "workerVersion": {
@@ -2529,7 +2529,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "122",
         "startedEventId": "123",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -2583,7 +2583,7 @@
       "taskId": "1050141",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "125",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "51407f19-c716-4005-b173-2a8fde4854fd",
         "attempt": 1,
         "workerVersion": {
@@ -2610,7 +2610,7 @@
         },
         "scheduledEventId": "125",
         "startedEventId": "126",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -2620,7 +2620,7 @@
       "taskId": "1050143",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -2635,7 +2635,7 @@
       "taskId": "1050147",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "128",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "1b3244ad-09ad-4c04-b1d6-a1b501cc68b7",
         "historySizeBytes": "24916",
         "workerVersion": {
@@ -2651,7 +2651,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "128",
         "startedEventId": "129",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -2705,7 +2705,7 @@
       "taskId": "1050157",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "131",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "8c85982b-0402-4265-a96f-e537e4881a90",
         "attempt": 1,
         "workerVersion": {
@@ -2732,7 +2732,7 @@
         },
         "scheduledEventId": "131",
         "startedEventId": "132",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -2742,7 +2742,7 @@
       "taskId": "1050159",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -2757,7 +2757,7 @@
       "taskId": "1050163",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "134",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "d90b61f9-5a61-4bd4-a010-6a8d6ce4b14b",
         "historySizeBytes": "25863",
         "workerVersion": {
@@ -2773,7 +2773,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "134",
         "startedEventId": "135",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -2827,7 +2827,7 @@
       "taskId": "1050173",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "137",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "747f4c0b-f852-443b-a16a-ff6f35f061c5",
         "attempt": 1,
         "workerVersion": {
@@ -2854,7 +2854,7 @@
         },
         "scheduledEventId": "137",
         "startedEventId": "138",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -2864,7 +2864,7 @@
       "taskId": "1050175",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -2879,7 +2879,7 @@
       "taskId": "1050179",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "140",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "aa4d736c-afef-49c7-b597-fe85c35e5fc1",
         "historySizeBytes": "26806",
         "workerVersion": {
@@ -2895,7 +2895,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "140",
         "startedEventId": "141",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -2949,7 +2949,7 @@
       "taskId": "1050189",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "143",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "b25ea944-a1f5-4c23-8adc-38d9320324f8",
         "attempt": 1,
         "workerVersion": {
@@ -2976,7 +2976,7 @@
         },
         "scheduledEventId": "143",
         "startedEventId": "144",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -2986,7 +2986,7 @@
       "taskId": "1050191",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -3001,7 +3001,7 @@
       "taskId": "1050195",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "146",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "9d4c2d0c-5861-46be-8d9b-09a4b56b71b2",
         "historySizeBytes": "27749",
         "workerVersion": {
@@ -3017,7 +3017,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "146",
         "startedEventId": "147",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -3071,7 +3071,7 @@
       "taskId": "1050205",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "149",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "2905a96b-2cb3-451a-8177-0e976718caa5",
         "attempt": 1,
         "workerVersion": {
@@ -3098,7 +3098,7 @@
         },
         "scheduledEventId": "149",
         "startedEventId": "150",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -3108,7 +3108,7 @@
       "taskId": "1050207",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -3123,7 +3123,7 @@
       "taskId": "1050211",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "152",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "689dd519-f0fa-4824-997d-2d978a03c84e",
         "historySizeBytes": "28686",
         "workerVersion": {
@@ -3139,7 +3139,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "152",
         "startedEventId": "153",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -3193,7 +3193,7 @@
       "taskId": "1050221",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "155",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "f23aa000-fe07-4812-87d9-31c8696d0faf",
         "attempt": 1,
         "workerVersion": {
@@ -3220,7 +3220,7 @@
         },
         "scheduledEventId": "155",
         "startedEventId": "156",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -3230,7 +3230,7 @@
       "taskId": "1050223",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -3245,7 +3245,7 @@
       "taskId": "1050227",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "158",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "89392c9e-4691-4fbc-9216-a84e79aec8bb",
         "historySizeBytes": "29629",
         "workerVersion": {
@@ -3261,7 +3261,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "158",
         "startedEventId": "159",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -3315,7 +3315,7 @@
       "taskId": "1050237",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "161",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "d08db555-123a-4c49-aed9-7916a31d0195",
         "attempt": 1,
         "workerVersion": {
@@ -3342,7 +3342,7 @@
         },
         "scheduledEventId": "161",
         "startedEventId": "162",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -3352,7 +3352,7 @@
       "taskId": "1050239",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -3367,7 +3367,7 @@
       "taskId": "1050243",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "164",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "de54b76b-9e2b-4459-9094-185d68b76bfc",
         "historySizeBytes": "30570",
         "workerVersion": {
@@ -3383,7 +3383,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "164",
         "startedEventId": "165",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -3437,7 +3437,7 @@
       "taskId": "1050253",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "167",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "7a6b0a88-fa53-458a-aa3a-d9a279caaa5c",
         "attempt": 1,
         "workerVersion": {
@@ -3464,7 +3464,7 @@
         },
         "scheduledEventId": "167",
         "startedEventId": "168",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -3474,7 +3474,7 @@
       "taskId": "1050255",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -3489,7 +3489,7 @@
       "taskId": "1050259",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "170",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "27e29eca-42ab-45fc-ad59-3d4b7534a58e",
         "historySizeBytes": "31511",
         "workerVersion": {
@@ -3505,7 +3505,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "170",
         "startedEventId": "171",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -3559,7 +3559,7 @@
       "taskId": "1050269",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "173",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "e30583e3-8318-4e4a-ab89-08eb14c4e794",
         "attempt": 1,
         "workerVersion": {
@@ -3586,7 +3586,7 @@
         },
         "scheduledEventId": "173",
         "startedEventId": "174",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -3596,7 +3596,7 @@
       "taskId": "1050271",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -3611,7 +3611,7 @@
       "taskId": "1050275",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "176",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "cfcab4ab-af82-47b7-a740-df1dd2a42fb1",
         "historySizeBytes": "32450",
         "workerVersion": {
@@ -3627,7 +3627,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "176",
         "startedEventId": "177",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -3681,7 +3681,7 @@
       "taskId": "1050285",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "179",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "e9ab3401-258a-4929-b561-fdc5bfa9ba2b",
         "attempt": 1,
         "workerVersion": {
@@ -3708,7 +3708,7 @@
         },
         "scheduledEventId": "179",
         "startedEventId": "180",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -3718,7 +3718,7 @@
       "taskId": "1050287",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -3733,7 +3733,7 @@
       "taskId": "1050291",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "182",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "193d432c-aa55-456d-8f93-cd2b3525bf72",
         "historySizeBytes": "33387",
         "workerVersion": {
@@ -3749,7 +3749,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "182",
         "startedEventId": "183",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -3803,7 +3803,7 @@
       "taskId": "1050301",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "185",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "62c2877d-39eb-4e76-ae9b-461136949de2",
         "attempt": 1,
         "workerVersion": {
@@ -3830,7 +3830,7 @@
         },
         "scheduledEventId": "185",
         "startedEventId": "186",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -3840,7 +3840,7 @@
       "taskId": "1050303",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -3855,7 +3855,7 @@
       "taskId": "1050307",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "188",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "b0946f2e-cd7d-4eb1-b840-789ed17d3d0d",
         "historySizeBytes": "34320",
         "workerVersion": {
@@ -3871,7 +3871,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "188",
         "startedEventId": "189",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -3925,7 +3925,7 @@
       "taskId": "1050317",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "191",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "b009c0f8-2f60-4039-88da-db5088e96d54",
         "attempt": 1,
         "workerVersion": {
@@ -3952,7 +3952,7 @@
         },
         "scheduledEventId": "191",
         "startedEventId": "192",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -3962,7 +3962,7 @@
       "taskId": "1050319",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -3977,7 +3977,7 @@
       "taskId": "1050323",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "194",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "ac1d2add-2f3b-44cc-abc6-aeca0d3522bd",
         "historySizeBytes": "35253",
         "workerVersion": {
@@ -3993,7 +3993,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "194",
         "startedEventId": "195",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -4047,7 +4047,7 @@
       "taskId": "1050333",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "197",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "a875090f-4bc7-49ed-bd1d-fa925c5687ec",
         "attempt": 1,
         "workerVersion": {
@@ -4074,7 +4074,7 @@
         },
         "scheduledEventId": "197",
         "startedEventId": "198",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -4084,7 +4084,7 @@
       "taskId": "1050335",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -4099,7 +4099,7 @@
       "taskId": "1050339",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "200",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "32eb0ac1-e69a-4721-8527-453681274d39",
         "historySizeBytes": "36192",
         "workerVersion": {
@@ -4115,7 +4115,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "200",
         "startedEventId": "201",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -4169,7 +4169,7 @@
       "taskId": "1050349",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "203",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "839515e9-07b9-4d58-aea5-d0418fc969cf",
         "attempt": 1,
         "workerVersion": {
@@ -4196,7 +4196,7 @@
         },
         "scheduledEventId": "203",
         "startedEventId": "204",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -4206,7 +4206,7 @@
       "taskId": "1050351",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -4221,7 +4221,7 @@
       "taskId": "1050355",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "206",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "506e62ec-6473-4121-b34d-e1c00a39f243",
         "historySizeBytes": "37123",
         "workerVersion": {
@@ -4237,7 +4237,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "206",
         "startedEventId": "207",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -4291,7 +4291,7 @@
       "taskId": "1050365",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "209",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "2683f2ed-bc44-4aaa-8206-0fb63332b062",
         "attempt": 1,
         "workerVersion": {
@@ -4318,7 +4318,7 @@
         },
         "scheduledEventId": "209",
         "startedEventId": "210",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -4328,7 +4328,7 @@
       "taskId": "1050367",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -4343,7 +4343,7 @@
       "taskId": "1050371",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "212",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "73c6867c-f962-43d1-bf4e-ed570926a057",
         "historySizeBytes": "38058",
         "workerVersion": {
@@ -4359,7 +4359,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "212",
         "startedEventId": "213",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -4413,7 +4413,7 @@
       "taskId": "1050381",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "215",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "e8c0bc61-b5e6-4abf-ab80-3fb872cc736c",
         "attempt": 1,
         "workerVersion": {
@@ -4440,7 +4440,7 @@
         },
         "scheduledEventId": "215",
         "startedEventId": "216",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -4450,7 +4450,7 @@
       "taskId": "1050383",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -4465,7 +4465,7 @@
       "taskId": "1050387",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "218",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "34fa5c9c-8fd8-4057-bae9-8894bfd5ab02",
         "historySizeBytes": "39017",
         "workerVersion": {
@@ -4481,7 +4481,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "218",
         "startedEventId": "219",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -4535,7 +4535,7 @@
       "taskId": "1050397",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "221",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "b3067250-cc0f-4328-afee-8c4e8b922a9a",
         "attempt": 1,
         "workerVersion": {
@@ -4562,7 +4562,7 @@
         },
         "scheduledEventId": "221",
         "startedEventId": "222",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -4572,7 +4572,7 @@
       "taskId": "1050399",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -4587,7 +4587,7 @@
       "taskId": "1050403",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "224",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "b5105356-9075-4d39-b109-275188e21b2e",
         "historySizeBytes": "39958",
         "workerVersion": {
@@ -4603,7 +4603,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "224",
         "startedEventId": "225",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -4657,7 +4657,7 @@
       "taskId": "1050413",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "227",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "a1e2f4c7-68d8-4df8-9931-38885d9b9a5a",
         "attempt": 1,
         "workerVersion": {
@@ -4684,7 +4684,7 @@
         },
         "scheduledEventId": "227",
         "startedEventId": "228",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -4694,7 +4694,7 @@
       "taskId": "1050415",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -4709,7 +4709,7 @@
       "taskId": "1050419",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "230",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "15a2e297-0d36-4c3d-b75f-30622d5a58e9",
         "historySizeBytes": "40899",
         "workerVersion": {
@@ -4725,7 +4725,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "230",
         "startedEventId": "231",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -4779,7 +4779,7 @@
       "taskId": "1050429",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "233",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "79101b0f-e893-4b0d-b129-8b411c1fb116",
         "attempt": 1,
         "workerVersion": {
@@ -4806,7 +4806,7 @@
         },
         "scheduledEventId": "233",
         "startedEventId": "234",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -4816,7 +4816,7 @@
       "taskId": "1050431",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -4831,7 +4831,7 @@
       "taskId": "1050435",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "236",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "630af3c2-2a20-45fa-85d5-dfdab00e3b35",
         "historySizeBytes": "41856",
         "workerVersion": {
@@ -4847,7 +4847,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "236",
         "startedEventId": "237",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -4901,7 +4901,7 @@
       "taskId": "1050445",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "239",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "012c855a-861a-41fb-9b56-12aeec10a138",
         "attempt": 1,
         "workerVersion": {
@@ -4928,7 +4928,7 @@
         },
         "scheduledEventId": "239",
         "startedEventId": "240",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -4938,7 +4938,7 @@
       "taskId": "1050447",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -4953,7 +4953,7 @@
       "taskId": "1050451",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "242",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "98b0e068-0878-40fe-a582-414890edaa97",
         "historySizeBytes": "42789",
         "workerVersion": {
@@ -4969,7 +4969,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "242",
         "startedEventId": "243",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -5023,7 +5023,7 @@
       "taskId": "1050461",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "245",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "85292f5e-6852-4fe6-8f2f-08c14e5a913e",
         "attempt": 1,
         "workerVersion": {
@@ -5050,7 +5050,7 @@
         },
         "scheduledEventId": "245",
         "startedEventId": "246",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -5060,7 +5060,7 @@
       "taskId": "1050463",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -5075,7 +5075,7 @@
       "taskId": "1050467",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "248",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "05af2e8c-babc-4b0c-bcba-4c9ebdb02bdf",
         "historySizeBytes": "43730",
         "workerVersion": {
@@ -5091,7 +5091,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "248",
         "startedEventId": "249",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -5145,7 +5145,7 @@
       "taskId": "1050477",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "251",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "bd73119f-7be7-4b67-aaad-05d7869cd925",
         "attempt": 1,
         "workerVersion": {
@@ -5172,7 +5172,7 @@
         },
         "scheduledEventId": "251",
         "startedEventId": "252",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -5182,7 +5182,7 @@
       "taskId": "1050479",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -5197,7 +5197,7 @@
       "taskId": "1050483",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "254",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "9468cc02-c357-489a-a76f-584baef8b6c6",
         "historySizeBytes": "44685",
         "workerVersion": {
@@ -5213,7 +5213,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "254",
         "startedEventId": "255",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -5267,7 +5267,7 @@
       "taskId": "1050493",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "257",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "24077d7f-a292-4375-93b6-300e6e10fef2",
         "attempt": 1,
         "workerVersion": {
@@ -5294,7 +5294,7 @@
         },
         "scheduledEventId": "257",
         "startedEventId": "258",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -5304,7 +5304,7 @@
       "taskId": "1050495",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -5319,7 +5319,7 @@
       "taskId": "1050499",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "260",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "5db7e1d1-b4b0-49a0-9783-50286db87017",
         "historySizeBytes": "45622",
         "workerVersion": {
@@ -5335,7 +5335,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "260",
         "startedEventId": "261",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -5389,7 +5389,7 @@
       "taskId": "1050509",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "263",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "751607cd-c5f2-46e0-af68-7d227f235cdd",
         "attempt": 1,
         "workerVersion": {
@@ -5416,7 +5416,7 @@
         },
         "scheduledEventId": "263",
         "startedEventId": "264",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -5426,7 +5426,7 @@
       "taskId": "1050511",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -5441,7 +5441,7 @@
       "taskId": "1050515",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "266",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "a15c4c7b-698d-4a9d-8d1e-548a713ed3a2",
         "historySizeBytes": "46687",
         "workerVersion": {
@@ -5457,7 +5457,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "266",
         "startedEventId": "267",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -5511,7 +5511,7 @@
       "taskId": "1050525",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "269",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "4fdcbcad-0cc8-477e-bc31-a668f7de0df5",
         "attempt": 1,
         "workerVersion": {
@@ -5538,7 +5538,7 @@
         },
         "scheduledEventId": "269",
         "startedEventId": "270",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -5548,7 +5548,7 @@
       "taskId": "1050527",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -5563,7 +5563,7 @@
       "taskId": "1050531",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "272",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "fde1b452-f0e6-43db-bf93-e058354b8e30",
         "historySizeBytes": "47744",
         "workerVersion": {
@@ -5579,7 +5579,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "272",
         "startedEventId": "273",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -5633,7 +5633,7 @@
       "taskId": "1050541",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "275",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "1e2bfb72-019b-40f7-a64d-8ccf26a9abe7",
         "attempt": 1,
         "workerVersion": {
@@ -5660,7 +5660,7 @@
         },
         "scheduledEventId": "275",
         "startedEventId": "276",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -5670,7 +5670,7 @@
       "taskId": "1050543",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -5685,7 +5685,7 @@
       "taskId": "1050547",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "278",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "b6cf30ed-161c-40d5-beed-a5c77c11bc8b",
         "historySizeBytes": "48801",
         "workerVersion": {
@@ -5701,7 +5701,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "278",
         "startedEventId": "279",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -5755,7 +5755,7 @@
       "taskId": "1050557",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "281",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "86f36583-83e7-473a-b5e1-be715b2664f0",
         "attempt": 1,
         "workerVersion": {
@@ -5782,7 +5782,7 @@
         },
         "scheduledEventId": "281",
         "startedEventId": "282",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -5792,7 +5792,7 @@
       "taskId": "1050559",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -5807,7 +5807,7 @@
       "taskId": "1050563",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "284",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "079a06d9-b51a-4fb5-aec0-426b1fed96b5",
         "historySizeBytes": "49876",
         "workerVersion": {
@@ -5823,7 +5823,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "284",
         "startedEventId": "285",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -5877,7 +5877,7 @@
       "taskId": "1050573",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "287",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "1f4f4fbc-d92c-4ac4-aa72-8c797dcee677",
         "attempt": 1,
         "workerVersion": {
@@ -5904,7 +5904,7 @@
         },
         "scheduledEventId": "287",
         "startedEventId": "288",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -5914,7 +5914,7 @@
       "taskId": "1050575",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -5929,7 +5929,7 @@
       "taskId": "1050579",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "290",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "38791d1b-66c0-4a09-a11d-b521fe45f695",
         "historySizeBytes": "50943",
         "workerVersion": {
@@ -5945,7 +5945,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "290",
         "startedEventId": "291",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -5999,7 +5999,7 @@
       "taskId": "1050589",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "293",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "2b92b508-5340-45a4-918b-35a12dc73383",
         "attempt": 1,
         "workerVersion": {
@@ -6026,7 +6026,7 @@
         },
         "scheduledEventId": "293",
         "startedEventId": "294",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -6036,7 +6036,7 @@
       "taskId": "1050591",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -6051,7 +6051,7 @@
       "taskId": "1050595",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "296",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "dd275f06-61be-419a-8c52-45bc2bc439e6",
         "historySizeBytes": "52008",
         "workerVersion": {
@@ -6067,7 +6067,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "296",
         "startedEventId": "297",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -6121,7 +6121,7 @@
       "taskId": "1050605",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "299",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "fb73af73-6c5d-407a-a89d-a460cc8df736",
         "attempt": 1,
         "workerVersion": {
@@ -6148,7 +6148,7 @@
         },
         "scheduledEventId": "299",
         "startedEventId": "300",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -6158,7 +6158,7 @@
       "taskId": "1050607",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -6173,7 +6173,7 @@
       "taskId": "1050611",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "302",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "bdda5e77-83fe-4019-a5bb-a23c464f3d8f",
         "historySizeBytes": "53071",
         "workerVersion": {
@@ -6189,7 +6189,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "302",
         "startedEventId": "303",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -6243,7 +6243,7 @@
       "taskId": "1050621",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "305",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "368a282c-a994-43ee-bc10-fac13d20e5a5",
         "attempt": 1,
         "workerVersion": {
@@ -6270,7 +6270,7 @@
         },
         "scheduledEventId": "305",
         "startedEventId": "306",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -6280,7 +6280,7 @@
       "taskId": "1050623",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -6295,7 +6295,7 @@
       "taskId": "1050627",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "308",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "97f7a404-bd0b-42ef-986c-5e58ccad15dd",
         "historySizeBytes": "54134",
         "workerVersion": {
@@ -6311,7 +6311,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "308",
         "startedEventId": "309",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -6365,7 +6365,7 @@
       "taskId": "1050637",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "311",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "d3a7f87f-2486-44cd-8973-8b41ef476696",
         "attempt": 1,
         "workerVersion": {
@@ -6392,7 +6392,7 @@
         },
         "scheduledEventId": "311",
         "startedEventId": "312",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -6402,7 +6402,7 @@
       "taskId": "1050639",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -6417,7 +6417,7 @@
       "taskId": "1050643",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "314",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "176d1564-59a3-45e1-8e14-a3c9754ba613",
         "historySizeBytes": "55195",
         "workerVersion": {
@@ -6433,7 +6433,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "314",
         "startedEventId": "315",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -6487,7 +6487,7 @@
       "taskId": "1050653",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "317",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "88a2afeb-99a3-4ad6-a3d7-686ecdbbae7f",
         "attempt": 1,
         "workerVersion": {
@@ -6514,7 +6514,7 @@
         },
         "scheduledEventId": "317",
         "startedEventId": "318",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -6524,7 +6524,7 @@
       "taskId": "1050655",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -6539,7 +6539,7 @@
       "taskId": "1050659",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "320",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "8ef0dd90-d2ce-4045-9a33-a68c4ae7eb45",
         "historySizeBytes": "56254",
         "workerVersion": {
@@ -6555,7 +6555,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "320",
         "startedEventId": "321",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -6609,7 +6609,7 @@
       "taskId": "1050669",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "323",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "56c53997-8c34-4093-b3d9-e4b12be1ad0e",
         "attempt": 1,
         "workerVersion": {
@@ -6636,7 +6636,7 @@
         },
         "scheduledEventId": "323",
         "startedEventId": "324",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -6646,7 +6646,7 @@
       "taskId": "1050671",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -6661,7 +6661,7 @@
       "taskId": "1050675",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "326",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "4f01b832-b9cf-48f8-9240-245314301d9c",
         "historySizeBytes": "57321",
         "workerVersion": {
@@ -6677,7 +6677,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "326",
         "startedEventId": "327",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -6731,7 +6731,7 @@
       "taskId": "1050685",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "329",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "adc173c5-e526-47dc-be66-62e0d8e99057",
         "attempt": 1,
         "workerVersion": {
@@ -6758,7 +6758,7 @@
         },
         "scheduledEventId": "329",
         "startedEventId": "330",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -6768,7 +6768,7 @@
       "taskId": "1050687",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -6783,7 +6783,7 @@
       "taskId": "1050691",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "332",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "7bf4c426-28e5-4eac-898e-c38e6261b9b4",
         "historySizeBytes": "58382",
         "workerVersion": {
@@ -6799,7 +6799,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "332",
         "startedEventId": "333",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -6853,7 +6853,7 @@
       "taskId": "1050701",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "335",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "aa9f69a5-808e-4e85-b58f-77fa4955f1cf",
         "attempt": 1,
         "workerVersion": {
@@ -6880,7 +6880,7 @@
         },
         "scheduledEventId": "335",
         "startedEventId": "336",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -6890,7 +6890,7 @@
       "taskId": "1050703",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -6905,7 +6905,7 @@
       "taskId": "1050707",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "338",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "7ce41a2f-9682-43be-bb0e-88ce576402f1",
         "historySizeBytes": "59438",
         "workerVersion": {
@@ -6921,7 +6921,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "338",
         "startedEventId": "339",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -6975,7 +6975,7 @@
       "taskId": "1050717",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "341",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "fcac69bf-e490-4291-b81f-d078dbdd859d",
         "attempt": 1,
         "workerVersion": {
@@ -7002,7 +7002,7 @@
         },
         "scheduledEventId": "341",
         "startedEventId": "342",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -7012,7 +7012,7 @@
       "taskId": "1050719",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -7027,7 +7027,7 @@
       "taskId": "1050723",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "344",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "9195d8cd-7f7c-4c28-89ba-481174b2928a",
         "historySizeBytes": "60497",
         "workerVersion": {
@@ -7043,7 +7043,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "344",
         "startedEventId": "345",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -7097,7 +7097,7 @@
       "taskId": "1050733",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "347",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "0e03c7c7-19f3-4c33-b6fe-4b4bd96e565b",
         "attempt": 1,
         "workerVersion": {
@@ -7124,7 +7124,7 @@
         },
         "scheduledEventId": "347",
         "startedEventId": "348",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -7134,7 +7134,7 @@
       "taskId": "1050735",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -7149,7 +7149,7 @@
       "taskId": "1050739",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "350",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "4925d25a-addf-4aa1-92ed-a8efe8a20def",
         "historySizeBytes": "61556",
         "workerVersion": {
@@ -7165,7 +7165,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "350",
         "startedEventId": "351",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -7219,7 +7219,7 @@
       "taskId": "1050749",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "353",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "8a16747d-6dbd-4a95-93dc-ade140a4af6e",
         "attempt": 1,
         "workerVersion": {
@@ -7246,7 +7246,7 @@
         },
         "scheduledEventId": "353",
         "startedEventId": "354",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -7256,7 +7256,7 @@
       "taskId": "1050751",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -7271,7 +7271,7 @@
       "taskId": "1050755",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "356",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "88c559f2-10f6-4275-830d-993ccf915898",
         "historySizeBytes": "62631",
         "workerVersion": {
@@ -7287,7 +7287,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "356",
         "startedEventId": "357",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -7341,7 +7341,7 @@
       "taskId": "1050765",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "359",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "736fa421-2638-46e1-8306-86235a611338",
         "attempt": 1,
         "workerVersion": {
@@ -7368,7 +7368,7 @@
         },
         "scheduledEventId": "359",
         "startedEventId": "360",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -7378,7 +7378,7 @@
       "taskId": "1050767",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -7393,7 +7393,7 @@
       "taskId": "1050771",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "362",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "d88a23e3-57fb-4ee5-bddb-cad67b6cf198",
         "historySizeBytes": "63692",
         "workerVersion": {
@@ -7409,7 +7409,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "362",
         "startedEventId": "363",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -7463,7 +7463,7 @@
       "taskId": "1050781",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "365",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "ed7e7439-d153-47a7-99e7-a30c1e535e09",
         "attempt": 1,
         "workerVersion": {
@@ -7490,7 +7490,7 @@
         },
         "scheduledEventId": "365",
         "startedEventId": "366",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -7500,7 +7500,7 @@
       "taskId": "1050783",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -7515,7 +7515,7 @@
       "taskId": "1050787",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "368",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "69a86d82-08b6-4ca7-b9dc-4147cb83245a",
         "historySizeBytes": "64757",
         "workerVersion": {
@@ -7531,7 +7531,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "368",
         "startedEventId": "369",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -7585,7 +7585,7 @@
       "taskId": "1050797",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "371",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "6bb1dbc2-f4de-4f2f-99a1-5dbbc40af2c7",
         "attempt": 1,
         "workerVersion": {
@@ -7612,7 +7612,7 @@
         },
         "scheduledEventId": "371",
         "startedEventId": "372",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -7622,7 +7622,7 @@
       "taskId": "1050799",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -7637,7 +7637,7 @@
       "taskId": "1050803",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "374",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "d81530c3-a0d1-4fa0-993b-f498aa744195",
         "historySizeBytes": "65822",
         "workerVersion": {
@@ -7653,7 +7653,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "374",
         "startedEventId": "375",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -7707,7 +7707,7 @@
       "taskId": "1050813",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "377",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "5020ba07-1bc5-4ff0-b14b-a53be1568f1f",
         "attempt": 1,
         "workerVersion": {
@@ -7734,7 +7734,7 @@
         },
         "scheduledEventId": "377",
         "startedEventId": "378",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -7744,7 +7744,7 @@
       "taskId": "1050815",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -7759,7 +7759,7 @@
       "taskId": "1050819",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "380",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "3ee78a1c-168d-4af6-8cd2-107b963fe99f",
         "historySizeBytes": "66885",
         "workerVersion": {
@@ -7775,7 +7775,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "380",
         "startedEventId": "381",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -7829,7 +7829,7 @@
       "taskId": "1050829",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "383",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "42a71456-eaeb-4ac2-ab54-771c95beda51",
         "attempt": 1,
         "workerVersion": {
@@ -7856,7 +7856,7 @@
         },
         "scheduledEventId": "383",
         "startedEventId": "384",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -7866,7 +7866,7 @@
       "taskId": "1050831",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -7881,7 +7881,7 @@
       "taskId": "1050835",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "386",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "ae472418-6df3-41e4-a627-557912d2b69f",
         "historySizeBytes": "67942",
         "workerVersion": {
@@ -7897,7 +7897,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "386",
         "startedEventId": "387",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -7951,7 +7951,7 @@
       "taskId": "1050845",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "389",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "7682e938-343c-419c-a967-97a19e1049a3",
         "attempt": 1,
         "workerVersion": {
@@ -7978,7 +7978,7 @@
         },
         "scheduledEventId": "389",
         "startedEventId": "390",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -7988,7 +7988,7 @@
       "taskId": "1050847",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -8003,7 +8003,7 @@
       "taskId": "1050851",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "392",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "c40d2b60-99e7-4bfc-940e-c10a5e694890",
         "historySizeBytes": "69009",
         "workerVersion": {
@@ -8019,7 +8019,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "392",
         "startedEventId": "393",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -8073,7 +8073,7 @@
       "taskId": "1050861",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "395",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "f3b8f3bb-a2dc-469b-9fb5-e96c90af97a8",
         "attempt": 1,
         "workerVersion": {
@@ -8100,7 +8100,7 @@
         },
         "scheduledEventId": "395",
         "startedEventId": "396",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -8110,7 +8110,7 @@
       "taskId": "1050863",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -8125,7 +8125,7 @@
       "taskId": "1050867",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "398",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "8e3f5b5f-9599-4b19-89da-38e0ab64774a",
         "historySizeBytes": "70075",
         "workerVersion": {
@@ -8141,7 +8141,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "398",
         "startedEventId": "399",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -8195,7 +8195,7 @@
       "taskId": "1050877",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "401",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "c07faa4c-f986-4b0d-a7a7-07e5a8a1ce1f",
         "attempt": 1,
         "workerVersion": {
@@ -8222,7 +8222,7 @@
         },
         "scheduledEventId": "401",
         "startedEventId": "402",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -8232,7 +8232,7 @@
       "taskId": "1050879",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -8247,7 +8247,7 @@
       "taskId": "1050883",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "404",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "3ff4c0f9-0b89-4244-8220-2f5fb1d4df4d",
         "historySizeBytes": "71144",
         "workerVersion": {
@@ -8263,7 +8263,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "404",
         "startedEventId": "405",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -8317,7 +8317,7 @@
       "taskId": "1050893",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "407",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "2828dba2-461e-4136-abc2-6f7c2bd92354",
         "attempt": 1,
         "workerVersion": {
@@ -8344,7 +8344,7 @@
         },
         "scheduledEventId": "407",
         "startedEventId": "408",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -8354,7 +8354,7 @@
       "taskId": "1050895",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -8369,7 +8369,7 @@
       "taskId": "1050899",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "410",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "913536f0-ba67-46bf-a32c-71e6d60051ad",
         "historySizeBytes": "72207",
         "workerVersion": {
@@ -8385,7 +8385,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "410",
         "startedEventId": "411",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -8439,7 +8439,7 @@
       "taskId": "1050909",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "413",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "3f47a23c-3fa0-447e-af0d-933bdc02cfff",
         "attempt": 1,
         "workerVersion": {
@@ -8466,7 +8466,7 @@
         },
         "scheduledEventId": "413",
         "startedEventId": "414",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -8476,7 +8476,7 @@
       "taskId": "1050911",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -8491,7 +8491,7 @@
       "taskId": "1050915",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "416",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "e100b121-b927-4401-bfcc-e435780eb24a",
         "historySizeBytes": "73276",
         "workerVersion": {
@@ -8507,7 +8507,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "416",
         "startedEventId": "417",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -8561,7 +8561,7 @@
       "taskId": "1050925",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "419",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "d855d5b9-e548-4aed-8ef1-0bc90d4c1e94",
         "attempt": 1,
         "workerVersion": {
@@ -8588,7 +8588,7 @@
         },
         "scheduledEventId": "419",
         "startedEventId": "420",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -8598,7 +8598,7 @@
       "taskId": "1050927",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -8613,7 +8613,7 @@
       "taskId": "1050931",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "422",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "10333099-4563-4fd4-96bf-ba305f0f30f4",
         "historySizeBytes": "74345",
         "workerVersion": {
@@ -8629,7 +8629,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "422",
         "startedEventId": "423",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -8683,7 +8683,7 @@
       "taskId": "1050941",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "425",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "94553d2c-c070-4ca4-827b-4a251aebde2e",
         "attempt": 1,
         "workerVersion": {
@@ -8710,7 +8710,7 @@
         },
         "scheduledEventId": "425",
         "startedEventId": "426",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -8720,7 +8720,7 @@
       "taskId": "1050943",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -8735,7 +8735,7 @@
       "taskId": "1050947",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "428",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "d842040d-42e3-498a-9144-ec0cb2138c09",
         "historySizeBytes": "75416",
         "workerVersion": {
@@ -8751,7 +8751,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "428",
         "startedEventId": "429",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -8805,7 +8805,7 @@
       "taskId": "1050957",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "431",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "ace8bb06-eaa0-45a8-9e3c-fa6b0e8ae958",
         "attempt": 1,
         "workerVersion": {
@@ -8832,7 +8832,7 @@
         },
         "scheduledEventId": "431",
         "startedEventId": "432",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -8842,7 +8842,7 @@
       "taskId": "1050959",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -8857,7 +8857,7 @@
       "taskId": "1050963",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "434",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "bf730264-f731-4f8c-aaac-99f2500fb92d",
         "historySizeBytes": "76481",
         "workerVersion": {
@@ -8873,7 +8873,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "434",
         "startedEventId": "435",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -8927,7 +8927,7 @@
       "taskId": "1050973",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "437",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "0f2b12c8-ceaa-45ef-8c0b-3720b56f6339",
         "attempt": 1,
         "workerVersion": {
@@ -8954,7 +8954,7 @@
         },
         "scheduledEventId": "437",
         "startedEventId": "438",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -8964,7 +8964,7 @@
       "taskId": "1050975",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -8979,7 +8979,7 @@
       "taskId": "1050979",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "440",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "64fad3ae-83a2-4154-855b-6b9461b836f0",
         "historySizeBytes": "77546",
         "workerVersion": {
@@ -8995,7 +8995,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "440",
         "startedEventId": "441",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -9049,7 +9049,7 @@
       "taskId": "1050989",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "443",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "2c46c272-9032-4e61-9b31-8c18b26ccb32",
         "attempt": 1,
         "workerVersion": {
@@ -9076,7 +9076,7 @@
         },
         "scheduledEventId": "443",
         "startedEventId": "444",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -9086,7 +9086,7 @@
       "taskId": "1050991",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -9101,7 +9101,7 @@
       "taskId": "1050995",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "446",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "4e207183-5f8c-44e3-b722-cfe810b399fb",
         "historySizeBytes": "78603",
         "workerVersion": {
@@ -9117,7 +9117,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "446",
         "startedEventId": "447",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -9171,7 +9171,7 @@
       "taskId": "1051005",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "449",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "3be621e4-0754-4c32-827b-05cc1b5b9e14",
         "attempt": 1,
         "workerVersion": {
@@ -9198,7 +9198,7 @@
         },
         "scheduledEventId": "449",
         "startedEventId": "450",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -9208,7 +9208,7 @@
       "taskId": "1051007",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -9223,7 +9223,7 @@
       "taskId": "1051011",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "452",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "6afeab89-a61e-4067-9a79-e0041f0b9a28",
         "historySizeBytes": "79656",
         "workerVersion": {
@@ -9239,7 +9239,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "452",
         "startedEventId": "453",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -9293,7 +9293,7 @@
       "taskId": "1051021",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "455",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "d5a3876e-538d-414b-8a69-5d26c88fbad1",
         "attempt": 1,
         "workerVersion": {
@@ -9320,7 +9320,7 @@
         },
         "scheduledEventId": "455",
         "startedEventId": "456",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -9330,7 +9330,7 @@
       "taskId": "1051023",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -9345,7 +9345,7 @@
       "taskId": "1051027",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "458",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "35707ea4-e42a-4e0e-9933-05adba171165",
         "historySizeBytes": "80720",
         "workerVersion": {
@@ -9361,7 +9361,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "458",
         "startedEventId": "459",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -9415,7 +9415,7 @@
       "taskId": "1051037",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "461",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "32c4e188-cbb7-4211-bf37-5de1cd2b050b",
         "attempt": 1,
         "workerVersion": {
@@ -9442,7 +9442,7 @@
         },
         "scheduledEventId": "461",
         "startedEventId": "462",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -9452,7 +9452,7 @@
       "taskId": "1051039",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -9467,7 +9467,7 @@
       "taskId": "1051043",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "464",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "d4528d95-a5dc-4b6e-91a5-e0aa34e045b0",
         "historySizeBytes": "81783",
         "workerVersion": {
@@ -9483,7 +9483,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "464",
         "startedEventId": "465",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -9537,7 +9537,7 @@
       "taskId": "1051053",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "467",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "27deff66-19b0-433c-9c1f-654990c7c5c9",
         "attempt": 1,
         "workerVersion": {
@@ -9564,7 +9564,7 @@
         },
         "scheduledEventId": "467",
         "startedEventId": "468",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -9574,7 +9574,7 @@
       "taskId": "1051055",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -9589,7 +9589,7 @@
       "taskId": "1051059",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "470",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "800317b3-70dc-47e2-a959-0d41f80e88ff",
         "historySizeBytes": "82848",
         "workerVersion": {
@@ -9605,7 +9605,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "470",
         "startedEventId": "471",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -9659,7 +9659,7 @@
       "taskId": "1051069",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "473",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "c7fa4187-9460-46d5-b24f-bf94f7f70f32",
         "attempt": 1,
         "workerVersion": {
@@ -9686,7 +9686,7 @@
         },
         "scheduledEventId": "473",
         "startedEventId": "474",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -9696,7 +9696,7 @@
       "taskId": "1051071",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -9711,7 +9711,7 @@
       "taskId": "1051075",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "476",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "b91f554c-de07-40a5-ad6a-843beb4d8c16",
         "historySizeBytes": "83933",
         "workerVersion": {
@@ -9727,7 +9727,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "476",
         "startedEventId": "477",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -9781,7 +9781,7 @@
       "taskId": "1051085",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "479",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "56b713c1-f536-4471-b8f3-35944c8b8b2c",
         "attempt": 1,
         "workerVersion": {
@@ -9808,7 +9808,7 @@
         },
         "scheduledEventId": "479",
         "startedEventId": "480",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -9818,7 +9818,7 @@
       "taskId": "1051087",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -9833,7 +9833,7 @@
       "taskId": "1051091",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "482",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "6d6a999f-9ef4-4747-b297-894d53a7511a",
         "historySizeBytes": "85002",
         "workerVersion": {
@@ -9849,7 +9849,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "482",
         "startedEventId": "483",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -9903,7 +9903,7 @@
       "taskId": "1051101",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "485",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "ee8c3224-3713-43f0-9392-1f47af3069e2",
         "attempt": 1,
         "workerVersion": {
@@ -9930,7 +9930,7 @@
         },
         "scheduledEventId": "485",
         "startedEventId": "486",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -9940,7 +9940,7 @@
       "taskId": "1051103",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -9955,7 +9955,7 @@
       "taskId": "1051107",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "488",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "40be4377-97b1-4124-ac47-390a1766c386",
         "historySizeBytes": "86073",
         "workerVersion": {
@@ -9971,7 +9971,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "488",
         "startedEventId": "489",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -10025,7 +10025,7 @@
       "taskId": "1051117",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "491",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "dcc7e853-b6bf-4bc2-a9aa-b4d4d7504bb2",
         "attempt": 1,
         "workerVersion": {
@@ -10052,7 +10052,7 @@
         },
         "scheduledEventId": "491",
         "startedEventId": "492",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -10062,7 +10062,7 @@
       "taskId": "1051119",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -10077,7 +10077,7 @@
       "taskId": "1051123",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "494",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "ab6900b8-201f-48cd-90e6-0fa61e16a02b",
         "historySizeBytes": "87156",
         "workerVersion": {
@@ -10093,7 +10093,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "494",
         "startedEventId": "495",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -10147,7 +10147,7 @@
       "taskId": "1051133",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "497",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "d55214f2-5ace-4830-afd3-be9ca6ea0604",
         "attempt": 1,
         "workerVersion": {
@@ -10174,7 +10174,7 @@
         },
         "scheduledEventId": "497",
         "startedEventId": "498",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -10184,7 +10184,7 @@
       "taskId": "1051135",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -10199,7 +10199,7 @@
       "taskId": "1051139",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "500",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "3eae77c4-1b07-432c-8d98-58d6d0fa9cc8",
         "historySizeBytes": "88215",
         "workerVersion": {
@@ -10215,7 +10215,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "500",
         "startedEventId": "501",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -10269,7 +10269,7 @@
       "taskId": "1051149",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "503",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "1348385a-773f-4e3f-a64e-e39cb16cd685",
         "attempt": 1,
         "workerVersion": {
@@ -10296,7 +10296,7 @@
         },
         "scheduledEventId": "503",
         "startedEventId": "504",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -10306,7 +10306,7 @@
       "taskId": "1051151",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -10321,7 +10321,7 @@
       "taskId": "1051155",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "506",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "34ad2763-7afd-496c-bd03-286574a160f1",
         "historySizeBytes": "89276",
         "workerVersion": {
@@ -10337,7 +10337,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "506",
         "startedEventId": "507",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -10391,7 +10391,7 @@
       "taskId": "1051165",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "509",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "db160bd3-6c61-4586-ba82-f53acfcbfab6",
         "attempt": 1,
         "workerVersion": {
@@ -10418,7 +10418,7 @@
         },
         "scheduledEventId": "509",
         "startedEventId": "510",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -10428,7 +10428,7 @@
       "taskId": "1051167",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -10443,7 +10443,7 @@
       "taskId": "1051171",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "512",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "ffa08471-5241-4921-935a-c2bfb2556c58",
         "historySizeBytes": "90351",
         "workerVersion": {
@@ -10459,7 +10459,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "512",
         "startedEventId": "513",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },
@@ -10513,7 +10513,7 @@
       "taskId": "1051181",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "515",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "83442cf1-0b96-42e9-87c1-0e7d739f4e50",
         "attempt": 1,
         "workerVersion": {
@@ -10540,7 +10540,7 @@
         },
         "scheduledEventId": "515",
         "startedEventId": "516",
-        "identity": "15987@MacBook-Pro-94.local@"
+        "identity": "seed-worker"
       }
     },
     {
@@ -10550,7 +10550,7 @@
       "taskId": "1051183",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "MacBook-Pro-94.local:29d34f19-79c7-4317-9705-e599273cc9ef",
+          "name": "seed-worker:29d34f19-79c7-4317-9705-e599273cc9ef",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "seed"
         },
@@ -10565,7 +10565,7 @@
       "taskId": "1051187",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "518",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "aac89ec2-ea70-479e-8b75-33077630b182",
         "historySizeBytes": "91411",
         "workerVersion": {
@@ -10581,7 +10581,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "518",
         "startedEventId": "519",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },

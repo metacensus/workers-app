@@ -16,7 +16,7 @@ func TestApp_Validate(t *testing.T) {
 		name string
 		cfg  *workers.Config
 	}{
-		{name: "success - staging", cfg: &workers.Config{Environment: pb.Environment_ENVIRONMENT_STAGING, TemporalNamespace: "app-staging", TaskQueue: "seed"}},
+		{name: "success - staging", cfg: &workers.Config{Environment: pb.Environment_ENVIRONMENT_STAGING, TemporalNamespace: "app-staging"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

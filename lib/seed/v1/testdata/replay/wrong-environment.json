@@ -28,7 +28,7 @@
         "workflowRunTimeout": "0s",
         "workflowTaskTimeout": "10s",
         "originalExecutionRunId": "01a271f3-8f89-7153-a9ab-d561a9860768",
-        "identity": "16975@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "firstExecutionRunId": "01a271f3-8f89-7153-a9ab-d561a9860768",
         "attempt": 1,
         "firstWorkflowTaskBackoff": "0s",
@@ -57,7 +57,7 @@
       "taskId": "1048629",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "2",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "requestId": "b7dc62cd-86c4-4cd3-92dd-377126848a79",
         "historySizeBytes": "742",
         "workerVersion": {
@@ -73,7 +73,7 @@
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "2",
         "startedEventId": "3",
-        "identity": "15987@MacBook-Pro-94.local@",
+        "identity": "seed-worker",
         "workerVersion": {
           "buildId": "5d086bd3dca56519fd9462fd8778e726"
         },

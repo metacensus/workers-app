@@ -19,8 +19,9 @@ option go_package = "github.com/metacensus/workers-app/gen/seed/v1;seedv1";
 // Error types: Seed.WrongEnvironment, Seed.UnknownDataset, Seed.UnknownKey,
 // Seed.Invalid (the API's 400) and Seed.Conflict (the API's 409: an email
 // held under a key the seed secret no longer derives) are non-retryable;
-// Seed.Unavailable (a 5xx or no answer) is retryable. A 401 signs in again
-// inside the activity once before it fails.
+// Seed.Unavailable (a 5xx or no answer) is retried, ten attempts over about
+// five minutes, before it fails the load. A 401 signs in again inside the
+// activity once before it fails.
 //
 // Comparanda's run results join as a child after papers once
 // library-api#233 serves their routes (strategy#974).
@@ -83,6 +84,10 @@ service Seed {
     option (temporal.v1.activity) = {
       name: "seed.v1.IndexDataset"
       start_to_close_timeout: {seconds: 30}
+      retry_policy: {
+        max_attempts: 10
+        max_interval: {seconds: 60}
+      }
     };
   }
 
@@ -92,6 +97,10 @@ service Seed {
     option (temporal.v1.activity) = {
       name: "seed.v1.EnsureUser"
       start_to_close_timeout: {seconds: 60}
+      retry_policy: {
+        max_attempts: 10
+        max_interval: {seconds: 60}
+      }
     };
   }
 
@@ -102,6 +111,10 @@ service Seed {
     option (temporal.v1.activity) = {
       name: "seed.v1.EnsureTopic"
       start_to_close_timeout: {seconds: 60}
+      retry_policy: {
+        max_attempts: 10
+        max_interval: {seconds: 60}
+      }
     };
   }
 
@@ -112,6 +125,10 @@ service Seed {
     option (temporal.v1.activity) = {
       name: "seed.v1.EnsurePublication"
       start_to_close_timeout: {seconds: 120}
+      retry_policy: {
+        max_attempts: 10
+        max_interval: {seconds: 60}
+      }
     };
   }
 
@@ -121,6 +138,10 @@ service Seed {
     option (temporal.v1.activity) = {
       name: "seed.v1.EnsurePaper"
       start_to_close_timeout: {seconds: 60}
+      retry_policy: {
+        max_attempts: 10
+        max_interval: {seconds: 60}
+      }
     };
   }
 
@@ -131,6 +152,10 @@ service Seed {
     option (temporal.v1.activity) = {
       name: "seed.v1.EnsureProp"
       start_to_close_timeout: {seconds: 60}
+      retry_policy: {
+        max_attempts: 10
+        max_interval: {seconds: 60}
+      }
     };
   }
 
@@ -140,6 +165,10 @@ service Seed {
     option (temporal.v1.activity) = {
       name: "seed.v1.SetVote"
       start_to_close_timeout: {seconds: 60}
+      retry_policy: {
+        max_attempts: 10
+        max_interval: {seconds: 60}
+      }
     };
   }
 }
