@@ -220,7 +220,7 @@ type ComparandaResults struct {
 	// The dataset key of the topic; its author records the runs. A topic the
 	// load does not write fails it before any write.
 	Topic string `protobuf:"bytes,2,opt,name=topic,proto3" json:"topic,omitempty"`
-	// Each run's name, the label people know it by ("DPYD extraction c23"), by
+	// Each run's name, the label people know the extraction by, matched to
 	// its folder in the archive. A folder it names is recorded under that
 	// name; any other under its manifest's run_name, else its run_id. A name
 	// the topic's author has not recorded makes a new run, so a reload under a

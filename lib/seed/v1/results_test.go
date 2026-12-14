@@ -26,7 +26,7 @@ import (
 const (
 	resKey   = "release/runs.zip"
 	resRun   = "run-a"
-	resPaper = "Synthetic_2019_30348537"
+	resPaper = "Synthetic_2019_12345678"
 	resRunID = "run:a"
 )
 
@@ -146,7 +146,7 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 	paper := func(t *testing.T, m *seedv1.MockClient) {
 		actLogin(t, m, "dana", actToken("dana"))
 		m.EXPECT().CreatePublication(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.PublicationCreateRequest) bool {
-			return req.GetIdentifier().GetValue() == "30348537"
+			return req.GetIdentifier().GetValue() == "12345678"
 		})).Return(&v1.Publication{Id: actPubID, Recorded: timestamppb.New(actNow.Add(-time.Hour))}, nil).Once()
 		m.EXPECT().ListPapers(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.PaperList{Items: []*v1.PaperSigned{actPaperSigned(actPaperID, actPubID)}}, nil).Once()
 	}
@@ -374,6 +374,11 @@ func TestActivities_EnsureComparandaRun_CreatesNameTheirTopicAndRun(t *testing.T
 	m.EXPECT().ListRuns(mock.Anything, tok, mock.Anything).Return(&v1.RunList{}, nil).Once()
 	m.EXPECT().CreateRun(mock.Anything, tok, mock.Anything).RunAndReturn(func(_ context.Context, _ string, r *v1.RunCreateRequest) (*v1.Run, error) {
 		check("run", r.GetTopicId(), "", false)
+		for _, p := range r.GetPapers() {
+			if p.GetPublicationFileId() != "" {
+				got = append(got, "run: publicationFileId is "+p.GetPublicationFileId()+" without a files archive")
+			}
+		}
 		return &v1.Run{Id: resRunID}, nil
 	}).Once()
 	m.EXPECT().ListVocabularies(mock.Anything, tok, mock.Anything).Return(&v1.VocabularyList{}, nil).Once()
@@ -610,14 +615,24 @@ func (a *countingArchives) Get(ctx context.Context, key string) ([]byte, error) 
 // TestActivities_ArchivesReadOnce holds that a run's results and files
 // archives stay held between activities, so each is read once.
 func TestActivities_ArchivesReadOnce(t *testing.T) {
-	archives := &countingArchives{keyedArchives: keyedArchives{resKey: resZip(t), resFilesKey: filesZip(t, map[string][]byte{"run-a/x.pdf": resPDF})}, reads: map[string]int{}}
+	const thirdKey = "release/third.zip"
+	archives := &countingArchives{keyedArchives: keyedArchives{resKey: resZip(t), resFilesKey: filesZip(t, map[string][]byte{"run-a/x.pdf": resPDF}), thirdKey: resZip(t)}, reads: map[string]int{}}
 	a := resActivities(t, seedv1.NewMockClient(t), archives)
+	index := func(key string) {
+		_, _ = a.IndexComparandaResults(context.Background(), &pb.IndexComparandaResultsInput{Key: key})
+	}
 	for range 3 {
-		for _, key := range []string{resKey, resFilesKey} {
-			_, _ = a.IndexComparandaResults(context.Background(), &pb.IndexComparandaResultsInput{Key: key})
-		}
+		index(resKey)
+		index(resFilesKey)
 	}
 	if archives.reads[resKey] != 1 || archives.reads[resFilesKey] != 1 {
 		t.Errorf("reads = %v, want each key once", archives.reads)
+	}
+	// A third key evicts the least recently opened; the other stays held.
+	index(thirdKey)
+	index(resFilesKey)
+	index(resKey)
+	if archives.reads[thirdKey] != 1 || archives.reads[resFilesKey] != 1 || archives.reads[resKey] != 2 {
+		t.Errorf("reads after a third key = %v, want the evicted key read again and the held ones not", archives.reads)
 	}
 }

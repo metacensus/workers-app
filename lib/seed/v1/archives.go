@@ -95,7 +95,10 @@ func (c *archiveCache) open(ctx context.Context, key string) (*zip.Reader, error
 		}
 	}
 	if len(c.held) >= archiveSlots {
-		c.held = c.held[1:] // let the oldest go before the next is read
+		// Clear the slot so the backing array no longer reaches the oldest,
+		// letting it go before the next is read.
+		c.held[0] = heldArchive{}
+		c.held = c.held[1:]
 	}
 	b, err := c.archives.Get(ctx, key)
 	if err != nil {

@@ -17,8 +17,8 @@ const (
 	  {"key": "dana", "content": {"name": "Dana (simulated)", "email": "dana@example.org"}},
 	  {"key": "omar", "content": {"name": "Omar (simulated)", "email": "omar@example.org"}}]`
 	topicsJSON = `[{"key": "dpyd", "author": "dana", "content": {"name": "DPYD"}}]`
-	pubsJSON   = `[{"key": "henricks", "doi": "10.1016/x", "pmid": "30348537"}]`
-	papersJSON = `[{"key": "henricks-in-dpyd", "author": "dana", "topic": "dpyd", "publication": "henricks"}]`
+	pubsJSON   = `[{"key": "pub-a", "doi": "10.1016/x", "pmid": "12345678"}]`
+	papersJSON = `[{"key": "pub-a-in-dpyd", "author": "dana", "topic": "dpyd", "publication": "pub-a"}]`
 	propsJSON  = `[{"key": "genotype", "author": "dana", "topic": "dpyd", "content": {"type": "Statement", "description": "Genotype first."}}]`
 	votesJSON  = `[{"key": "omar-on-genotype", "voter": "omar", "topic": "dpyd", "prop": "genotype", "content": {"position": "For"}}]`
 )
@@ -82,12 +82,12 @@ func TestDatasets_Get(t *testing.T) {
 		{name: "error - user email is a real domain", version: "v1.0.0", files: with(map[string]string{"users.json": `[{"key":"dana","content":{"name":"D","email":"dana@gmail.com"}},{"key":"omar","content":{"name":"O","email":"o@example.org"}}]`}), wantErr: ErrInvalid, wantMsg: []string{"example.org"}},
 		{name: "error - user email only ends in the domain", version: "v1.0.0", files: with(map[string]string{"users.json": `[{"key":"dana","content":{"name":"D","email":"dana@notexample.org"}},{"key":"omar","content":{"name":"O","email":"o@example.org"}}]`}), wantErr: ErrInvalid, wantMsg: []string{"example.org"}},
 		{name: "error - topic lacks a name", version: "v1.0.0", files: with(map[string]string{"topics.json": `[{"key":"dpyd","author":"dana","content":{}}]`}), wantErr: ErrInvalid, wantMsg: []string{"needs a name"}},
-		{name: "error - publication has neither doi nor pmid", version: "v1.0.0", files: with(map[string]string{"publications.json": `[{"key":"henricks"}]`}), wantErr: ErrInvalid, wantMsg: []string{"doi or a pmid"}},
+		{name: "error - publication has neither doi nor pmid", version: "v1.0.0", files: with(map[string]string{"publications.json": `[{"key":"pub-a"}]`}), wantErr: ErrInvalid, wantMsg: []string{"doi or a pmid"}},
 		{name: "error - a TopicQuestion's author is not its topic's", version: "v1.0.0", files: with(map[string]string{"props.json": `[{"key":"q","author":"omar","topic":"dpyd","content":{"type":"TopicQuestion","description":"Q?"}}]`, "votes.json": ""}), wantErr: ErrInvalid, wantMsg: []string{"props.json", `"q"`, `"dana"`}},
-		{name: "error - no paper includes a publication", version: "v1.0.0", files: with(map[string]string{"publications.json": `[{"key":"henricks","pmid":"30348537"},{"key":"orphan","pmid":"1"}]`}), wantErr: ErrInvalid, wantMsg: []string{"publications.json", `"orphan"`}},
+		{name: "error - no paper includes a publication", version: "v1.0.0", files: with(map[string]string{"publications.json": `[{"key":"pub-a","pmid":"12345678"},{"key":"orphan","pmid":"1"}]`}), wantErr: ErrInvalid, wantMsg: []string{"publications.json", `"orphan"`}},
 		{name: "error - a citation ends past its prop's description", version: "v1.0.0", files: with(map[string]string{"votes.json": `[{"key":"v","voter":"omar","topic":"dpyd","prop":"genotype","content":{"position":"For","citations":[{"start":0,"end":16}]}}]`}), wantErr: ErrInvalid, wantMsg: []string{"votes.json", `"v"`, "[0,16)"}},
 		{name: "error - a citation is empty", version: "v1.0.0", files: with(map[string]string{"votes.json": `[{"key":"v","voter":"omar","topic":"dpyd","prop":"genotype","content":{"position":"Against","citations":[{"start":3,"end":3}]}}]`}), wantErr: ErrInvalid, wantMsg: []string{"[3,3)"}},
-		{name: "error - pmid is not digits", version: "v1.0.0", files: with(map[string]string{"publications.json": `[{"key":"henricks","pmid":"PMC123"}]`}), wantErr: ErrInvalid, wantMsg: []string{"digits"}},
+		{name: "error - pmid is not digits", version: "v1.0.0", files: with(map[string]string{"publications.json": `[{"key":"pub-a","pmid":"PMC123"}]`}), wantErr: ErrInvalid, wantMsg: []string{"digits"}},
 		{name: "error - prop type unspecified", version: "v1.0.0", files: with(map[string]string{"props.json": `[{"key":"genotype","author":"dana","topic":"dpyd","content":{"description":"d"}}]`}), wantErr: ErrInvalid, wantMsg: []string{"type and a description"}},
 		{name: "error - prop has no description", version: "v1.0.0", files: with(map[string]string{"props.json": `[{"key":"genotype","author":"dana","topic":"dpyd","content":{"type":"Statement"}}]`}), wantErr: ErrInvalid, wantMsg: []string{"type and a description"}},
 		{name: "error - prop sets topicId", version: "v1.0.0", files: with(map[string]string{"props.json": `[{"key":"genotype","author":"dana","topic":"dpyd","content":{"type":"Statement","description":"d","topicId":"topic:1"}}]`}), wantErr: ErrInvalid, wantMsg: []string{"topicId"}},
@@ -109,10 +109,10 @@ func TestDatasets_Get(t *testing.T) {
 			if len(d.Topics) != 1 || d.Topics[0].Author != "dana" || d.Topics[0].Content.GetName() != "DPYD" {
 				t.Errorf("topics = %+v", d.Topics)
 			}
-			if len(d.Publications) != 1 || d.Publications[0].DOI != "10.1016/x" || d.Publications[0].PMID != "30348537" {
+			if len(d.Publications) != 1 || d.Publications[0].DOI != "10.1016/x" || d.Publications[0].PMID != "12345678" {
 				t.Errorf("publications = %+v", d.Publications)
 			}
-			if len(d.Papers) != 1 || d.Papers[0].Publication != "henricks" {
+			if len(d.Papers) != 1 || d.Papers[0].Publication != "pub-a" {
 				t.Errorf("papers = %+v", d.Papers)
 			}
 			if len(d.Props) != 1 || d.Props[0].Content.GetDescription() != "Genotype first." {
@@ -171,7 +171,7 @@ func TestDatasets_Get_caches(t *testing.T) {
 
 // reviewFiles is a dataset whose members depend on one another: dpyd is dana's
 // and tpmt omar's; "shared" is included by a paper of ravi's on dpyd and one
-// of lee's on tpmt; henricks only by dana's paper; kim only votes.
+// of lee's on tpmt; pub-a only by dana's paper; kim only votes.
 func reviewFiles() map[string]string {
 	user := func(key string) string {
 		return `{"key": "` + key + `", "content": {"name": "` + key + `", "email": "` + key + `@example.org"}}`
@@ -182,11 +182,11 @@ func reviewFiles() map[string]string {
 		  {"key": "dpyd", "author": "dana", "content": {"name": "DPYD"}},
 		  {"key": "tpmt", "author": "omar", "content": {"name": "TPMT"}}]`,
 		"publications.json": `[
-		  {"key": "henricks", "doi": "10.1016/x"},
+		  {"key": "pub-a", "doi": "10.1016/x"},
 		  {"key": "shared", "pmid": "1"},
 		  {"key": "tpmt-only", "pmid": "2"}]`,
 		"papers.json": `[
-		  {"key": "henricks-in-dpyd", "author": "dana", "topic": "dpyd", "publication": "henricks"},
+		  {"key": "pub-a-in-dpyd", "author": "dana", "topic": "dpyd", "publication": "pub-a"},
 		  {"key": "shared-in-dpyd", "author": "ravi", "topic": "dpyd", "publication": "shared"},
 		  {"key": "shared-in-tpmt", "author": "lee", "topic": "tpmt", "publication": "shared"},
 		  {"key": "only-in-tpmt", "author": "lee", "topic": "tpmt", "publication": "tpmt-only"}]`,
@@ -208,8 +208,8 @@ func TestDataset_Index(t *testing.T) {
 	all := want{
 		users:        []string{"dana", "omar", "lee", "ravi", "kim"},
 		topics:       []string{"dpyd", "tpmt"},
-		publications: []string{"henricks:dana", "shared:ravi", "tpmt-only:lee"},
-		papers:       []string{"henricks-in-dpyd", "shared-in-dpyd", "shared-in-tpmt", "only-in-tpmt"},
+		publications: []string{"pub-a:dana", "shared:ravi", "tpmt-only:lee"},
+		papers:       []string{"pub-a-in-dpyd", "shared-in-dpyd", "shared-in-tpmt", "only-in-tpmt"},
 		props:        []string{"genotype", "dosing"},
 		votes:        []string{"omar-on-genotype", "lee-on-genotype", "dana-on-dosing", "kim-on-dosing"},
 	}
@@ -237,7 +237,7 @@ func TestDataset_Index(t *testing.T) {
 				papers:       []string{"shared-in-tpmt", "only-in-tpmt"}, props: []string{"dosing"},
 				votes: []string{"kim-on-dosing"},
 				excluded: []string{
-					"user/dana", "topic/dpyd", "publication/henricks", "paper/henricks-in-dpyd", "paper/shared-in-dpyd",
+					"user/dana", "topic/dpyd", "publication/pub-a", "paper/pub-a-in-dpyd", "paper/shared-in-dpyd",
 					"prop/genotype", "vote/omar-on-genotype", "vote/lee-on-genotype", "vote/dana-on-dosing",
 				},
 			},
@@ -246,8 +246,8 @@ func TestDataset_Index(t *testing.T) {
 			name: "success - a paper author moves the publication to the next kept paper's author", files: reviewFiles(), exclude: []string{"ravi"},
 			want: want{
 				users: []string{"dana", "omar", "lee", "kim"}, topics: all.topics,
-				publications: []string{"henricks:dana", "shared:lee", "tpmt-only:lee"},
-				papers:       []string{"henricks-in-dpyd", "shared-in-tpmt", "only-in-tpmt"}, props: all.props, votes: all.votes,
+				publications: []string{"pub-a:dana", "shared:lee", "tpmt-only:lee"},
+				papers:       []string{"pub-a-in-dpyd", "shared-in-tpmt", "only-in-tpmt"}, props: all.props, votes: all.votes,
 				excluded: []string{"user/ravi", "paper/shared-in-dpyd"},
 			},
 		},
@@ -255,8 +255,8 @@ func TestDataset_Index(t *testing.T) {
 			name: "success - an author of a topic, a paper and a vote drops all three", files: reviewFiles(), exclude: []string{"omar"},
 			want: want{
 				users: []string{"dana", "lee", "ravi", "kim"}, topics: []string{"dpyd"},
-				publications: []string{"henricks:dana", "shared:ravi"},
-				papers:       []string{"henricks-in-dpyd", "shared-in-dpyd"}, props: []string{"genotype"},
+				publications: []string{"pub-a:dana", "shared:ravi"},
+				papers:       []string{"pub-a-in-dpyd", "shared-in-dpyd"}, props: []string{"genotype"},
 				votes: []string{"lee-on-genotype"},
 				excluded: []string{
 					"user/omar", "topic/tpmt", "publication/tpmt-only", "paper/shared-in-tpmt", "paper/only-in-tpmt",
@@ -350,8 +350,8 @@ func TestDataset_User(t *testing.T) {
 	}{
 		{name: "success - user", lookup: func(k string) (string, error) { u, err := d.User(k); return u.Key, err }, key: "omar", want: "omar"},
 		{name: "success - topic", lookup: func(k string) (string, error) { u, err := d.Topic(k); return u.Key, err }, key: "dpyd", want: "dpyd"},
-		{name: "success - publication", lookup: func(k string) (string, error) { u, err := d.Publication(k); return u.Key, err }, key: "henricks", want: "henricks"},
-		{name: "success - paper", lookup: func(k string) (string, error) { u, err := d.Paper(k); return u.Key, err }, key: "henricks-in-dpyd", want: "henricks-in-dpyd"},
+		{name: "success - publication", lookup: func(k string) (string, error) { u, err := d.Publication(k); return u.Key, err }, key: "pub-a", want: "pub-a"},
+		{name: "success - paper", lookup: func(k string) (string, error) { u, err := d.Paper(k); return u.Key, err }, key: "pub-a-in-dpyd", want: "pub-a-in-dpyd"},
 		{name: "success - prop", lookup: func(k string) (string, error) { u, err := d.Prop(k); return u.Key, err }, key: "genotype", want: "genotype"},
 		{name: "success - vote", lookup: func(k string) (string, error) { u, err := d.Vote(k); return u.Key, err }, key: "omar-on-genotype", want: "omar-on-genotype"},
 		{name: "error - unknown user", lookup: func(k string) (string, error) { u, err := d.User(k); return u.Key, err }, key: "nobody", wantMsg: "user"},

@@ -28,8 +28,8 @@ const (
 	actOrigin     = "https://app.metacensus.example"
 
 	actTopicID = "topic:dpyd"
-	actPubID   = "publication:henricks"
-	actPaperID = "paper:henricks-in-dpyd"
+	actPubID   = "publication:pub-a"
+	actPaperID = "paper:pub-a-in-dpyd"
 	actPropID  = "prop:genotype"
 )
 
@@ -46,9 +46,9 @@ var actFS = fstest.MapFS{
 	  {"key": "omar", "content": {"name": "Omar (simulated)", "email": "omar@example.org"}}]`)},
 	actDataset + "/topics.json": {Data: []byte(`[
 	  {"key": "dpyd", "author": "dana", "content": {"name": "DPYD", "description": "Dose and toxicity."}}]`)},
-	actDataset + "/publications.json": {Data: []byte(`[{"key": "henricks", "doi": "10.1016/x", "pmid": "30348537"}]`)},
+	actDataset + "/publications.json": {Data: []byte(`[{"key": "pub-a", "doi": "10.1016/x", "pmid": "12345678"}]`)},
 	actDataset + "/papers.json": {Data: []byte(`[
-	  {"key": "henricks-in-dpyd", "author": "dana", "topic": "dpyd", "publication": "henricks"}]`)},
+	  {"key": "pub-a-in-dpyd", "author": "dana", "topic": "dpyd", "publication": "pub-a"}]`)},
 	actDataset + "/props.json": {Data: []byte(`[
 	  {"key": "genotype", "author": "dana", "topic": "dpyd", "content": {"type": "Statement", "description": "Genotype first."}}]`)},
 	actDataset + "/votes.json": {Data: []byte(`[
@@ -56,7 +56,7 @@ var actFS = fstest.MapFS{
 
 	actBadDataset + "/users.json": {Data: []byte(`not json`)},
 
-	actNoUsers + "/publications.json": {Data: []byte(`[{"key": "henricks", "doi": "10.1016/x", "pmid": "30348537"}]`)},
+	actNoUsers + "/publications.json": {Data: []byte(`[{"key": "pub-a", "doi": "10.1016/x", "pmid": "12345678"}]`)},
 }
 
 // The API's failures, as the HTTP client reports them.
@@ -327,8 +327,8 @@ func TestActivities_IndexDataset(t *testing.T) {
 			want: &pb.DatasetIndex{
 				Users:        []string{"dana", "omar"},
 				Topics:       []string{"dpyd"},
-				Publications: []*pb.PublicationEntry{{Key: "henricks", AsUser: "dana"}},
-				Papers:       []*pb.PaperEntry{{Key: "henricks-in-dpyd", Topic: "dpyd", Publication: "henricks"}},
+				Publications: []*pb.PublicationEntry{{Key: "pub-a", AsUser: "dana"}},
+				Papers:       []*pb.PaperEntry{{Key: "pub-a-in-dpyd", Topic: "dpyd", Publication: "pub-a"}},
 				Props:        []*pb.PropEntry{{Key: "genotype", Topic: "dpyd"}},
 				Votes:        []*pb.VoteEntry{{Key: "omar-on-genotype", Topic: "dpyd", Prop: "genotype"}},
 			},
@@ -338,8 +338,8 @@ func TestActivities_IndexDataset(t *testing.T) {
 			want: &pb.DatasetIndex{
 				Users:        []string{"dana"},
 				Topics:       []string{"dpyd"},
-				Publications: []*pb.PublicationEntry{{Key: "henricks", AsUser: "dana"}},
-				Papers:       []*pb.PaperEntry{{Key: "henricks-in-dpyd", Topic: "dpyd", Publication: "henricks"}},
+				Publications: []*pb.PublicationEntry{{Key: "pub-a", AsUser: "dana"}},
+				Papers:       []*pb.PaperEntry{{Key: "pub-a-in-dpyd", Topic: "dpyd", Publication: "pub-a"}},
 				Props:        []*pb.PropEntry{{Key: "genotype", Topic: "dpyd"}},
 				Excluded: []*pb.Ensured{
 					{Key: "user/omar", Outcome: pb.Outcome_OUTCOME_EXCLUDED},
@@ -535,7 +535,7 @@ func TestActivities_EnsurePublication(t *testing.T) {
 	login := func(t *testing.T, m *seedv1.MockClient) { actLogin(t, m, "dana", actToken("dana")) }
 	createPublication := func(m *seedv1.MockClient, result *v1.Publication, err error) {
 		m.EXPECT().CreatePublication(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.PublicationCreateRequest) bool {
-			return req.GetIdentifier().GetScheme() == v1.Identifier_Pmid && req.GetIdentifier().GetValue() == "30348537"
+			return req.GetIdentifier().GetScheme() == v1.Identifier_Pmid && req.GetIdentifier().GetValue() == "12345678"
 		})).Return(result, err).Once()
 	}
 	recordedAt := func(at time.Time) *v1.Publication {
@@ -543,70 +543,70 @@ func TestActivities_EnsurePublication(t *testing.T) {
 	}
 
 	tests := []actCase{
-		{name: "error - unknown dataset", call: actEnsurePublication("v9.9.9", "henricks", "dana"), wantErr: seed.ErrTypeUnknownDataset},
+		{name: "error - unknown dataset", call: actEnsurePublication("v9.9.9", "pub-a", "dana"), wantErr: seed.ErrTypeUnknownDataset},
 		{name: "error - unknown key", call: actEnsurePublication(actDataset, "nobody", "dana"), wantErr: seed.ErrTypeUnknownKey},
-		{name: "error - no user to sign in as", call: actEnsurePublication(actDataset, "henricks", ""), wantErr: seed.ErrTypeInvalid},
-		{name: "error - user to sign in as is not the dataset's", call: actEnsurePublication(actDataset, "henricks", "nobody"), wantErr: seed.ErrTypeInvalid},
-		{name: "error - dataset has no user to sign in as", call: actEnsurePublication(actNoUsers, "henricks", "dana"), wantErr: seed.ErrTypeInvalid},
+		{name: "error - no user to sign in as", call: actEnsurePublication(actDataset, "pub-a", ""), wantErr: seed.ErrTypeInvalid},
+		{name: "error - user to sign in as is not the dataset's", call: actEnsurePublication(actDataset, "pub-a", "nobody"), wantErr: seed.ErrTypeInvalid},
+		{name: "error - dataset has no user to sign in as", call: actEnsurePublication(actNoUsers, "pub-a", "dana"), wantErr: seed.ErrTypeInvalid},
 		{
-			name: "success - signed in as the user the input names", call: actEnsurePublication(actDataset, "henricks", "omar"),
+			name: "success - signed in as the user the input names", call: actEnsurePublication(actDataset, "pub-a", "omar"),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				actLogin(t, m, "omar", actToken("omar"))
 				m.EXPECT().CreatePublication(mock.Anything, actToken("omar"), mock.MatchedBy(func(req *v1.PublicationCreateRequest) bool {
-					return req.GetIdentifier().GetScheme() == v1.Identifier_Pmid && req.GetIdentifier().GetValue() == "30348537"
+					return req.GetIdentifier().GetScheme() == v1.Identifier_Pmid && req.GetIdentifier().GetValue() == "12345678"
 				})).Return(recordedAt(actNow), nil).Once()
 			},
-			want: actCreated("publication", "henricks", actPubID),
+			want: actCreated("publication", "pub-a", actPubID),
 		},
 		{
-			name: "success - recorded by this call", call: actEnsurePublication(actDataset, "henricks", "dana"),
+			name: "success - recorded by this call", call: actEnsurePublication(actDataset, "pub-a", "dana"),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				login(t, m)
 				createPublication(m, recordedAt(actNow), nil)
 			},
-			want: actCreated("publication", "henricks", actPubID),
+			want: actCreated("publication", "pub-a", actPubID),
 		},
 		{
-			name: "success - recorded by an API clock 5 seconds behind", call: actEnsurePublication(actDataset, "henricks", "dana"),
+			name: "success - recorded by an API clock 5 seconds behind", call: actEnsurePublication(actDataset, "pub-a", "dana"),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				login(t, m)
 				createPublication(m, recordedAt(actNow.Add(-5*time.Second)), nil)
 			},
-			want: actCreated("publication", "henricks", actPubID),
+			want: actCreated("publication", "pub-a", actPubID),
 		},
 		{
-			name: "success - recorded just beyond the clock allowance", call: actEnsurePublication(actDataset, "henricks", "dana"),
+			name: "success - recorded just beyond the clock allowance", call: actEnsurePublication(actDataset, "pub-a", "dana"),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				login(t, m)
 				createPublication(m, recordedAt(actNow.Add(-5*time.Second-time.Millisecond)), nil)
 			},
-			want: actFound("publication", "henricks", actPubID),
+			want: actFound("publication", "pub-a", actPubID),
 		},
 		{
-			name: "success - recorded by an earlier run", call: actEnsurePublication(actDataset, "henricks", "dana"),
+			name: "success - recorded by an earlier run", call: actEnsurePublication(actDataset, "pub-a", "dana"),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				login(t, m)
 				createPublication(m, recordedAt(actNow.Add(-time.Hour)), nil)
 			},
-			want: actFound("publication", "henricks", actPubID),
+			want: actFound("publication", "pub-a", actPubID),
 		},
 		{
-			name: "success - no recorded time reads as found", call: actEnsurePublication(actDataset, "henricks", "dana"),
+			name: "success - no recorded time reads as found", call: actEnsurePublication(actDataset, "pub-a", "dana"),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				login(t, m)
 				createPublication(m, &v1.Publication{Id: actPubID}, nil)
 			},
-			want: actFound("publication", "henricks", actPubID),
+			want: actFound("publication", "pub-a", actPubID),
 		},
 		{
-			name: "error - sign-in unavailable", call: actEnsurePublication(actDataset, "henricks", "dana"),
+			name: "error - sign-in unavailable", call: actEnsurePublication(actDataset, "pub-a", "dana"),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				m.EXPECT().Login(mock.Anything, actLoginRequest(t, "dana")).Return(nil, errAPIDown).Once()
 			},
 			wantErr: seed.ErrTypeUnavailable,
 		},
 		{
-			name: "error - provider does not know the publication", call: actEnsurePublication(actDataset, "henricks", "dana"),
+			name: "error - provider does not know the publication", call: actEnsurePublication(actDataset, "pub-a", "dana"),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				login(t, m)
 				createPublication(m, nil, errAPINotFound)
@@ -614,7 +614,7 @@ func TestActivities_EnsurePublication(t *testing.T) {
 			wantErr: seed.ErrTypeInvalid,
 		},
 		{
-			name: "error - DOI and PMID name different works", call: actEnsurePublication(actDataset, "henricks", "dana"),
+			name: "error - DOI and PMID name different works", call: actEnsurePublication(actDataset, "pub-a", "dana"),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				login(t, m)
 				createPublication(m, nil, errAPIInvalid)
@@ -622,7 +622,7 @@ func TestActivities_EnsurePublication(t *testing.T) {
 			wantErr: seed.ErrTypeInvalid,
 		},
 		{
-			name: "error - create unavailable", call: actEnsurePublication(actDataset, "henricks", "dana"),
+			name: "error - create unavailable", call: actEnsurePublication(actDataset, "pub-a", "dana"),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				login(t, m)
 				createPublication(m, nil, errAPIDown)
@@ -649,22 +649,22 @@ func TestActivities_EnsurePaper(t *testing.T) {
 	}
 
 	tests := []actCase{
-		{name: "error - unknown dataset", call: actEnsurePaper("v9.9.9", "henricks-in-dpyd", actTopicID, actPubID), wantErr: seed.ErrTypeUnknownDataset},
+		{name: "error - unknown dataset", call: actEnsurePaper("v9.9.9", "pub-a-in-dpyd", actTopicID, actPubID), wantErr: seed.ErrTypeUnknownDataset},
 		{name: "error - unknown key", call: actEnsurePaper(actDataset, "nobody", actTopicID, actPubID), wantErr: seed.ErrTypeUnknownKey},
-		{name: "error - no topic id", call: actEnsurePaper(actDataset, "henricks-in-dpyd", "", actPubID), wantErr: seed.ErrTypeInvalid},
-		{name: "error - no publication id", call: actEnsurePaper(actDataset, "henricks-in-dpyd", actTopicID, ""), wantErr: seed.ErrTypeInvalid},
+		{name: "error - no topic id", call: actEnsurePaper(actDataset, "pub-a-in-dpyd", "", actPubID), wantErr: seed.ErrTypeInvalid},
+		{name: "error - no publication id", call: actEnsurePaper(actDataset, "pub-a-in-dpyd", actTopicID, ""), wantErr: seed.ErrTypeInvalid},
 		{
-			name: "success - paper already there", call: actEnsurePaper(actDataset, "henricks-in-dpyd", actTopicID, actPubID),
+			name: "success - paper already there", call: actEnsurePaper(actDataset, "pub-a-in-dpyd", actTopicID, actPubID),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				login(t, m)
 				removed := actPaperSigned("paper:removed", actPubID)
 				removed.Removal = actRemoved
 				listPapers(m, actPaperSigned("paper:other", "publication:other"), removed, actPaperSigned(actPaperID, actPubID))
 			},
-			want: actFound("paper", "henricks-in-dpyd", actPaperID),
+			want: actFound("paper", "pub-a-in-dpyd", actPaperID),
 		},
 		{
-			name: "success - creates the paper when no record matches", call: actEnsurePaper(actDataset, "henricks-in-dpyd", actTopicID, actPubID),
+			name: "success - creates the paper when no record matches", call: actEnsurePaper(actDataset, "pub-a-in-dpyd", actTopicID, actPubID),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				login(t, m)
 				removed := actPaperSigned("paper:removed", actPubID)
@@ -672,17 +672,17 @@ func TestActivities_EnsurePaper(t *testing.T) {
 				listPapers(m, actPaperSigned("paper:other", "publication:other"), removed)
 				createPaper(t, m, &v1.PaperSigned{Id: actPaperID}, nil)
 			},
-			want: actCreated("paper", "henricks-in-dpyd", actPaperID),
+			want: actCreated("paper", "pub-a-in-dpyd", actPaperID),
 		},
 		{
-			name: "error - sign-in unavailable", call: actEnsurePaper(actDataset, "henricks-in-dpyd", actTopicID, actPubID),
+			name: "error - sign-in unavailable", call: actEnsurePaper(actDataset, "pub-a-in-dpyd", actTopicID, actPubID),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				m.EXPECT().Login(mock.Anything, actLoginRequest(t, "dana")).Return(nil, errAPIDown).Once()
 			},
 			wantErr: seed.ErrTypeUnavailable,
 		},
 		{
-			name: "error - list unavailable", call: actEnsurePaper(actDataset, "henricks-in-dpyd", actTopicID, actPubID),
+			name: "error - list unavailable", call: actEnsurePaper(actDataset, "pub-a-in-dpyd", actTopicID, actPubID),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				login(t, m)
 				m.EXPECT().ListPapers(mock.Anything, actToken("dana"), mock.Anything).Return(nil, errAPIDown).Once()
@@ -690,7 +690,7 @@ func TestActivities_EnsurePaper(t *testing.T) {
 			wantErr: seed.ErrTypeUnavailable,
 		},
 		{
-			name: "error - create invalid", call: actEnsurePaper(actDataset, "henricks-in-dpyd", actTopicID, actPubID),
+			name: "error - create invalid", call: actEnsurePaper(actDataset, "pub-a-in-dpyd", actTopicID, actPubID),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				login(t, m)
 				listPapers(m)
@@ -699,7 +699,7 @@ func TestActivities_EnsurePaper(t *testing.T) {
 			wantErr: seed.ErrTypeInvalid,
 		},
 		{
-			name: "error - create conflicts", call: actEnsurePaper(actDataset, "henricks-in-dpyd", actTopicID, actPubID),
+			name: "error - create conflicts", call: actEnsurePaper(actDataset, "pub-a-in-dpyd", actTopicID, actPubID),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				login(t, m)
 				listPapers(m)
@@ -708,7 +708,7 @@ func TestActivities_EnsurePaper(t *testing.T) {
 			wantErr: seed.ErrTypeConflict,
 		},
 		{
-			name: "error - create unavailable", call: actEnsurePaper(actDataset, "henricks-in-dpyd", actTopicID, actPubID),
+			name: "error - create unavailable", call: actEnsurePaper(actDataset, "pub-a-in-dpyd", actTopicID, actPubID),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				login(t, m)
 				listPapers(m)
