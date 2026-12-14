@@ -538,6 +538,35 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 				k("publication-version", resPaper, "version:a", pb.Outcome_OUTCOME_FOUND),
 				k("publication-file", resPaper, "file:a", pb.Outcome_OUTCOME_FOUND)), rest...),
 		},
+		{
+			name:  "success - a new run names each paper's file",
+			files: withPDF,
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				paper(t, m)
+				m.EXPECT().ListPublicationVersions(mock.Anything, tok, mock.Anything).
+					Return(&v1.PublicationVersionList{Items: []*v1.PublicationVersion{{Id: "version:a", Stage: v1.PublicationVersion_VersionOfRecord}}}, nil).Once()
+				m.EXPECT().ListPublicationFiles(mock.Anything, tok, mock.Anything).
+					Return(&v1.PublicationFileList{Items: []*v1.PublicationFileSigned{{Id: "file:a", Content: &v1.PublicationFile{PublicationVersionId: "version:a", Sha256: digest}}}}, nil).Once()
+				m.EXPECT().ListRuns(mock.Anything, tok, mock.Anything).Return(&v1.RunList{}, nil).Once()
+				m.EXPECT().CreateRun(mock.Anything, tok, mock.MatchedBy(func(r *v1.RunCreateRequest) bool {
+					ps := r.GetPapers()
+					return len(ps) == 1 && ps[0].GetPaperId() == actPaperID && ps[0].GetPublicationFileId() == "file:a"
+				})).Return(&v1.Run{Id: resRunID}, nil).Once()
+				m.EXPECT().ListVocabularies(mock.Anything, tok, mock.Anything).Return(&v1.VocabularyList{Items: []*v1.Vocabulary{{Id: "vocabulary:a"}}}, nil).Once()
+				m.EXPECT().ListResults(mock.Anything, tok, mock.Anything).
+					Return(&v1.ResultList{Items: []*v1.ResultSummary{{Id: "result:a", PaperId: actPaperID, Rows: rows}}}, nil).Twice()
+				m.EXPECT().ListReviewSets(mock.Anything, tok, mock.Anything).Return(&v1.ReviewSetList{Items: []*v1.ReviewSet{{Id: "review-set:a"}}}, nil).Once()
+				m.EXPECT().CreateReviewSet(mock.Anything, tok, mock.Anything).Return(&v1.ReviewSet{Id: "review-set:run"}, nil).Once()
+			},
+			want: append(append(head,
+				k("publication-version", resPaper, "version:a", pb.Outcome_OUTCOME_FOUND),
+				k("publication-file", resPaper, "file:a", pb.Outcome_OUTCOME_FOUND)),
+				k("run", "run", resRunID, pb.Outcome_OUTCOME_CREATED),
+				k("vocabulary", vocab, "vocabulary:a", pb.Outcome_OUTCOME_FOUND),
+				k("result", resPaper, "result:a", pb.Outcome_OUTCOME_FOUND),
+				k("review-set", resPaper, "review-set:a", pb.Outcome_OUTCOME_FOUND),
+				k("review-set", "run", "review-set:run", pb.Outcome_OUTCOME_CREATED)),
+		},
 		// No call is expected: a paper without its PDF fails before any write.
 		{name: "error - the files archive holds no PDF of the run's paper", files: filesZip(t, map[string][]byte{resRun + "/Other_2019_1.pdf": resPDF}), wantErr: seed.ErrTypeInvalid},
 		{name: "error - unknown files archive", wantErr: seed.ErrTypeUnknownKey},
