@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/cludden/protoc-gen-go-temporal v1.17.7
-	github.com/metacensus/library-api v0.15.0
+	github.com/metacensus/library-api v0.22.0
 	github.com/stretchr/testify v1.11.1
 	go.temporal.io/api v1.46.0
 	go.temporal.io/sdk v1.34.0

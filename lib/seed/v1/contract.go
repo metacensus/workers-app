@@ -1,7 +1,7 @@
 package seed
 
 // This file is the seam between the activities and the parts of library-api's
-// records that are still moving: publication identifiers (library-api#231),
+// records that are still moving: publication identifiers,
 // and topic votes, members and PropSigned's author (library-api#244). Each
 // function answers one question the activities ask of a record, so a contract
 // change lands here and nowhere else.
@@ -9,14 +9,20 @@ package seed
 // A record whose removal is set holds no content; none of these matches it.
 
 import (
+	"strings"
+
 	v1 "github.com/metacensus/library-api/go/metacensus/v1"
 	"google.golang.org/protobuf/proto"
 )
 
 // publicationRequest is the request that adds the publication to the API, or
-// returns the one already holding its DOI or PMID.
+// returns the one already holding its identifier: the DOI, lowercased as the
+// contract writes it, or the PMID when the publication has no DOI.
 func publicationRequest(p Publication) *v1.PublicationCreateRequest {
-	return &v1.PublicationCreateRequest{Doi: p.DOI, Pmid: p.PMID}
+	if p.DOI != "" {
+		return &v1.PublicationCreateRequest{Identifier: &v1.Identifier{Scheme: v1.Identifier_Doi, Value: strings.ToLower(p.DOI)}}
+	}
+	return &v1.PublicationCreateRequest{Identifier: &v1.Identifier{Scheme: v1.Identifier_Pmid, Value: p.PMID}}
 }
 
 // topicMatches reports whether got is the topic want, created by the user

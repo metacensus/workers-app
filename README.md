@@ -8,7 +8,7 @@ The Temporal workers of MetaCensus's App namespaces. Its one worker today, `seed
 
 - **Order and references.** Inputs carry dataset keys and the ids the server minted, never content or secrets. A child resolves a key to an id from the `Loaded` its parent passes it.
 - **Identity.** Each user's P-256 key and password come from HKDF-SHA256 over the environment's seed secret, with the user's key in `info` ([`identity.go`](lib/seed/v1/identity.go)). A user signs as a software authenticator under the API's `ParticipantPolicy`, from `SIGNING_ORIGIN`. Losing or replacing the secret changes every identity, and the next load fails with `Seed.Conflict` on sign-up rather than duplicating anyone.
-- **The contract seam.** What moves with library-api#231 (publication identifiers) and #244 (topic votes, members) lives in [`contract.go`](lib/seed/v1/contract.go).
+- **The contract seam.** What moves with library-api (publication identifiers, and #244's topic votes and members) lives in [`contract.go`](lib/seed/v1/contract.go).
 - **Datasets.** `datasets/<version>/` is embedded in the image, so one release pins code and data. `TestEmbedded_Get` validates every version, and its users are `@example.org` only.
 
 ## Environment
