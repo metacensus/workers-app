@@ -306,17 +306,17 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 			want: loadedDataset(pb.Outcome_OUTCOME_CREATED),
 		},
 		{
-			name:      "success - results load after the dataset, run by run, into the named topic",
+			name:      "success - results load after the dataset, run by run, into the named topic, each under its input name if it has one",
 			workerEnv: staging,
-			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: "release/runs.zip", Topic: "dpyd"}},
+			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: "release/runs.zip", Topic: "dpyd", RunNames: map[string]string{"a": "a-2"}}},
 			setup: func(m *mocks.MockSeedActivities) {
 				expectUsersAndTopics(m, pb.Outcome_OUTCOME_FOUND)
 				expectPublicationsAndPapers(m, pb.Outcome_OUTCOME_FOUND)
 				expectPropsAndVotes(m, pb.Outcome_OUTCOME_FOUND)
 				m.EXPECT().IndexComparandaResults(mock.Anything, &pb.IndexComparandaResultsInput{Key: "release/runs.zip"}).
 					Return(&pb.ComparandaResultsIndex{Runs: []string{"a", "b"}}, nil).Once()
-				for _, run := range []string{"a", "b"} {
-					m.EXPECT().EnsureComparandaRun(mock.Anything, &pb.EnsureComparandaRunInput{Dataset: testDataset, Key: "release/runs.zip", Run: run, Topic: "dpyd", TopicId: topicID}).
+				for run, name := range map[string]string{"a": "a-2", "b": ""} {
+					m.EXPECT().EnsureComparandaRun(mock.Anything, &pb.EnsureComparandaRunInput{Dataset: testDataset, Key: "release/runs.zip", Run: run, Topic: "dpyd", TopicId: topicID, Name: name}).
 						Return(loaded(ensured("run", run+"/run", "run:"+run, pb.Outcome_OUTCOME_CREATED)), nil).Once()
 				}
 			},
@@ -334,6 +334,18 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 				m.EXPECT().IndexDataset(mock.Anything, mock.Anything).Return(datasetIndex(), nil).Once()
 			},
 			wantErrType: seed.ErrTypeUnknownKey,
+		},
+		{
+			name:      "error - run_names names no folder of the archive, and no run is started",
+			workerEnv: staging,
+			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: "release/runs.zip", Topic: "dpyd", RunNames: map[string]string{"typo": "a-2"}}},
+			setup: func(m *mocks.MockSeedActivities) {
+				expectUsersAndTopics(m, pb.Outcome_OUTCOME_FOUND)
+				expectPublicationsAndPapers(m, pb.Outcome_OUTCOME_FOUND)
+				expectPropsAndVotes(m, pb.Outcome_OUTCOME_FOUND)
+				m.EXPECT().IndexComparandaResults(mock.Anything, mock.Anything).Return(&pb.ComparandaResultsIndex{Runs: []string{"a", "b"}}, nil).Once()
+			},
+			wantErrType: seed.ErrTypeInvalid,
 		},
 		{
 			name:      "error - a run fails and the next is not started",

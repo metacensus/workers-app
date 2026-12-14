@@ -151,6 +151,12 @@ func (l *loadComparandaResults) Execute(ctx workflow.Context) (*pb.Loaded, error
 	if err != nil {
 		return nil, err
 	}
+	for folder := range results.GetRunNames() {
+		if !slices.Contains(index.GetRuns(), folder) {
+			return nil, temporal.NewNonRetryableApplicationError(
+				fmt.Sprintf("seed: run_names names %q, no run folder of %s", folder, results.GetKey()), ErrTypeInvalid, nil)
+		}
+	}
 	loaded := &pb.Loaded{}
 	for _, run := range index.GetRuns() {
 		got, err := pb.EnsureComparandaRun(ctx, &pb.EnsureComparandaRunInput{
@@ -159,6 +165,7 @@ func (l *loadComparandaResults) Execute(ctx workflow.Context) (*pb.Loaded, error
 			Run:     run,
 			Topic:   results.GetTopic(),
 			TopicId: topicID,
+			Name:    results.GetRunNames()[run],
 		})
 		if err != nil {
 			return nil, err

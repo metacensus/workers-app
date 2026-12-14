@@ -1,6 +1,7 @@
 package comparanda
 
 import (
+	"encoding/json"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -227,6 +228,43 @@ func TestRead_ReadsAnExportedBranch(t *testing.T) {
 	}
 }
 
+func TestRead_AConflictsMandatoryItemIsMandatory(t *testing.T) {
+	fsys := exported(t)
+	const sidecar = "tables/synthetic-workshop/formal.json"
+	var trace map[string]any
+	if err := json.Unmarshal(fsys.(fstest.MapFS)[sidecar].Data, &trace); err != nil {
+		t.Fatal(err)
+	}
+	if len(strs(trace["mandatory_items"])) != 0 {
+		t.Fatal("the fixture lists mandatory items; the test needs a sidecar that lists none")
+	}
+	trace["conflicts"] = []any{map[string]any{
+		"conflict_id":              "c1",
+		"claim_id":                 []any{"synthetic-workshop/batch/b3da6f9b1269", "material"},
+		"kind":                     "value_disagreement",
+		"route_ids":                []any{"route:a", "route:b"},
+		"review_item_ids":          []any{"atom:label"},
+		"mandatory_review_item_id": "conflict:c1",
+	}}
+	b, err := json.Marshal(trace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fsys.(fstest.MapFS)[sidecar] = &fstest.MapFile{Data: b}
+
+	mandatory := map[string]bool{}
+	for _, it := range read(t, fsys).Papers[0].ReviewSet.GetReviewItems() {
+		mandatory[it.GetKey()] = it.GetMandatory()
+	}
+	conflict := canonical([]any{"conflict", "value_disagreement", []any{"route:a", "route:b"}})
+	if got, ok := mandatory[conflict]; !ok || !got {
+		t.Errorf("the conflict's item %s: held %v, mandatory %v; want held and mandatory", conflict, ok, got)
+	}
+	if atom := canonical([]any{"atom", "label"}); !hasKey(mandatory, atom) || mandatory[atom] {
+		t.Errorf("%s: held %v, mandatory %v; want held and not mandatory", atom, hasKey(mandatory, atom), mandatory[atom])
+	}
+}
+
 func TestRead_Refusals(t *testing.T) {
 	if _, err := Read(fixture, topic, map[string]string{"other": paper}); err == nil || !strings.Contains(err.Error(), "synthetic-workshop") {
 		t.Errorf("a paper with no topic paper: %v, want it named", err)
@@ -250,4 +288,9 @@ func TestReplaceNUL(t *testing.T) {
 	if n := replaceNUL(evidence); n != 1 || evidence[0].GetText() != "x�y" || evidence[1].GetText() != "clean" {
 		t.Errorf("replaceNUL = %d, %q", n, evidence[0].GetText())
 	}
+}
+
+func hasKey(m map[string]bool, k string) bool {
+	_, ok := m[k]
+	return ok
 }

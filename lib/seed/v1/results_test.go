@@ -165,6 +165,39 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 		wantErr string
 	}{
 		{
+			name: "success - the input's name records a new run beside the folder's",
+			in:   &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID, Name: "reload-2"},
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				paper(t, m)
+				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).
+					Return(&v1.RunList{Items: []*v1.Run{{Id: "run:folder", Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: plan.Run.GetEngine(), Pins: plan.Run.GetPins()}}}, nil).Once()
+				m.EXPECT().CreateRun(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.RunCreateRequest) bool {
+					return req.GetName() == "reload-2"
+				})).Return(&v1.Run{Id: resRunID}, nil).Once()
+				m.EXPECT().ListVocabularies(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.VocabularyList{}, nil).Once()
+				m.EXPECT().CreateVocabulary(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.Vocabulary{Id: "vocabulary:a"}, nil).Once()
+				m.EXPECT().ListResults(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.ResultList{}, nil).Once()
+				m.EXPECT().CreateResult(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.Result{Id: "result:a"}, nil).Once()
+				m.EXPECT().ListReviewSets(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.ReviewSetList{}, nil).Once()
+				m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.ReviewSetCreateRequest) bool {
+					return req.GetPaperId() == actPaperID
+				})).Return(&v1.ReviewSet{Id: "review-set:a"}, nil).Once()
+				m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.ReviewSetCreateRequest) bool {
+					return req.GetPaperId() == ""
+				})).Return(&v1.ReviewSet{Id: "review-set:run"}, nil).Once()
+				readBack(m, rows)
+			},
+			want: []*pb.Ensured{
+				k("publication", resPaper, actPubID, pb.Outcome_OUTCOME_FOUND),
+				k("paper", resPaper, actPaperID, pb.Outcome_OUTCOME_FOUND),
+				k("run", "run", resRunID, pb.Outcome_OUTCOME_CREATED),
+				k("vocabulary", vocab, "vocabulary:a", pb.Outcome_OUTCOME_CREATED),
+				k("result", resPaper, "result:a", pb.Outcome_OUTCOME_CREATED),
+				k("review-set", resPaper, "review-set:a", pb.Outcome_OUTCOME_CREATED),
+				k("review-set", "run", "review-set:run", pb.Outcome_OUTCOME_CREATED),
+			},
+		},
+		{
 			name: "success - first load creates the run and each record, the run-wide set last",
 			in:   in,
 			setup: func(t *testing.T, m *seedv1.MockClient) {

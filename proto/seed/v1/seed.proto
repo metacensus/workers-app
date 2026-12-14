@@ -202,8 +202,9 @@ service Seed {
   // PMID ("Author_2019_31234567"), each PMID its own, or the run is
   // Seed.Invalid before any write; for each it adds the publication and
   // finds or creates the topic's paper including it. Then it finds the run
-  // by name and recorder, Seed.Conflict when that run holds another engine
-  // or other pins than the folder, or creates it; creates each vocabulary,
+  // by its name, the input's or else the folder's, and recorder,
+  // Seed.Conflict when that run holds another engine or other pins than the
+  // folder, or creates it; creates each vocabulary,
   // result and review set the run does not hold, the run-wide set last,
   // which completes the run; and reads the run's results back, Seed.Invalid
   // unless each holds the folder's rows. A folder the API would refuse only
@@ -268,6 +269,13 @@ message ComparandaResults {
   // The dataset key of the topic; its author records the runs. A topic the
   // load does not write fails it before any write.
   string topic = 2;
+  // Each run's name, the label people know it by ("DPYD extraction c23"), by
+  // its folder in the archive. A folder it names is recorded under that
+  // name; any other under its manifest's run_name, else its run_id. A name
+  // the topic's author has not recorded makes a new run, so a reload under a
+  // new name records the folder afresh. A key that names no folder of the
+  // archive is Seed.Invalid before any run is written.
+  map<string, string> run_names = 3;
 }
 
 // LoadDatasetOutput reports each kind's records, so a second run reads as
@@ -431,4 +439,6 @@ message EnsureComparandaRunInput {
   // As ComparandaResults.topic.
   string topic = 4;
   string topic_id = 5;
+  // The run's name; empty for its manifest's, as ComparandaResults.run_names.
+  string name = 6;
 }

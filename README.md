@@ -39,7 +39,7 @@ temporal workflow execute --namespace app-staging --task-queue seed \
 
 `excludeUsers` holds the reviewers' rejected members, by dataset key; each is dropped with everything that depends on them, and the report lists each as `OUTCOME_EXCLUDED`. Rejecting a topic's author drops the topic with its question, papers, props and votes. The loader only adds, so the list is final before the first load into an environment: a member loaded once stays.
 
-To load Comparanda's results too, add `"results":{"key":"<release>/<archive>.zip","topic":"<dataset topic key>"}` to the input.
+To load Comparanda's results too, add `"results":{"key":"<release>/<archive>.zip","topic":"<dataset topic key>"}` to the input. A run's records are written once, so to record a folder afresh, name its run anew: `"runNames":{"<folder>":"<new run name>"}` in `results`; a folder it does not name keeps its manifest's name.
 
 The result is the outcome of every record. The workflow ids are constants, so a second start while a load runs is refused.
 
