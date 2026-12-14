@@ -202,6 +202,126 @@ func (_c *MockClient_CreatePublication_Call) RunAndReturn(run func(context.Conte
 	return _c
 }
 
+// CreatePublicationFile provides a mock function with given fields: ctx, token, req
+func (_m *MockClient) CreatePublicationFile(ctx context.Context, token string, req *metacensusv1.PublicationFileCreateRequest) (*metacensusv1.PublicationFileSigned, error) {
+	ret := _m.Called(ctx, token, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreatePublicationFile")
+	}
+
+	var r0 *metacensusv1.PublicationFileSigned
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.PublicationFileCreateRequest) (*metacensusv1.PublicationFileSigned, error)); ok {
+		return rf(ctx, token, req)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.PublicationFileCreateRequest) *metacensusv1.PublicationFileSigned); ok {
+		r0 = rf(ctx, token, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*metacensusv1.PublicationFileSigned)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, *metacensusv1.PublicationFileCreateRequest) error); ok {
+		r1 = rf(ctx, token, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockClient_CreatePublicationFile_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreatePublicationFile'
+type MockClient_CreatePublicationFile_Call struct {
+	*mock.Call
+}
+
+// CreatePublicationFile is a helper method to define mock.On call
+//   - ctx context.Context
+//   - token string
+//   - req *metacensusv1.PublicationFileCreateRequest
+func (_e *MockClient_Expecter) CreatePublicationFile(ctx interface{}, token interface{}, req interface{}) *MockClient_CreatePublicationFile_Call {
+	return &MockClient_CreatePublicationFile_Call{Call: _e.mock.On("CreatePublicationFile", ctx, token, req)}
+}
+
+func (_c *MockClient_CreatePublicationFile_Call) Run(run func(ctx context.Context, token string, req *metacensusv1.PublicationFileCreateRequest)) *MockClient_CreatePublicationFile_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(*metacensusv1.PublicationFileCreateRequest))
+	})
+	return _c
+}
+
+func (_c *MockClient_CreatePublicationFile_Call) Return(_a0 *metacensusv1.PublicationFileSigned, _a1 error) *MockClient_CreatePublicationFile_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockClient_CreatePublicationFile_Call) RunAndReturn(run func(context.Context, string, *metacensusv1.PublicationFileCreateRequest) (*metacensusv1.PublicationFileSigned, error)) *MockClient_CreatePublicationFile_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// CreatePublicationVersion provides a mock function with given fields: ctx, token, req
+func (_m *MockClient) CreatePublicationVersion(ctx context.Context, token string, req *metacensusv1.PublicationVersionCreateRequest) (*metacensusv1.PublicationVersion, error) {
+	ret := _m.Called(ctx, token, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreatePublicationVersion")
+	}
+
+	var r0 *metacensusv1.PublicationVersion
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.PublicationVersionCreateRequest) (*metacensusv1.PublicationVersion, error)); ok {
+		return rf(ctx, token, req)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.PublicationVersionCreateRequest) *metacensusv1.PublicationVersion); ok {
+		r0 = rf(ctx, token, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*metacensusv1.PublicationVersion)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, *metacensusv1.PublicationVersionCreateRequest) error); ok {
+		r1 = rf(ctx, token, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockClient_CreatePublicationVersion_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreatePublicationVersion'
+type MockClient_CreatePublicationVersion_Call struct {
+	*mock.Call
+}
+
+// CreatePublicationVersion is a helper method to define mock.On call
+//   - ctx context.Context
+//   - token string
+//   - req *metacensusv1.PublicationVersionCreateRequest
+func (_e *MockClient_Expecter) CreatePublicationVersion(ctx interface{}, token interface{}, req interface{}) *MockClient_CreatePublicationVersion_Call {
+	return &MockClient_CreatePublicationVersion_Call{Call: _e.mock.On("CreatePublicationVersion", ctx, token, req)}
+}
+
+func (_c *MockClient_CreatePublicationVersion_Call) Run(run func(ctx context.Context, token string, req *metacensusv1.PublicationVersionCreateRequest)) *MockClient_CreatePublicationVersion_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(*metacensusv1.PublicationVersionCreateRequest))
+	})
+	return _c
+}
+
+func (_c *MockClient_CreatePublicationVersion_Call) Return(_a0 *metacensusv1.PublicationVersion, _a1 error) *MockClient_CreatePublicationVersion_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockClient_CreatePublicationVersion_Call) RunAndReturn(run func(context.Context, string, *metacensusv1.PublicationVersionCreateRequest) (*metacensusv1.PublicationVersion, error)) *MockClient_CreatePublicationVersion_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CreateResult provides a mock function with given fields: ctx, token, req
 func (_m *MockClient) CreateResult(ctx context.Context, token string, req *metacensusv1.ResultCreateRequest) (*metacensusv1.Result, error) {
 	ret := _m.Called(ctx, token, req)
@@ -678,6 +798,126 @@ func (_c *MockClient_ListProps_Call) Return(_a0 *metacensusv1.PropList, _a1 erro
 }
 
 func (_c *MockClient_ListProps_Call) RunAndReturn(run func(context.Context, string, *metacensusv1.PropListRequest) (*metacensusv1.PropList, error)) *MockClient_ListProps_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListPublicationFiles provides a mock function with given fields: ctx, token, req
+func (_m *MockClient) ListPublicationFiles(ctx context.Context, token string, req *metacensusv1.PublicationFileListRequest) (*metacensusv1.PublicationFileList, error) {
+	ret := _m.Called(ctx, token, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListPublicationFiles")
+	}
+
+	var r0 *metacensusv1.PublicationFileList
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.PublicationFileListRequest) (*metacensusv1.PublicationFileList, error)); ok {
+		return rf(ctx, token, req)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.PublicationFileListRequest) *metacensusv1.PublicationFileList); ok {
+		r0 = rf(ctx, token, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*metacensusv1.PublicationFileList)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, *metacensusv1.PublicationFileListRequest) error); ok {
+		r1 = rf(ctx, token, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockClient_ListPublicationFiles_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListPublicationFiles'
+type MockClient_ListPublicationFiles_Call struct {
+	*mock.Call
+}
+
+// ListPublicationFiles is a helper method to define mock.On call
+//   - ctx context.Context
+//   - token string
+//   - req *metacensusv1.PublicationFileListRequest
+func (_e *MockClient_Expecter) ListPublicationFiles(ctx interface{}, token interface{}, req interface{}) *MockClient_ListPublicationFiles_Call {
+	return &MockClient_ListPublicationFiles_Call{Call: _e.mock.On("ListPublicationFiles", ctx, token, req)}
+}
+
+func (_c *MockClient_ListPublicationFiles_Call) Run(run func(ctx context.Context, token string, req *metacensusv1.PublicationFileListRequest)) *MockClient_ListPublicationFiles_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(*metacensusv1.PublicationFileListRequest))
+	})
+	return _c
+}
+
+func (_c *MockClient_ListPublicationFiles_Call) Return(_a0 *metacensusv1.PublicationFileList, _a1 error) *MockClient_ListPublicationFiles_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockClient_ListPublicationFiles_Call) RunAndReturn(run func(context.Context, string, *metacensusv1.PublicationFileListRequest) (*metacensusv1.PublicationFileList, error)) *MockClient_ListPublicationFiles_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListPublicationVersions provides a mock function with given fields: ctx, token, req
+func (_m *MockClient) ListPublicationVersions(ctx context.Context, token string, req *metacensusv1.PublicationVersionListRequest) (*metacensusv1.PublicationVersionList, error) {
+	ret := _m.Called(ctx, token, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListPublicationVersions")
+	}
+
+	var r0 *metacensusv1.PublicationVersionList
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.PublicationVersionListRequest) (*metacensusv1.PublicationVersionList, error)); ok {
+		return rf(ctx, token, req)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.PublicationVersionListRequest) *metacensusv1.PublicationVersionList); ok {
+		r0 = rf(ctx, token, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*metacensusv1.PublicationVersionList)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, *metacensusv1.PublicationVersionListRequest) error); ok {
+		r1 = rf(ctx, token, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockClient_ListPublicationVersions_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListPublicationVersions'
+type MockClient_ListPublicationVersions_Call struct {
+	*mock.Call
+}
+
+// ListPublicationVersions is a helper method to define mock.On call
+//   - ctx context.Context
+//   - token string
+//   - req *metacensusv1.PublicationVersionListRequest
+func (_e *MockClient_Expecter) ListPublicationVersions(ctx interface{}, token interface{}, req interface{}) *MockClient_ListPublicationVersions_Call {
+	return &MockClient_ListPublicationVersions_Call{Call: _e.mock.On("ListPublicationVersions", ctx, token, req)}
+}
+
+func (_c *MockClient_ListPublicationVersions_Call) Run(run func(ctx context.Context, token string, req *metacensusv1.PublicationVersionListRequest)) *MockClient_ListPublicationVersions_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(*metacensusv1.PublicationVersionListRequest))
+	})
+	return _c
+}
+
+func (_c *MockClient_ListPublicationVersions_Call) Return(_a0 *metacensusv1.PublicationVersionList, _a1 error) *MockClient_ListPublicationVersions_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockClient_ListPublicationVersions_Call) RunAndReturn(run func(context.Context, string, *metacensusv1.PublicationVersionListRequest) (*metacensusv1.PublicationVersionList, error)) *MockClient_ListPublicationVersions_Call {
 	_c.Call.Return(run)
 	return _c
 }

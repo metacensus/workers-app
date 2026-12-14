@@ -306,9 +306,9 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 			want: loadedDataset(pb.Outcome_OUTCOME_CREATED),
 		},
 		{
-			name:      "success - results load after the dataset, run by run, into the named topic, each under its input name if it has one",
+			name:      "success - results load after the dataset, run by run, into the named topic, each under its input name if it has one, with the files archive",
 			workerEnv: staging,
-			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: "release/runs.zip", Topic: "dpyd", RunNames: map[string]string{"a": "a-2"}}},
+			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: "release/runs.zip", Topic: "dpyd", RunNames: map[string]string{"a": "a-2"}, Files: "release/files.zip"}},
 			setup: func(m *mocks.MockSeedActivities) {
 				expectUsersAndTopics(m, pb.Outcome_OUTCOME_FOUND)
 				expectPublicationsAndPapers(m, pb.Outcome_OUTCOME_FOUND)
@@ -316,7 +316,7 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 				m.EXPECT().IndexComparandaResults(mock.Anything, &pb.IndexComparandaResultsInput{Key: "release/runs.zip"}).
 					Return(&pb.ComparandaResultsIndex{Runs: []string{"a", "b"}}, nil).Once()
 				for run, name := range map[string]string{"a": "a-2", "b": ""} {
-					m.EXPECT().EnsureComparandaRun(mock.Anything, &pb.EnsureComparandaRunInput{Dataset: testDataset, Key: "release/runs.zip", Run: run, Topic: "dpyd", TopicId: topicID, Name: name}).
+					m.EXPECT().EnsureComparandaRun(mock.Anything, &pb.EnsureComparandaRunInput{Dataset: testDataset, Key: "release/runs.zip", Run: run, Topic: "dpyd", TopicId: topicID, Name: name, Files: "release/files.zip"}).
 						Return(loaded(ensured("run", run+"/run", "run:"+run, pb.Outcome_OUTCOME_CREATED)), nil).Once()
 				}
 			},

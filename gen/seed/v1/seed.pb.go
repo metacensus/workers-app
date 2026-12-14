@@ -226,7 +226,12 @@ type ComparandaResults struct {
 	// the topic's author has not recorded makes a new run, so a reload under a
 	// new name records the folder afresh. A key that names no folder of the
 	// archive is Seed.Invalid before any run is written.
-	RunNames      map[string]string `protobuf:"bytes,3,rep,name=run_names,json=runNames,proto3" json:"run_names,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	RunNames map[string]string `protobuf:"bytes,3,rep,name=run_names,json=runNames,proto3" json:"run_names,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// A zip of the runs' papers' PDFs, by its key in the worker's results
+	// bucket, never its content: "<run folder>/<engine paper id>.pdf", one for
+	// each paper of each run. Each becomes the file of its publication's version
+	// of record. None when empty. A key is never overwritten, as `key`.
+	Files         string `protobuf:"bytes,4,opt,name=files,proto3" json:"files,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -280,6 +285,13 @@ func (x *ComparandaResults) GetRunNames() map[string]string {
 		return x.RunNames
 	}
 	return nil
+}
+
+func (x *ComparandaResults) GetFiles() string {
+	if x != nil {
+		return x.Files
+	}
+	return ""
 }
 
 // LoadDatasetOutput reports each kind's records, so a second run reads as
@@ -1572,7 +1584,9 @@ type EnsureComparandaRunInput struct {
 	Topic   string `protobuf:"bytes,4,opt,name=topic,proto3" json:"topic,omitempty"`
 	TopicId string `protobuf:"bytes,5,opt,name=topic_id,json=topicId,proto3" json:"topic_id,omitempty"`
 	// The run's name; empty for its manifest's, as ComparandaResults.run_names.
-	Name          string `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
+	Name string `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
+	// As ComparandaResults.files.
+	Files         string `protobuf:"bytes,7,opt,name=files,proto3" json:"files,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1649,6 +1663,13 @@ func (x *EnsureComparandaRunInput) GetName() string {
 	return ""
 }
 
+func (x *EnsureComparandaRunInput) GetFiles() string {
+	if x != nil {
+		return x.Files
+	}
+	return ""
+}
+
 var File_seed_v1_seed_proto protoreflect.FileDescriptor
 
 const file_seed_v1_seed_proto_rawDesc = "" +
@@ -1658,11 +1679,12 @@ const file_seed_v1_seed_proto_rawDesc = "" +
 	"\adataset\x18\x01 \x01(\tR\adataset\x126\n" +
 	"\venvironment\x18\x02 \x01(\x0e2\x14.seed.v1.EnvironmentR\venvironment\x12#\n" +
 	"\rexclude_users\x18\x03 \x03(\tR\fexcludeUsers\x124\n" +
-	"\aresults\x18\x04 \x01(\v2\x1a.seed.v1.ComparandaResultsR\aresults\"\xbf\x01\n" +
+	"\aresults\x18\x04 \x01(\v2\x1a.seed.v1.ComparandaResultsR\aresults\"\xd5\x01\n" +
 	"\x11ComparandaResults\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05topic\x18\x02 \x01(\tR\x05topic\x12E\n" +
-	"\trun_names\x18\x03 \x03(\v2(.seed.v1.ComparandaResults.RunNamesEntryR\brunNames\x1a;\n" +
+	"\trun_names\x18\x03 \x03(\v2(.seed.v1.ComparandaResults.RunNamesEntryR\brunNames\x12\x14\n" +
+	"\x05files\x18\x04 \x01(\tR\x05files\x1a;\n" +
 	"\rRunNamesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x8b\x02\n" +
@@ -1749,14 +1771,15 @@ const file_seed_v1_seed_proto_rawDesc = "" +
 	"\x1bIndexComparandaResultsInput\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\",\n" +
 	"\x16ComparandaResultsIndex\x12\x12\n" +
-	"\x04runs\x18\x01 \x03(\tR\x04runs\"\x9d\x01\n" +
+	"\x04runs\x18\x01 \x03(\tR\x04runs\"\xb3\x01\n" +
 	"\x18EnsureComparandaRunInput\x12\x18\n" +
 	"\adataset\x18\x01 \x01(\tR\adataset\x12\x10\n" +
 	"\x03key\x18\x02 \x01(\tR\x03key\x12\x10\n" +
 	"\x03run\x18\x03 \x01(\tR\x03run\x12\x14\n" +
 	"\x05topic\x18\x04 \x01(\tR\x05topic\x12\x19\n" +
 	"\btopic_id\x18\x05 \x01(\tR\atopicId\x12\x12\n" +
-	"\x04name\x18\x06 \x01(\tR\x04name*_\n" +
+	"\x04name\x18\x06 \x01(\tR\x04name\x12\x14\n" +
+	"\x05files\x18\a \x01(\tR\x05files*_\n" +
 	"\vEnvironment\x12\x1b\n" +
 	"\x17ENVIRONMENT_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13ENVIRONMENT_STAGING\x10\x01\x12\x1a\n" +

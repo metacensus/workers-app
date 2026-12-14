@@ -1180,7 +1180,10 @@ result and review set the run does not hold, the run-wide set last,
 which completes the run; and reads the run's results back, Seed.Invalid
 unless each holds the folder's rows. A folder the API would refuse only
 partway, a body over its cap among it, is Seed.Invalid before the run is
-written.
+written. When the input names a files archive, each of the run's papers
+must have its PDF there, or the run is Seed.Invalid before any write; after
+each paper it finds the publication's version of record, or creates it,
+and finds the version's file of those bytes, or uploads it signed.
 </pre>
 
 **Input:** [seed.v1.EnsureComparandaRunInput](#seed-v1-ensurecomparandaruninput)
@@ -1197,6 +1200,14 @@ written.
 <td><pre>
 json_name: dataset
 go_name: Dataset</pre></td>
+</tr><tr>
+<td>files</td>
+<td>string</td>
+<td><pre>
+As ComparandaResults.files.<br>
+
+json_name: files
+go_name: Files</pre></td>
 </tr><tr>
 <td>key</td>
 <td>string</td>
@@ -1285,6 +1296,17 @@ belong to.
 <th>Description</th>
 </tr>
 <tr>
+<td>files</td>
+<td>string</td>
+<td><pre>
+A zip of the runs' papers' PDFs, by its key in the worker's results
+bucket, never its content: "<run folder>/<engine paper id>.pdf", one for
+each paper of each run. Each becomes the file of its publication's version
+of record. None when empty. A key is never overwritten, as `key`.<br>
+
+json_name: files
+go_name: Files</pre></td>
+</tr><tr>
 <td>key</td>
 <td>string</td>
 <td><pre>
@@ -1449,6 +1471,14 @@ go_name: Votes</pre></td>
 <td><pre>
 json_name: dataset
 go_name: Dataset</pre></td>
+</tr><tr>
+<td>files</td>
+<td>string</td>
+<td><pre>
+As ComparandaResults.files.<br>
+
+json_name: files
+go_name: Files</pre></td>
 </tr><tr>
 <td>key</td>
 <td>string</td>

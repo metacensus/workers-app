@@ -73,7 +73,7 @@ workflow LoadComparandaResults(dataset: DatasetVersion, results: ComparandaResul
 		close fail(ErrInvalid)
 	loaded = []
 	for (run in index.runs):
-		activity EnsureComparandaRun(dataset, results.key, run, results.topic, topics.id(results.topic), results.runNames(run)) -> ensured
+		activity EnsureComparandaRun(dataset, results.key, run, results.topic, topics.id(results.topic), results.runNames(run), results.files) -> ensured
 		loaded = loaded + ensured
 	close complete(Loaded{loaded})
 
@@ -111,9 +111,10 @@ activity SetVote(dataset: DatasetVersion, vote: Key, topicId: Id, propId: Id) ->
 activity IndexComparandaResults(key: Key) -> (ComparandaResultsIndex):
 	return results.index(key)
 
-# As the topic's author; heartbeats between writes.
-activity EnsureComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id, name: RunName) -> (Loaded):
-	return api.recordRun(results.run(key, run), datasets.topic(dataset, topic), topicId, name)
+# As the topic's author; heartbeats between writes. Each paper's PDF, when
+# files names an archive, becomes the file of its publication's version of record.
+activity EnsureComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id, name: RunName, files: Key) -> (Loaded):
+	return api.recordRun(results.run(key, run), results.files(files, run), datasets.topic(dataset, topic), topicId, name)
 
 # pseudo-twf(owner): image metacensus/workers-app-seed, Kubernetes namespace {environment} (the App
 # namespace), ENVIRONMENT, API_URL and SIGNING_ORIGIN injected, RESULTS_BUCKET and AWS_REGION where

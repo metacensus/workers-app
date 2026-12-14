@@ -51,7 +51,7 @@ func (a *S3Archives) Get(ctx context.Context, key string) ([]byte, error) {
 	if n := aws.ToInt64(out.ContentLength); n > maxArchive {
 		return nil, fmt.Errorf("%w: %q is over %d bytes", ErrInvalid, key, maxArchive)
 	}
-	buf := bytes.NewBuffer(make([]byte, 0, aws.ToInt64(out.ContentLength)))
+	buf := bytes.NewBuffer(make([]byte, 0, aws.ToInt64(out.ContentLength)+1)) // +1: ReadFrom grows a full buffer at EOF
 	_, err = buf.ReadFrom(io.LimitReader(out.Body, maxArchive+1))
 	b := buf.Bytes()
 	if err != nil {
@@ -63,14 +63,23 @@ func (a *S3Archives) Get(ctx context.Context, key string) ([]byte, error) {
 	return b, nil
 }
 
-// archiveCache holds the last archive read, so a load's activities read it
-// once. A key names one release, which is never overwritten, so a held key is
-// never re-read. Safe for concurrent use.
+// archiveSlots is how many archives archiveCache holds: a run reads its
+// results archive and its files archive.
+const archiveSlots = 2
+
+// archiveCache holds the archives last read, up to archiveSlots, so a load's
+// activities read each once. A key names one release, which is never
+// overwritten, so a held key is never re-read. Safe for concurrent use.
 type archiveCache struct {
 	archives Archives // nil where the worker has no results bucket
 	mu       sync.Mutex
-	key      string
-	zr       *zip.Reader
+	// held is the archives read, least recently opened first.
+	held []heldArchive
+}
+
+type heldArchive struct {
+	key string
+	zr  *zip.Reader
 }
 
 func (c *archiveCache) open(ctx context.Context, key string) (*zip.Reader, error) {
@@ -79,10 +88,15 @@ func (c *archiveCache) open(ctx context.Context, key string) (*zip.Reader, error
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.key == key && c.zr != nil {
-		return c.zr, nil
+	for i, h := range c.held {
+		if h.key == key {
+			c.held = append(append(c.held[:i:i], c.held[i+1:]...), h)
+			return h.zr, nil
+		}
 	}
-	c.key, c.zr = "", nil // let the old archive go before the next is read
+	if len(c.held) >= archiveSlots {
+		c.held = c.held[1:] // let the oldest go before the next is read
+	}
 	b, err := c.archives.Get(ctx, key)
 	if err != nil {
 		return nil, err
@@ -91,6 +105,6 @@ func (c *archiveCache) open(ctx context.Context, key string) (*zip.Reader, error
 	if err != nil {
 		return nil, fmt.Errorf("%w: %q is not a zip: %v", ErrInvalid, key, err)
 	}
-	c.key, c.zr = key, zr
+	c.held = append(c.held, heldArchive{key: key, zr: zr})
 	return zr, nil
 }
