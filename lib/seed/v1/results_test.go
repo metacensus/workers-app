@@ -345,7 +345,8 @@ func mustSub(t *testing.T, fsys fs.FS, dir string) fs.FS {
 
 // TestActivities_EnsureComparandaRun_CreatesNameTheirTopicAndRun holds every
 // create the load sends to what the contract's validation needs: the topic's
-// id and, but for the run itself, the run's id.
+// id and, but for the run itself, the run's id. Without a files archive the
+// run names its papers with no publication file.
 func TestActivities_EnsureComparandaRun_CreatesNameTheirTopicAndRun(t *testing.T) {
 	b := resZip(t)
 	zr, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
@@ -374,6 +375,9 @@ func TestActivities_EnsureComparandaRun_CreatesNameTheirTopicAndRun(t *testing.T
 	m.EXPECT().ListRuns(mock.Anything, tok, mock.Anything).Return(&v1.RunList{}, nil).Once()
 	m.EXPECT().CreateRun(mock.Anything, tok, mock.Anything).RunAndReturn(func(_ context.Context, _ string, r *v1.RunCreateRequest) (*v1.Run, error) {
 		check("run", r.GetTopicId(), "", false)
+		if len(r.GetPapers()) == 0 {
+			got = append(got, "run: no papers")
+		}
 		for _, p := range r.GetPapers() {
 			if p.GetPublicationFileId() != "" {
 				got = append(got, "run: publicationFileId is "+p.GetPublicationFileId()+" without a files archive")
