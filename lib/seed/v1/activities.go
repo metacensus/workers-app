@@ -120,13 +120,19 @@ func ensured(kind, key, id string, outcome pb.Outcome) *pb.Ensured {
 	return &pb.Ensured{Key: kind + "/" + key, Id: id, Outcome: outcome}
 }
 
-// IndexDataset returns the keys and references of the dataset version.
+// IndexDataset returns the keys and references of the dataset version without
+// the excluded users and what depends on them, and lists what it dropped. An
+// excluded key that is not one of the dataset's users is Seed.UnknownKey.
 func (a *Activities) IndexDataset(_ context.Context, in *pb.IndexDatasetInput) (*pb.DatasetIndex, error) {
 	ds, err := a.datasets.Get(in.GetDataset())
 	if err != nil {
 		return nil, fail("index dataset", in.GetDataset(), err)
 	}
-	return ds.Index(), nil
+	index, err := ds.Index(in.GetExcludeUsers())
+	if err != nil {
+		return nil, fail("index dataset", in.GetDataset(), err)
+	}
+	return index, nil
 }
 
 // EnsureUser signs the user in with its derived password, and signs it up,
@@ -242,13 +248,15 @@ func (a *Activities) ensureTopic(ctx context.Context, in *pb.EnsureInput) (*pb.E
 
 // EnsurePublication posts the publication's DOI or PMID; the API answers the
 // publication already holding either, or stores a new one. It needs only some
-// authenticated session, and uses the dataset's first user.
+// authenticated session, and uses the user the input names, so a user the load
+// excludes never signs in. An empty or unknown user is Seed.Invalid, before
+// any call to the API.
 //
 // The outcome is CREATED when the answer's recorded time is not before the
 // moment just before the call, less a 5 second allowance for the API's clock
 // reading earlier than the worker's, and FOUND otherwise: a second run
 // minutes later reads FOUND.
-func (a *Activities) EnsurePublication(ctx context.Context, in *pb.EnsureInput) (*pb.Ensured, error) {
+func (a *Activities) EnsurePublication(ctx context.Context, in *pb.EnsurePublicationInput) (*pb.Ensured, error) {
 	out, err := a.ensurePublication(ctx, in)
 	if err != nil {
 		return nil, fail("ensure publication", in.GetKey(), err)
@@ -256,7 +264,7 @@ func (a *Activities) EnsurePublication(ctx context.Context, in *pb.EnsureInput) 
 	return out, nil
 }
 
-func (a *Activities) ensurePublication(ctx context.Context, in *pb.EnsureInput) (*pb.Ensured, error) {
+func (a *Activities) ensurePublication(ctx context.Context, in *pb.EnsurePublicationInput) (*pb.Ensured, error) {
 	ds, err := a.datasets.Get(in.GetDataset())
 	if err != nil {
 		return nil, err
@@ -265,10 +273,13 @@ func (a *Activities) ensurePublication(ctx context.Context, in *pb.EnsureInput) 
 	if err != nil {
 		return nil, err
 	}
-	if len(ds.Users) == 0 {
-		return nil, fmt.Errorf("%w: dataset %s has no user to sign in as", ErrInvalid, ds.Version)
+	if in.GetAsUser() == "" {
+		return nil, fmt.Errorf("%w: a publication needs a user to sign in as", ErrInvalid)
 	}
-	return authenticated(ctx, a, ds, ds.Users[0].Key, func(s session) (*pb.Ensured, error) {
+	if _, err := ds.User(in.GetAsUser()); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	return authenticated(ctx, a, ds, in.GetAsUser(), func(s session) (*pb.Ensured, error) {
 		cutoff := a.now().Add(-clockSkew)
 		got, err := a.client.CreatePublication(ctx, s.token, publicationRequest(pub))
 		if err != nil {

@@ -6,19 +6,21 @@
 # load runs there at a time.
 package seed
 
-workflow LoadDataset(dataset: DatasetVersion, environment: Environment) -> (LoadReport):
+workflow LoadDataset(dataset: DatasetVersion, environment: Environment, excludeUsers: UserKeys) -> (LoadReport):
 	id_scheme: "seed/load"
 	# The worker's environment is injected at start; the input only asserts it,
 	# so a start sent to the wrong namespace fails before any write.
 	if (environment != worker.environment):
 		close fail(ErrWrongEnvironment)
-	activity IndexDataset(dataset) -> index
+	# The users a review rejected drop out of the index, with everything that
+	# depends on them; the index lists what it dropped.
+	activity IndexDataset(dataset, excludeUsers) -> index
 	workflow LoadUsers(dataset, index.users) -> users
 	workflow LoadTopics(dataset, index.topics) -> topics
 	await all:
 		workflow LoadPublicationsAndPapers(dataset, index.publications, index.papers, topics) -> papers
 		workflow LoadPropsAndVotes(dataset, index.props, index.votes, topics) -> props
-	close complete(LoadReport{users, topics, papers, props})
+	close complete(LoadReport{users, topics, papers, props, excluded: index.excluded})
 
 workflow LoadUsers(dataset: DatasetVersion, users: UserKeys) -> (Loaded):
 	id_scheme: "seed/load/users"
@@ -36,11 +38,11 @@ workflow LoadTopics(dataset: DatasetVersion, topics: TopicKeys) -> (Loaded):
 		loaded = loaded + ensured
 	close complete(Loaded{loaded})
 
-workflow LoadPublicationsAndPapers(dataset: DatasetVersion, publications: PublicationKeys, papers: PaperEntries, topics: Loaded) -> (Loaded):
+workflow LoadPublicationsAndPapers(dataset: DatasetVersion, publications: PublicationEntries, papers: PaperEntries, topics: Loaded) -> (Loaded):
 	id_scheme: "seed/load/papers"
 	loaded = []
 	for (publication in publications):
-		activity EnsurePublication(dataset, publication) -> ensured
+		activity EnsurePublication(dataset, publication.key, publication.asUser) -> ensured
 		loaded = loaded + ensured
 	for (paper in papers):
 		activity EnsurePaper(dataset, paper.key, topics.id(paper.topic), loaded.id(paper.publication)) -> ensured
@@ -58,9 +60,11 @@ workflow LoadPropsAndVotes(dataset: DatasetVersion, props: PropEntries, votes: V
 		loaded = loaded + ensured
 	close complete(Loaded{loaded})
 
-# Reads the dataset the worker was built with; keys and references only.
-activity IndexDataset(dataset: DatasetVersion) -> (DatasetIndex):
-	return datasets.index(dataset)
+# Reads the dataset the worker was built with; keys and references only. An
+# excluded key that is no user of the dataset fails; the drop cascades through
+# topics, papers, props, votes and the publications only dropped papers include.
+activity IndexDataset(dataset: DatasetVersion, excludeUsers: UserKeys) -> (DatasetIndex):
+	return datasets.index(dataset, excludeUsers)
 
 # Signs in with the derived password; signs up, signed by the derived key, only on 401.
 activity EnsureUser(dataset: DatasetVersion, user: Key) -> (Ensured):
@@ -70,9 +74,10 @@ activity EnsureUser(dataset: DatasetVersion, user: Key) -> (Ensured):
 activity EnsureTopic(dataset: DatasetVersion, topic: Key) -> (Ensured):
 	return api.findOrCreateTopic(datasets.topic(dataset, topic))
 
-# The API already returns the publication holding the DOI or PMID.
-activity EnsurePublication(dataset: DatasetVersion, publication: Key) -> (Ensured):
-	return api.createPublication(datasets.publication(dataset, publication))
+# Signed in as the author of the first kept paper that includes it. The API
+# already returns the publication holding the DOI or PMID.
+activity EnsurePublication(dataset: DatasetVersion, publication: Key, asUser: Key) -> (Ensured):
+	return api.createPublication(datasets.publication(dataset, publication), asUser)
 
 activity EnsurePaper(dataset: DatasetVersion, paper: Key, topicId: Id, publicationId: Id) -> (Ensured):
 	return api.findOrCreatePaper(datasets.paper(dataset, paper), topicId, publicationId)

@@ -60,7 +60,8 @@ type loadDataset struct {
 }
 
 // Execute loads users, then topics, then publications-and-papers beside
-// props-and-votes, waiting on both, and returns every outcome. A start for
+// props-and-votes, waiting on both, and returns every outcome, with the
+// records the index dropped as excluded. A start for
 // another environment than the worker's fails before any activity or child.
 func (l *loadDataset) Execute(ctx workflow.Context) (*pb.LoadDatasetOutput, error) {
 	if got := l.req.GetEnvironment(); got != l.environment {
@@ -70,7 +71,7 @@ func (l *loadDataset) Execute(ctx workflow.Context) (*pb.LoadDatasetOutput, erro
 	}
 	dataset := l.req.GetDataset()
 
-	index, err := pb.IndexDataset(ctx, &pb.IndexDatasetInput{Dataset: dataset})
+	index, err := pb.IndexDataset(ctx, &pb.IndexDatasetInput{Dataset: dataset, ExcludeUsers: l.req.GetExcludeUsers()})
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +112,7 @@ func (l *loadDataset) Execute(ctx workflow.Context) (*pb.LoadDatasetOutput, erro
 	if propsErr != nil {
 		return nil, propsErr
 	}
-	return &pb.LoadDatasetOutput{Users: users, Topics: topics, Papers: papers, Props: props}, nil
+	return &pb.LoadDatasetOutput{Users: users, Topics: topics, Papers: papers, Props: props, Excluded: &pb.Loaded{Items: index.GetExcluded()}}, nil
 }
 
 type loadUsers struct{ req *pb.LoadUsersInput }
@@ -148,13 +149,13 @@ type loadPublicationsAndPapers struct {
 	req *pb.LoadPublicationsAndPapersInput
 }
 
-// Execute ensures each publication, then each paper in the topic and
-// publication its entry names.
+// Execute ensures each publication as the user its entry names, then each
+// paper in the topic and publication its entry names.
 func (l *loadPublicationsAndPapers) Execute(ctx workflow.Context) (*pb.Loaded, error) {
 	dataset := l.req.GetDataset()
 	loaded := &pb.Loaded{}
 	for _, publication := range l.req.GetPublications() {
-		ensured, err := pb.EnsurePublication(ctx, &pb.EnsureInput{Dataset: dataset, Key: publication})
+		ensured, err := pb.EnsurePublication(ctx, &pb.EnsurePublicationInput{Dataset: dataset, Key: publication.GetKey(), AsUser: publication.GetAsUser()})
 		if err != nil {
 			return nil, err
 		}

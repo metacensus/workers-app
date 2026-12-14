@@ -1,0 +1,282 @@
+{
+  "events": [
+    {
+      "eventId": "1",
+      "eventTime": "2026-12-14T03:00:02.339727Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_STARTED",
+      "taskId": "1053373",
+      "workflowExecutionStartedEventAttributes": {
+        "workflowType": {
+          "name": "seed.v1.LoadDataset"
+        },
+        "taskQueue": {
+          "name": "seed",
+          "kind": "TASK_QUEUE_KIND_NORMAL"
+        },
+        "input": {
+          "payloads": [
+            {
+              "metadata": {
+                "encoding": "anNvbi9wcm90b2J1Zg==",
+                "messageType": "c2VlZC52MS5Mb2FkRGF0YXNldElucHV0"
+              },
+              "data": "eyJkYXRhc2V0IjoidjAuMS4wIiwiZW52aXJvbm1lbnQiOiJFTlZJUk9OTUVOVF9TVEFHSU5HIiwiZXhjbHVkZVVzZXJzIjpbInNvcGhpYS10YXlsZXIiXX0="
+            }
+          ]
+        },
+        "workflowExecutionTimeout": "0s",
+        "workflowRunTimeout": "0s",
+        "workflowTaskTimeout": "10s",
+        "originalExecutionRunId": "01a2727e-30a3-7b17-b1ae-30871670c9bc",
+        "identity": "seed-worker",
+        "firstExecutionRunId": "01a2727e-30a3-7b17-b1ae-30871670c9bc",
+        "attempt": 1,
+        "firstWorkflowTaskBackoff": "0s",
+        "header": {},
+        "workflowId": "seed/load"
+      }
+    },
+    {
+      "eventId": "2",
+      "eventTime": "2026-12-14T03:00:02.339763Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
+      "taskId": "1053374",
+      "workflowTaskScheduledEventAttributes": {
+        "taskQueue": {
+          "name": "seed",
+          "kind": "TASK_QUEUE_KIND_NORMAL"
+        },
+        "startToCloseTimeout": "10s",
+        "attempt": 1
+      }
+    },
+    {
+      "eventId": "3",
+      "eventTime": "2026-12-14T03:00:02.341059Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
+      "taskId": "1053381",
+      "workflowTaskStartedEventAttributes": {
+        "scheduledEventId": "2",
+        "identity": "seed-worker",
+        "requestId": "a51f4b58-2e86-416b-b4aa-6ae79c2e6042",
+        "historySizeBytes": "806",
+        "workerVersion": {
+          "buildId": "a3788d01f76ebbcb61afddbfc65aa1ac"
+        }
+      }
+    },
+    {
+      "eventId": "4",
+      "eventTime": "2026-12-14T03:00:02.342276Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
+      "taskId": "1053385",
+      "workflowTaskCompletedEventAttributes": {
+        "scheduledEventId": "2",
+        "startedEventId": "3",
+        "identity": "seed-worker",
+        "workerVersion": {
+          "buildId": "a3788d01f76ebbcb61afddbfc65aa1ac"
+        },
+        "sdkMetadata": {
+          "langUsedFlags": [
+            3
+          ],
+          "sdkName": "temporal-go",
+          "sdkVersion": "1.34.0"
+        },
+        "meteringMetadata": {}
+      }
+    },
+    {
+      "eventId": "5",
+      "eventTime": "2026-12-14T03:00:02.342300Z",
+      "eventType": "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
+      "taskId": "1053386",
+      "activityTaskScheduledEventAttributes": {
+        "activityId": "5",
+        "activityType": {
+          "name": "seed.v1.IndexDataset"
+        },
+        "taskQueue": {
+          "name": "seed",
+          "kind": "TASK_QUEUE_KIND_NORMAL"
+        },
+        "header": {},
+        "input": {
+          "payloads": [
+            {
+              "metadata": {
+                "encoding": "anNvbi9wcm90b2J1Zg==",
+                "messageType": "c2VlZC52MS5JbmRleERhdGFzZXRJbnB1dA=="
+              },
+              "data": "eyJkYXRhc2V0IjoidjAuMS4wIiwiZXhjbHVkZVVzZXJzIjpbInNvcGhpYS10YXlsZXIiXX0="
+            }
+          ]
+        },
+        "scheduleToCloseTimeout": "0s",
+        "scheduleToStartTimeout": "0s",
+        "startToCloseTimeout": "30s",
+        "heartbeatTimeout": "0s",
+        "workflowTaskCompletedEventId": "4",
+        "retryPolicy": {
+          "initialInterval": "1s",
+          "backoffCoefficient": 2,
+          "maximumInterval": "60s",
+          "maximumAttempts": 10
+        },
+        "useWorkflowBuildId": true
+      }
+    },
+    {
+      "eventId": "6",
+      "eventTime": "2026-12-14T03:00:02.343564Z",
+      "eventType": "EVENT_TYPE_ACTIVITY_TASK_STARTED",
+      "taskId": "1053392",
+      "activityTaskStartedEventAttributes": {
+        "scheduledEventId": "5",
+        "identity": "seed-worker",
+        "requestId": "d4ff157c-c320-4f04-9b47-560f8dce2a68",
+        "attempt": 1,
+        "workerVersion": {
+          "buildId": "a3788d01f76ebbcb61afddbfc65aa1ac"
+        }
+      }
+    },
+    {
+      "eventId": "7",
+      "eventTime": "2026-12-14T03:00:02.344607Z",
+      "eventType": "EVENT_TYPE_ACTIVITY_TASK_FAILED",
+      "taskId": "1053393",
+      "activityTaskFailedEventAttributes": {
+        "failure": {
+          "message": "index dataset \"v0.1.0\": unknown key: dataset v0.1.0 has no user \"sophia-tayler\" to exclude",
+          "source": "GoSDK",
+          "cause": {
+            "message": "index dataset \"v0.1.0\": unknown key: dataset v0.1.0 has no user \"sophia-tayler\" to exclude",
+            "source": "GoSDK",
+            "cause": {
+              "message": "unknown key: dataset v0.1.0 has no user \"sophia-tayler\" to exclude",
+              "source": "GoSDK",
+              "cause": {
+                "message": "unknown key",
+                "source": "GoSDK",
+                "applicationFailureInfo": {}
+              },
+              "applicationFailureInfo": {
+                "type": "wrapError"
+              }
+            },
+            "applicationFailureInfo": {
+              "type": "wrapError"
+            }
+          },
+          "applicationFailureInfo": {
+            "type": "Seed.UnknownKey",
+            "nonRetryable": true
+          }
+        },
+        "scheduledEventId": "5",
+        "startedEventId": "6",
+        "identity": "seed-worker",
+        "retryState": "RETRY_STATE_NON_RETRYABLE_FAILURE"
+      }
+    },
+    {
+      "eventId": "8",
+      "eventTime": "2026-12-14T03:00:02.344610Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
+      "taskId": "1053394",
+      "workflowTaskScheduledEventAttributes": {
+        "taskQueue": {
+          "name": "seed-worker:5426e33c-1917-4f8f-9fbb-7ac5ddf74c27",
+          "kind": "TASK_QUEUE_KIND_STICKY",
+          "normalName": "seed"
+        },
+        "startToCloseTimeout": "10s",
+        "attempt": 1
+      }
+    },
+    {
+      "eventId": "9",
+      "eventTime": "2026-12-14T03:00:02.345162Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
+      "taskId": "1053398",
+      "workflowTaskStartedEventAttributes": {
+        "scheduledEventId": "8",
+        "identity": "seed-worker",
+        "requestId": "0830d2da-e355-495a-96a4-3851cad63901",
+        "historySizeBytes": "1946",
+        "workerVersion": {
+          "buildId": "a3788d01f76ebbcb61afddbfc65aa1ac"
+        }
+      }
+    },
+    {
+      "eventId": "10",
+      "eventTime": "2026-12-14T03:00:02.346024Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
+      "taskId": "1053402",
+      "workflowTaskCompletedEventAttributes": {
+        "scheduledEventId": "8",
+        "startedEventId": "9",
+        "identity": "seed-worker",
+        "workerVersion": {
+          "buildId": "a3788d01f76ebbcb61afddbfc65aa1ac"
+        },
+        "sdkMetadata": {},
+        "meteringMetadata": {}
+      }
+    },
+    {
+      "eventId": "11",
+      "eventTime": "2026-12-14T03:00:02.346038Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_FAILED",
+      "taskId": "1053403",
+      "workflowExecutionFailedEventAttributes": {
+        "failure": {
+          "message": "activity error",
+          "source": "GoSDK",
+          "cause": {
+            "message": "index dataset \"v0.1.0\": unknown key: dataset v0.1.0 has no user \"sophia-tayler\" to exclude",
+            "source": "GoSDK",
+            "cause": {
+              "message": "index dataset \"v0.1.0\": unknown key: dataset v0.1.0 has no user \"sophia-tayler\" to exclude",
+              "source": "GoSDK",
+              "cause": {
+                "message": "unknown key: dataset v0.1.0 has no user \"sophia-tayler\" to exclude",
+                "source": "GoSDK",
+                "cause": {
+                  "message": "unknown key",
+                  "source": "GoSDK",
+                  "applicationFailureInfo": {}
+                },
+                "applicationFailureInfo": {
+                  "type": "wrapError"
+                }
+              },
+              "applicationFailureInfo": {
+                "type": "wrapError"
+              }
+            },
+            "applicationFailureInfo": {
+              "type": "Seed.UnknownKey",
+              "nonRetryable": true
+            }
+          },
+          "activityFailureInfo": {
+            "scheduledEventId": "5",
+            "startedEventId": "6",
+            "identity": "seed-worker",
+            "activityType": {
+              "name": "seed.v1.IndexDataset"
+            },
+            "activityId": "5",
+            "retryState": "RETRY_STATE_NON_RETRYABLE_FAILURE"
+          }
+        },
+        "retryState": "RETRY_STATE_RETRY_POLICY_NOT_SET",
+        "workflowTaskCompletedEventId": "10"
+      }
+    }
+  ]
+}

@@ -2820,10 +2820,10 @@ type SeedActivities interface {
 	// none matches.
 	EnsureProp(ctx context.Context, req *EnsurePropInput) (*Ensured, error)
 
-	// EnsurePublication posts the DOI or PMID; the API returns the publication
-	// already holding either one, and asks its bibliographic provider only
-	// when none does.
-	EnsurePublication(ctx context.Context, req *EnsureInput) (*Ensured, error)
+	// EnsurePublication posts the DOI or PMID, signed in as the user the input
+	// names; the API returns the publication already holding either one, and
+	// asks its bibliographic provider only when none does.
+	EnsurePublication(ctx context.Context, req *EnsurePublicationInput) (*Ensured, error)
 
 	// EnsureTopic lists the topics and matches the dataset's name and its
 	// author's key id; it creates the topic, signed by the author, only when
@@ -2834,9 +2834,11 @@ type SeedActivities interface {
 	// signs up, signed by the key derived for it, only when sign-in answers 401.
 	EnsureUser(ctx context.Context, req *EnsureInput) (*Ensured, error)
 
-	// IndexDataset reads the dataset the worker was built with and returns its
-	// keys and the references between them. Seed.UnknownDataset when the
-	// worker holds no such version.
+	// IndexDataset reads the dataset the worker was built with and returns the
+	// keys and references of what a load writes: every record but the excluded
+	// users and what depends on them, which it lists. Seed.UnknownDataset when
+	// the worker holds no such version, Seed.UnknownKey when an excluded key is
+	// not one of its users.
 	IndexDataset(ctx context.Context, req *IndexDatasetInput) (*DatasetIndex, error)
 
 	// SetVote reads the voter's vote on the prop and sets it, signed by the
@@ -3396,7 +3398,7 @@ func (o *EnsurePropLocalActivityOptions) WithStartToCloseTimeout(d time.Duration
 }
 
 // RegisterEnsurePublicationActivity registers a seed.v1.EnsurePublication activity
-func RegisterEnsurePublicationActivity(r worker.ActivityRegistry, fn func(context.Context, *EnsureInput) (*Ensured, error)) {
+func RegisterEnsurePublicationActivity(r worker.ActivityRegistry, fn func(context.Context, *EnsurePublicationInput) (*Ensured, error)) {
 	r.RegisterActivityWithOptions(fn, activity.RegisterOptions{
 		Name: EnsurePublicationActivityName,
 	})
@@ -3425,17 +3427,17 @@ func (f *EnsurePublicationFuture) Select(sel workflow.Selector, fn func(*EnsureP
 	})
 }
 
-// EnsurePublication posts the DOI or PMID; the API returns the publication
-// already holding either one, and asks its bibliographic provider only
-// when none does.
-func EnsurePublication(ctx workflow.Context, req *EnsureInput, options ...*EnsurePublicationActivityOptions) (*Ensured, error) {
+// EnsurePublication posts the DOI or PMID, signed in as the user the input
+// names; the API returns the publication already holding either one, and
+// asks its bibliographic provider only when none does.
+func EnsurePublication(ctx workflow.Context, req *EnsurePublicationInput, options ...*EnsurePublicationActivityOptions) (*Ensured, error) {
 	return EnsurePublicationAsync(ctx, req, options...).Get(ctx)
 }
 
-// EnsurePublication posts the DOI or PMID; the API returns the publication
-// already holding either one, and asks its bibliographic provider only
-// when none does.
-func EnsurePublicationAsync(ctx workflow.Context, req *EnsureInput, options ...*EnsurePublicationActivityOptions) *EnsurePublicationFuture {
+// EnsurePublication posts the DOI or PMID, signed in as the user the input
+// names; the API returns the publication already holding either one, and
+// asks its bibliographic provider only when none does.
+func EnsurePublicationAsync(ctx workflow.Context, req *EnsurePublicationInput, options ...*EnsurePublicationActivityOptions) *EnsurePublicationFuture {
 	var o *EnsurePublicationActivityOptions
 	if len(options) > 0 && options[0] != nil {
 		o = options[0]
@@ -3456,17 +3458,17 @@ func EnsurePublicationAsync(ctx workflow.Context, req *EnsureInput, options ...*
 	return future
 }
 
-// EnsurePublication posts the DOI or PMID; the API returns the publication
-// already holding either one, and asks its bibliographic provider only
-// when none does.
-func EnsurePublicationLocal(ctx workflow.Context, req *EnsureInput, options ...*EnsurePublicationLocalActivityOptions) (*Ensured, error) {
+// EnsurePublication posts the DOI or PMID, signed in as the user the input
+// names; the API returns the publication already holding either one, and
+// asks its bibliographic provider only when none does.
+func EnsurePublicationLocal(ctx workflow.Context, req *EnsurePublicationInput, options ...*EnsurePublicationLocalActivityOptions) (*Ensured, error) {
 	return EnsurePublicationLocalAsync(ctx, req, options...).Get(ctx)
 }
 
-// EnsurePublication posts the DOI or PMID; the API returns the publication
-// already holding either one, and asks its bibliographic provider only
-// when none does.
-func EnsurePublicationLocalAsync(ctx workflow.Context, req *EnsureInput, options ...*EnsurePublicationLocalActivityOptions) *EnsurePublicationFuture {
+// EnsurePublication posts the DOI or PMID, signed in as the user the input
+// names; the API returns the publication already holding either one, and
+// asks its bibliographic provider only when none does.
+func EnsurePublicationLocalAsync(ctx workflow.Context, req *EnsurePublicationInput, options ...*EnsurePublicationLocalActivityOptions) *EnsurePublicationFuture {
 	var o *EnsurePublicationLocalActivityOptions
 	if len(options) > 0 && options[0] != nil {
 		o = options[0]
@@ -3604,7 +3606,7 @@ type EnsurePublicationLocalActivityOptions struct {
 	scheduleToCloseTimeout *time.Duration
 	startToCloseTimeout    *time.Duration
 	dc                     converter.DataConverter
-	fn                     func(context.Context, *EnsureInput) (*Ensured, error)
+	fn                     func(context.Context, *EnsurePublicationInput) (*Ensured, error)
 }
 
 // NewEnsurePublicationLocalActivityOptions initializes a new EnsurePublicationLocalActivityOptions value
@@ -3632,7 +3634,7 @@ func (o *EnsurePublicationLocalActivityOptions) Build(ctx workflow.Context) (wor
 }
 
 // Local specifies a custom seed.v1.EnsurePublication implementation
-func (o *EnsurePublicationLocalActivityOptions) Local(fn func(context.Context, *EnsureInput) (*Ensured, error)) *EnsurePublicationLocalActivityOptions {
+func (o *EnsurePublicationLocalActivityOptions) Local(fn func(context.Context, *EnsurePublicationInput) (*Ensured, error)) *EnsurePublicationLocalActivityOptions {
 	o.fn = fn
 	return o
 }
@@ -4237,16 +4239,20 @@ func (f *IndexDatasetFuture) Select(sel workflow.Selector, fn func(*IndexDataset
 	})
 }
 
-// IndexDataset reads the dataset the worker was built with and returns its
-// keys and the references between them. Seed.UnknownDataset when the
-// worker holds no such version.
+// IndexDataset reads the dataset the worker was built with and returns the
+// keys and references of what a load writes: every record but the excluded
+// users and what depends on them, which it lists. Seed.UnknownDataset when
+// the worker holds no such version, Seed.UnknownKey when an excluded key is
+// not one of its users.
 func IndexDataset(ctx workflow.Context, req *IndexDatasetInput, options ...*IndexDatasetActivityOptions) (*DatasetIndex, error) {
 	return IndexDatasetAsync(ctx, req, options...).Get(ctx)
 }
 
-// IndexDataset reads the dataset the worker was built with and returns its
-// keys and the references between them. Seed.UnknownDataset when the
-// worker holds no such version.
+// IndexDataset reads the dataset the worker was built with and returns the
+// keys and references of what a load writes: every record but the excluded
+// users and what depends on them, which it lists. Seed.UnknownDataset when
+// the worker holds no such version, Seed.UnknownKey when an excluded key is
+// not one of its users.
 func IndexDatasetAsync(ctx workflow.Context, req *IndexDatasetInput, options ...*IndexDatasetActivityOptions) *IndexDatasetFuture {
 	var o *IndexDatasetActivityOptions
 	if len(options) > 0 && options[0] != nil {
@@ -4268,16 +4274,20 @@ func IndexDatasetAsync(ctx workflow.Context, req *IndexDatasetInput, options ...
 	return future
 }
 
-// IndexDataset reads the dataset the worker was built with and returns its
-// keys and the references between them. Seed.UnknownDataset when the
-// worker holds no such version.
+// IndexDataset reads the dataset the worker was built with and returns the
+// keys and references of what a load writes: every record but the excluded
+// users and what depends on them, which it lists. Seed.UnknownDataset when
+// the worker holds no such version, Seed.UnknownKey when an excluded key is
+// not one of its users.
 func IndexDatasetLocal(ctx workflow.Context, req *IndexDatasetInput, options ...*IndexDatasetLocalActivityOptions) (*DatasetIndex, error) {
 	return IndexDatasetLocalAsync(ctx, req, options...).Get(ctx)
 }
 
-// IndexDataset reads the dataset the worker was built with and returns its
-// keys and the references between them. Seed.UnknownDataset when the
-// worker holds no such version.
+// IndexDataset reads the dataset the worker was built with and returns the
+// keys and references of what a load writes: every record but the excluded
+// users and what depends on them, which it lists. Seed.UnknownDataset when
+// the worker holds no such version, Seed.UnknownKey when an excluded key is
+// not one of its users.
 func IndexDatasetLocalAsync(ctx workflow.Context, req *IndexDatasetInput, options ...*IndexDatasetLocalActivityOptions) *IndexDatasetFuture {
 	var o *IndexDatasetLocalActivityOptions
 	if len(options) > 0 && options[0] != nil {

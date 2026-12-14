@@ -111,28 +111,96 @@ func (d *Dataset) Vote(key string) (Vote, error) {
 	return lookup(d, "vote", key, d.Votes, func(v Vote) string { return v.Key })
 }
 
-// Index returns the dataset's keys and the references between them.
-func (d *Dataset) Index() *pb.DatasetIndex {
-	idx := &pb.DatasetIndex{}
+// Index returns the keys and references of what a load of the dataset writes
+// without the users in exclude and what depends on them, and lists what it
+// dropped. The drop follows the references: an excluded user's topics, papers,
+// props and votes; the papers and props on a dropped topic; the votes on a
+// dropped prop or topic; and the publications whose papers are all dropped. A key
+// in exclude that is not one of the dataset's users is ErrUnknownKey, so a
+// misspelled rejection never loads the member.
+//
+// A publication's AsUser is the author of the first kept paper that includes
+// it. The excluded entries come in file order, kind by kind, and name each
+// dropped record once.
+func (d *Dataset) Index(exclude []string) (*pb.DatasetIndex, error) {
+	users := map[string]bool{}
 	for _, u := range d.Users {
+		users[u.Key] = true
+	}
+	gone := map[string]bool{}
+	for _, key := range exclude {
+		if !users[key] {
+			return nil, fmt.Errorf("%w: dataset %s has no user %q to exclude", ErrUnknownKey, d.Version, key)
+		}
+		gone[key] = true
+	}
+
+	idx := &pb.DatasetIndex{}
+	drop := func(kind, key string) {
+		idx.Excluded = append(idx.Excluded, &pb.Ensured{Key: kind + "/" + key, Outcome: pb.Outcome_OUTCOME_EXCLUDED})
+	}
+
+	for _, u := range d.Users {
+		if gone[u.Key] {
+			drop("user", u.Key)
+			continue
+		}
 		idx.Users = append(idx.Users, u.Key)
 	}
+	droppedTopics := map[string]bool{}
 	for _, t := range d.Topics {
+		if gone[t.Author] {
+			droppedTopics[t.Key] = true
+			drop("topic", t.Key)
+			continue
+		}
 		idx.Topics = append(idx.Topics, t.Key)
 	}
-	for _, p := range d.Publications {
-		idx.Publications = append(idx.Publications, p.Key)
+
+	// Papers decide which publications are kept, and whose session adds each.
+	keptPapers := make([]bool, len(d.Papers))
+	asUser := map[string]string{}
+	for i, p := range d.Papers {
+		if gone[p.Author] || droppedTopics[p.Topic] {
+			continue
+		}
+		keptPapers[i] = true
+		if _, ok := asUser[p.Publication]; !ok {
+			asUser[p.Publication] = p.Author
+		}
 	}
-	for _, p := range d.Papers {
+	for _, p := range d.Publications {
+		if author, ok := asUser[p.Key]; ok {
+			idx.Publications = append(idx.Publications, &pb.PublicationEntry{Key: p.Key, AsUser: author})
+			continue
+		}
+		drop("publication", p.Key)
+	}
+	for i, p := range d.Papers {
+		if !keptPapers[i] {
+			drop("paper", p.Key)
+			continue
+		}
 		idx.Papers = append(idx.Papers, &pb.PaperEntry{Key: p.Key, Topic: p.Topic, Publication: p.Publication})
 	}
+
+	droppedProps := map[string]bool{}
 	for _, p := range d.Props {
+		if gone[p.Author] || droppedTopics[p.Topic] {
+			droppedProps[p.Key] = true
+			drop("prop", p.Key)
+			continue
+		}
 		idx.Props = append(idx.Props, &pb.PropEntry{Key: p.Key, Topic: p.Topic})
 	}
 	for _, v := range d.Votes {
+		if gone[v.Voter] || droppedTopics[v.Topic] || droppedProps[v.Prop] {
+			drop("vote", v.Key)
+			continue
+		}
 		idx.Votes = append(idx.Votes, &pb.VoteEntry{Key: v.Key, Topic: v.Topic, Prop: v.Prop})
 	}
-	return idx
+	return idx, nil
 }
 
 // Datasets reads versioned datasets from an fs.FS and keeps each parsed
@@ -274,6 +342,9 @@ func (s *Datasets) load(version string) (*Dataset, error) {
 		}
 		d.Users = append(d.Users, User{Key: r.Key, Content: c})
 	}
+	// A topic's author also writes its TopicQuestion, as the app signs them
+	// together, so excluding a member never keeps a topic without its question.
+	topicAuthor := map[string]string{}
 	for _, r := range files["topics"] {
 		c := &v1.Topic{}
 		if err := decode(r, c); err != nil {
@@ -283,6 +354,7 @@ func (s *Datasets) load(version string) (*Dataset, error) {
 			v.fail("topics.json", r.Key, "content needs a name")
 		}
 		v.ref("topics.json", r.Key, "author", r.Author, "user", userKeys)
+		topicAuthor[r.Key] = r.Author
 		d.Topics = append(d.Topics, Topic{Key: r.Key, Author: r.Author, Content: c})
 	}
 	for _, r := range files["publications"] {
@@ -294,11 +366,20 @@ func (s *Datasets) load(version string) (*Dataset, error) {
 		}
 		d.Publications = append(d.Publications, Publication{Key: r.Key, DOI: r.DOI, PMID: r.PMID})
 	}
+	included := map[string]bool{}
 	for _, r := range files["papers"] {
 		v.ref("papers.json", r.Key, "author", r.Author, "user", userKeys)
 		v.ref("papers.json", r.Key, "topic", r.Topic, "topic", topicKeys)
 		v.ref("papers.json", r.Key, "publication", r.Publication, "publication", pubKeys)
+		included[r.Publication] = true
 		d.Papers = append(d.Papers, Paper{Key: r.Key, Author: r.Author, Topic: r.Topic, Publication: r.Publication})
+	}
+	// A publication is created in the session of a paper's author, so each one
+	// is included by a paper.
+	for _, r := range files["publications"] {
+		if !included[r.Key] {
+			v.fail("publications.json", r.Key, "no paper includes it")
+		}
 	}
 	propTopic := map[string]string{}
 	for _, r := range files["props"] {
@@ -314,6 +395,9 @@ func (s *Datasets) load(version string) (*Dataset, error) {
 		}
 		v.ref("props.json", r.Key, "author", r.Author, "user", userKeys)
 		v.ref("props.json", r.Key, "topic", r.Topic, "topic", topicKeys)
+		if a, ok := topicAuthor[r.Topic]; ok && c.GetType() == v1.Prop_TopicQuestion && r.Author != a {
+			v.fail("props.json", r.Key, "a TopicQuestion is written by its topic's author %q", a)
+		}
 		propTopic[r.Key] = r.Topic
 		d.Props = append(d.Props, Prop{Key: r.Key, Author: r.Author, Topic: r.Topic, Content: c})
 	}

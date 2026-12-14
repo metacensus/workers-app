@@ -141,7 +141,7 @@ func (_c *MockSeedActivities_EnsureProp_Call) RunAndReturn(run func(context.Cont
 }
 
 // EnsurePublication provides a mock function with given fields: ctx, req
-func (_m *MockSeedActivities) EnsurePublication(ctx context.Context, req *seedv1.EnsureInput) (*seedv1.Ensured, error) {
+func (_m *MockSeedActivities) EnsurePublication(ctx context.Context, req *seedv1.EnsurePublicationInput) (*seedv1.Ensured, error) {
 	ret := _m.Called(ctx, req)
 
 	if len(ret) == 0 {
@@ -150,10 +150,10 @@ func (_m *MockSeedActivities) EnsurePublication(ctx context.Context, req *seedv1
 
 	var r0 *seedv1.Ensured
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, *seedv1.EnsureInput) (*seedv1.Ensured, error)); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, *seedv1.EnsurePublicationInput) (*seedv1.Ensured, error)); ok {
 		return rf(ctx, req)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, *seedv1.EnsureInput) *seedv1.Ensured); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, *seedv1.EnsurePublicationInput) *seedv1.Ensured); ok {
 		r0 = rf(ctx, req)
 	} else {
 		if ret.Get(0) != nil {
@@ -161,7 +161,7 @@ func (_m *MockSeedActivities) EnsurePublication(ctx context.Context, req *seedv1
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, *seedv1.EnsureInput) error); ok {
+	if rf, ok := ret.Get(1).(func(context.Context, *seedv1.EnsurePublicationInput) error); ok {
 		r1 = rf(ctx, req)
 	} else {
 		r1 = ret.Error(1)
@@ -177,14 +177,14 @@ type MockSeedActivities_EnsurePublication_Call struct {
 
 // EnsurePublication is a helper method to define mock.On call
 //   - ctx context.Context
-//   - req *seedv1.EnsureInput
+//   - req *seedv1.EnsurePublicationInput
 func (_e *MockSeedActivities_Expecter) EnsurePublication(ctx interface{}, req interface{}) *MockSeedActivities_EnsurePublication_Call {
 	return &MockSeedActivities_EnsurePublication_Call{Call: _e.mock.On("EnsurePublication", ctx, req)}
 }
 
-func (_c *MockSeedActivities_EnsurePublication_Call) Run(run func(ctx context.Context, req *seedv1.EnsureInput)) *MockSeedActivities_EnsurePublication_Call {
+func (_c *MockSeedActivities_EnsurePublication_Call) Run(run func(ctx context.Context, req *seedv1.EnsurePublicationInput)) *MockSeedActivities_EnsurePublication_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(*seedv1.EnsureInput))
+		run(args[0].(context.Context), args[1].(*seedv1.EnsurePublicationInput))
 	})
 	return _c
 }
@@ -194,7 +194,7 @@ func (_c *MockSeedActivities_EnsurePublication_Call) Return(_a0 *seedv1.Ensured,
 	return _c
 }
 
-func (_c *MockSeedActivities_EnsurePublication_Call) RunAndReturn(run func(context.Context, *seedv1.EnsureInput) (*seedv1.Ensured, error)) *MockSeedActivities_EnsurePublication_Call {
+func (_c *MockSeedActivities_EnsurePublication_Call) RunAndReturn(run func(context.Context, *seedv1.EnsurePublicationInput) (*seedv1.Ensured, error)) *MockSeedActivities_EnsurePublication_Call {
 	_c.Call.Return(run)
 	return _c
 }
