@@ -136,6 +136,26 @@ func (c *HTTPClient) CreatePublication(ctx context.Context, token string, req *v
 	return resp, c.call(ctx, "CreatePublication", token, req, resp)
 }
 
+func (c *HTTPClient) ListPublicationVersions(ctx context.Context, token string, req *v1.PublicationVersionListRequest) (*v1.PublicationVersionList, error) {
+	resp := &v1.PublicationVersionList{}
+	return resp, c.call(ctx, "ListPublicationVersions", token, req, resp)
+}
+
+func (c *HTTPClient) CreatePublicationVersion(ctx context.Context, token string, req *v1.PublicationVersionCreateRequest) (*v1.PublicationVersion, error) {
+	resp := &v1.PublicationVersion{}
+	return resp, c.call(ctx, "CreatePublicationVersion", token, req, resp)
+}
+
+func (c *HTTPClient) ListPublicationFiles(ctx context.Context, token string, req *v1.PublicationFileListRequest) (*v1.PublicationFileList, error) {
+	resp := &v1.PublicationFileList{}
+	return resp, c.call(ctx, "ListPublicationFiles", token, req, resp)
+}
+
+func (c *HTTPClient) CreatePublicationFile(ctx context.Context, token string, req *v1.PublicationFileCreateRequest) (*v1.PublicationFileSigned, error) {
+	resp := &v1.PublicationFileSigned{}
+	return resp, c.call(ctx, "CreatePublicationFile", token, req, resp)
+}
+
 func (c *HTTPClient) ListPapers(ctx context.Context, token string, req *v1.PaperListRequest) (*v1.PaperList, error) {
 	resp := &v1.PaperList{}
 	return resp, c.call(ctx, "ListPapers", token, req, resp)

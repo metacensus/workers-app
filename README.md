@@ -9,7 +9,7 @@ The Temporal workers of MetaCensus's App namespaces. Its one worker today, `seed
 - **Order and references.** Inputs carry dataset keys and the ids the server minted, never content or secrets. A child resolves a key to an id from the `Loaded` its parent passes it.
 - **Identity.** Each user's P-256 key and password come from HKDF-SHA256 over the environment's seed secret, with the user's key in `info` ([`identity.go`](lib/seed/v1/identity.go)). A user signs as a software authenticator under the API's `ParticipantPolicy`, from `SIGNING_ORIGIN`. Losing or replacing the secret changes every identity, and the next load fails with `Seed.Conflict` on sign-up rather than duplicating anyone.
 - **The contract seam.** What moves with library-api#244 (topic votes, members) lives in [`contract.go`](lib/seed/v1/contract.go).
-- **Comparanda's results.** They are internal, so the image holds none: `results.key` names a zip of run folders in the worker's results bucket, and `results.topic` the dataset topic they record into. [`EnsureComparandaRun`](proto/seed/v1/seed.proto) says what a run records.
+- **Comparanda's results.** They are internal, so the image holds none: `results.key` names a zip of run folders in the worker's results bucket, `results.topic` the dataset topic they record into, and `results.files`, when set, a zip of the runs' papers' PDFs in the same bucket, each uploaded as the file of its publication's version of record. [`EnsureComparandaRun`](proto/seed/v1/seed.proto) says what a run records.
 - **Datasets.** `datasets/<version>/` is embedded in the image, so one release pins code and data. `TestEmbedded_Get` validates every version, and its users are `@example.org` only.
 
 ## Environment
@@ -39,7 +39,7 @@ temporal workflow execute --namespace app-staging --task-queue seed \
 
 `excludeUsers` holds the reviewers' rejected members, by dataset key; each is dropped with everything that depends on them, and the report lists each as `OUTCOME_EXCLUDED`. Rejecting a topic's author drops the topic with its question, papers, props and votes. The loader only adds, so the list is final before the first load into an environment: a member loaded once stays.
 
-To load Comparanda's results too, add `"results":{"key":"<release>/<archive>.zip","topic":"<dataset topic key>"}` to the input. A run's records are written once, so to record a folder afresh, name its run anew: `"runNames":{"<folder>":"<new run name>"}` in `results`; a folder it does not name keeps its manifest's name.
+To load Comparanda's results too, add `"results":{"key":"<release>/<archive>.zip","topic":"<dataset topic key>"}` to the input. A run's records are written once, so to record a folder afresh, name its run anew: `"runNames":{"<folder>":"<new run name>"}` in `results`; a folder it does not name keeps its manifest's name. To upload the papers' PDFs, add `"files":"<release>/<files>.zip"` to `results`, the zip holding `<run folder>/<engine paper id>.pdf` for each paper of each run.
 
 The result is the outcome of every record. The workflow ids are constants, so a second start while a load runs is refused.
 

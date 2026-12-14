@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"io/fs"
 	"os"
 	"path"
@@ -398,5 +400,168 @@ func TestActivities_EnsureComparandaRun_CreatesNameTheirTopicAndRun(t *testing.T
 	}
 	if len(got) > 0 {
 		t.Fatalf("creates missing ids: %v", got)
+	}
+}
+
+// resFilesKey is the files archive's key, and resPDF the run's paper's PDF.
+const resFilesKey = "release/files.zip"
+
+var resPDF = []byte("%PDF-1.7 synthetic")
+
+// keyedArchives serves an archive by its key.
+type keyedArchives map[string][]byte
+
+func (a keyedArchives) Get(_ context.Context, key string) ([]byte, error) {
+	b, ok := a[key]
+	if !ok {
+		return nil, seed.ErrUnknownKey
+	}
+	return b, nil
+}
+
+// filesZip is a files archive holding each path's bytes.
+func filesZip(t *testing.T, files map[string][]byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for p, b := range files {
+		w, err := zw.Create(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
+	b := resZip(t)
+	zr, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := comparanda.Read(mustSub(t, zr, resRun), actTopicID, map[string]string{resPaper: actPaperID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := uint32(len(plan.Papers[0].Result.GetRows()))
+	vocab := plan.Vocabularies[0].GetName()
+	sum := sha256.Sum256(resPDF)
+	digest := hex.EncodeToString(sum[:])
+	tok := actToken("dana")
+	in := &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID, Files: resFilesKey}
+	withPDF := filesZip(t, map[string][]byte{resRun + "/" + resPaper + ".pdf": resPDF})
+	k := func(kind, key, id string, o pb.Outcome) *pb.Ensured {
+		return &pb.Ensured{Key: kind + "/" + resRun + "/" + key, Id: id, Outcome: o}
+	}
+
+	// paper expects the publication and paper found; run, the rest of a loaded
+	// run found.
+	paper := func(t *testing.T, m *seedv1.MockClient) {
+		actLogin(t, m, "dana", tok)
+		m.EXPECT().CreatePublication(mock.Anything, tok, mock.Anything).Return(&v1.Publication{Id: actPubID, Recorded: timestamppb.New(actNow.Add(-time.Hour))}, nil).Once()
+		m.EXPECT().ListPapers(mock.Anything, tok, mock.Anything).Return(&v1.PaperList{Items: []*v1.PaperSigned{actPaperSigned(actPaperID, actPubID)}}, nil).Once()
+	}
+	run := func(m *seedv1.MockClient) {
+		m.EXPECT().ListRuns(mock.Anything, tok, mock.Anything).
+			Return(&v1.RunList{Items: []*v1.Run{{Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: plan.Run.GetEngine(), Pins: plan.Run.GetPins()}}}, nil).Once()
+		m.EXPECT().ListVocabularies(mock.Anything, tok, mock.Anything).Return(&v1.VocabularyList{Items: []*v1.Vocabulary{{Id: "vocabulary:a"}}}, nil).Once()
+		m.EXPECT().ListResults(mock.Anything, tok, mock.Anything).
+			Return(&v1.ResultList{Items: []*v1.ResultSummary{{Id: "result:a", PaperId: actPaperID, Rows: rows}}}, nil).Twice()
+		m.EXPECT().ListReviewSets(mock.Anything, tok, mock.Anything).Return(&v1.ReviewSetList{Items: []*v1.ReviewSet{{Id: "review-set:a"}}}, nil).Once()
+		m.EXPECT().CreateReviewSet(mock.Anything, tok, mock.Anything).Return(nil, errAPIConflict).Once()
+		m.EXPECT().ListReviewSets(mock.Anything, tok, mock.Anything).Return(&v1.ReviewSetList{Items: []*v1.ReviewSet{{Id: "review-set:run"}}}, nil).Once()
+	}
+	rest := []*pb.Ensured{
+		k("run", "run", resRunID, pb.Outcome_OUTCOME_FOUND),
+		k("vocabulary", vocab, "vocabulary:a", pb.Outcome_OUTCOME_FOUND),
+		k("result", resPaper, "result:a", pb.Outcome_OUTCOME_FOUND),
+		k("review-set", resPaper, "review-set:a", pb.Outcome_OUTCOME_FOUND),
+		k("review-set", "run", "review-set:run", pb.Outcome_OUTCOME_FOUND),
+	}
+	head := []*pb.Ensured{
+		k("publication", resPaper, actPubID, pb.Outcome_OUTCOME_FOUND),
+		k("paper", resPaper, actPaperID, pb.Outcome_OUTCOME_FOUND),
+	}
+
+	tests := []struct {
+		name    string
+		files   []byte // the files archive; none at resFilesKey when nil
+		setup   func(t *testing.T, m *seedv1.MockClient)
+		want    []*pb.Ensured
+		wantErr string
+	}{
+		{
+			name:  "success - first load creates the version of record and uploads the PDF signed",
+			files: withPDF,
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				paper(t, m)
+				m.EXPECT().ListPublicationVersions(mock.Anything, tok, &v1.PublicationVersionListRequest{PublicationId: actPubID}).
+					Return(&v1.PublicationVersionList{Items: []*v1.PublicationVersion{{Id: "version:preprint", Stage: v1.PublicationVersion_AcceptedManuscript}}}, nil).Once()
+				m.EXPECT().CreatePublicationVersion(mock.Anything, tok, mock.MatchedBy(func(r *v1.PublicationVersionCreateRequest) bool {
+					return r.GetPublicationId() == actPubID && r.GetStage() == v1.PublicationVersion_VersionOfRecord
+				})).Return(&v1.PublicationVersion{Id: "version:a"}, nil).Once()
+				m.EXPECT().ListPublicationFiles(mock.Anything, tok, &v1.PublicationFileListRequest{PublicationId: actPubID}).
+					Return(&v1.PublicationFileList{Items: []*v1.PublicationFileSigned{{Id: "file:other", Content: &v1.PublicationFile{PublicationVersionId: "version:a", Sha256: "00"}}}}, nil).Once()
+				m.EXPECT().CreatePublicationFile(mock.Anything, tok, mock.MatchedBy(func(r *v1.PublicationFileCreateRequest) bool {
+					c := r.GetContent()
+					return r.GetPublicationVersionId() == "version:a" && c.GetPublicationVersionId() == "version:a" &&
+						c.GetSha256() == digest && c.GetName().GetValue() == resPaper+".pdf" &&
+						bytes.Equal(r.GetBytes(), resPDF) && r.GetUserSignature() != nil && r.GetInterpretation() != nil
+				})).Return(&v1.PublicationFileSigned{Id: "file:a"}, nil).Once()
+				run(m)
+			},
+			want: append(append(head,
+				k("publication-version", resPaper, "version:a", pb.Outcome_OUTCOME_CREATED),
+				k("publication-file", resPaper, "file:a", pb.Outcome_OUTCOME_CREATED)), rest...),
+		},
+		{
+			name:  "success - a second load finds the version and its file and uploads nothing",
+			files: withPDF,
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				paper(t, m)
+				m.EXPECT().ListPublicationVersions(mock.Anything, tok, mock.Anything).
+					Return(&v1.PublicationVersionList{Items: []*v1.PublicationVersion{{Id: "version:a", Stage: v1.PublicationVersion_VersionOfRecord}}}, nil).Once()
+				m.EXPECT().ListPublicationFiles(mock.Anything, tok, mock.Anything).
+					Return(&v1.PublicationFileList{Items: []*v1.PublicationFileSigned{
+						{Id: "file:removed", Removal: &v1.Removal{}},
+						{Id: "file:a", Content: &v1.PublicationFile{PublicationVersionId: "version:a", Sha256: digest}},
+					}}, nil).Once()
+				run(m)
+			},
+			want: append(append(head,
+				k("publication-version", resPaper, "version:a", pb.Outcome_OUTCOME_FOUND),
+				k("publication-file", resPaper, "file:a", pb.Outcome_OUTCOME_FOUND)), rest...),
+		},
+		// No call is expected: a paper without its PDF fails before any write.
+		{name: "error - the files archive holds no PDF of the run's paper", files: filesZip(t, map[string][]byte{resRun + "/Other_2019_1.pdf": resPDF}), wantErr: seed.ErrTypeInvalid},
+		{name: "error - unknown files archive", wantErr: seed.ErrTypeUnknownKey},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := seedv1.NewMockClient(t)
+			if tt.setup != nil {
+				tt.setup(t, m)
+			}
+			archives := keyedArchives{resKey: b}
+			if tt.files != nil {
+				archives[resFilesKey] = tt.files
+			}
+			a := resActivities(t, m, archives)
+			got, err := a.EnsureComparandaRun(context.Background(), in)
+			if tt.wantErr != "" {
+				requireErrType(t, err, tt.wantErr)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			requireProtoEqual(t, &pb.Loaded{Items: tt.want}, got)
+		})
 	}
 }

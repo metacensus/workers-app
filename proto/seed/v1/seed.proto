@@ -209,7 +209,10 @@ service Seed {
   // which completes the run; and reads the run's results back, Seed.Invalid
   // unless each holds the folder's rows. A folder the API would refuse only
   // partway, a body over its cap among it, is Seed.Invalid before the run is
-  // written.
+  // written. When the input names a files archive, each of the run's papers
+  // must have its PDF there, or the run is Seed.Invalid before any write; after
+  // each paper it finds the publication's version of record, or creates it,
+  // and finds the version's file of those bytes, or uploads it signed.
   rpc EnsureComparandaRun(EnsureComparandaRunInput) returns (Loaded) {
     option (temporal.v1.activity) = {
       name: "seed.v1.EnsureComparandaRun"
@@ -276,6 +279,11 @@ message ComparandaResults {
   // new name records the folder afresh. A key that names no folder of the
   // archive is Seed.Invalid before any run is written.
   map<string, string> run_names = 3;
+  // A zip of the runs' papers' PDFs, by its key in the worker's results
+  // bucket, never its content: "<run folder>/<engine paper id>.pdf", one for
+  // each paper of each run. Each becomes the file of its publication's version
+  // of record. None when empty. A key is never overwritten, as `key`.
+  string files = 4;
 }
 
 // LoadDatasetOutput reports each kind's records, so a second run reads as
@@ -441,4 +449,6 @@ message EnsureComparandaRunInput {
   string topic_id = 5;
   // The run's name; empty for its manifest's, as ComparandaResults.run_names.
   string name = 6;
+  // As ComparandaResults.files.
+  string files = 7;
 }
