@@ -1183,7 +1183,8 @@ partway, a body over its cap among it, is Seed.Invalid before the run is
 written. When the input names a files archive, each of the run's papers
 must have its PDF there, or the run is Seed.Invalid before any write; after
 each paper it finds the publication's version of record, or creates it,
-and finds the version's file of those bytes, or uploads it signed.
+and finds the version's file of those bytes, or uploads it signed; a run
+it creates names each paper's file.
 </pre>
 
 **Input:** [seed.v1.EnsureComparandaRunInput](#seed-v1-ensurecomparandaruninput)

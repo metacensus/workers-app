@@ -123,7 +123,7 @@ func (a *Activities) ensureComparandaRun(ctx context.Context, in *pb.EnsureCompa
 		files = fz
 	}
 	return authenticated(ctx, a, ds, topic.Author, func(s session) (*pb.Loaded, error) {
-		r := &runLoad{a: a, s: s, run: in.GetRun(), topicID: in.GetTopicId(), files: files, loaded: &pb.Loaded{}, engineOf: map[string]string{}}
+		r := &runLoad{a: a, s: s, run: in.GetRun(), topicID: in.GetTopicId(), files: files, loaded: &pb.Loaded{}, engineOf: map[string]string{}, fileOf: map[string]string{}}
 		papers := make(map[string]string, len(enginePapers))
 		for _, p := range enginePapers {
 			if papers[p], err = r.ensurePaper(ctx, id, p, pmids[p]); err != nil {
@@ -136,6 +136,9 @@ func (a *Activities) ensureComparandaRun(ctx context.Context, in *pb.EnsureCompa
 		}
 		if in.GetName() != "" {
 			plan.Run.Name = in.GetName()
+		}
+		for _, rp := range plan.Run.GetPapers() {
+			rp.PublicationFileId = r.fileOf[rp.GetPaperId()]
 		}
 		if len(plan.Warnings) > 0 && activity.IsActivity(ctx) {
 			activity.GetLogger(ctx).Warn("the run holds what the contract takes only in part", "run", in.GetRun(), "warnings", plan.Warnings)
@@ -159,6 +162,9 @@ type runLoad struct {
 	loaded *pb.Loaded
 	// engineOf is each paper's engine id, by the topic's paper id.
 	engineOf map[string]string
+	// fileOf is each paper's publication file id, by the topic's paper id;
+	// empty when the load names no files.
+	fileOf map[string]string
 }
 
 func (r *runLoad) add(kind, key, id string, outcome pb.Outcome) {
@@ -207,9 +213,11 @@ func (r *runLoad) ensurePaper(ctx context.Context, id *Identity, enginePaper, pm
 	r.engineOf[paperID] = enginePaper
 	heartbeat(ctx)
 	if r.files != nil {
-		if err := r.ensureFile(ctx, id, enginePaper, publicationID); err != nil {
+		fileID, err := r.ensureFile(ctx, id, enginePaper, publicationID)
+		if err != nil {
 			return "", err
 		}
+		r.fileOf[paperID] = fileID
 	}
 	return paperID, nil
 }
@@ -245,15 +253,16 @@ func pdfPath(run, enginePaper string) string {
 }
 
 // ensureFile finds the publication's version of record, or creates it, then
-// finds the version's file of the paper's PDF, or uploads it signed as id.
-func (r *runLoad) ensureFile(ctx context.Context, id *Identity, enginePaper, publicationID string) error {
+// finds the version's file of the paper's PDF, or uploads it signed as id,
+// and returns the file's id.
+func (r *runLoad) ensureFile(ctx context.Context, id *Identity, enginePaper, publicationID string) (string, error) {
 	pdf, err := fs.ReadFile(r.files, pdfPath(r.run, enginePaper))
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalid, err)
+		return "", fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
 	versions, err := r.a.client.ListPublicationVersions(ctx, r.s.token, &v1.PublicationVersionListRequest{PublicationId: publicationID})
 	if err != nil {
-		return fmt.Errorf("list publication versions: %w", err)
+		return "", fmt.Errorf("list publication versions: %w", err)
 	}
 	versionID := ""
 	for _, v := range versions.GetItems() {
@@ -267,7 +276,7 @@ func (r *runLoad) ensureFile(ctx context.Context, id *Identity, enginePaper, pub
 	} else {
 		got, err := r.a.client.CreatePublicationVersion(ctx, r.s.token, &v1.PublicationVersionCreateRequest{PublicationId: publicationID, Stage: v1.PublicationVersion_VersionOfRecord})
 		if err != nil {
-			return fmt.Errorf("create publication version: %w", err)
+			return "", fmt.Errorf("create publication version: %w", err)
 		}
 		versionID = got.GetId()
 		r.add("publication-version", enginePaper, versionID, pb.Outcome_OUTCOME_CREATED)
@@ -276,19 +285,19 @@ func (r *runLoad) ensureFile(ctx context.Context, id *Identity, enginePaper, pub
 	digest := hex.EncodeToString(sum[:])
 	held, err := r.a.client.ListPublicationFiles(ctx, r.s.token, &v1.PublicationFileListRequest{PublicationId: publicationID})
 	if err != nil {
-		return fmt.Errorf("list publication files: %w", err)
+		return "", fmt.Errorf("list publication files: %w", err)
 	}
 	for _, f := range held.GetItems() {
 		if f.GetRemoval() == nil && f.GetContent().GetPublicationVersionId() == versionID && f.GetContent().GetSha256() == digest {
 			r.add("publication-file", enginePaper, f.GetId(), pb.Outcome_OUTCOME_FOUND)
-			return nil
+			return f.GetId(), nil
 		}
 	}
 	heartbeat(ctx)
 	content := &v1.PublicationFile{PublicationVersionId: versionID, Sha256: digest, Name: wrapperspb.String(path.Base(pdfPath(r.run, enginePaper)))}
 	interp, sig, err := r.a.sign(id, content)
 	if err != nil {
-		return err
+		return "", err
 	}
 	stop := heartbeatEvery(ctx, 30*time.Second) // an upload can outlast the heartbeat timeout
 	got, err := r.a.client.CreatePublicationFile(ctx, r.s.token, &v1.PublicationFileCreateRequest{
@@ -296,11 +305,11 @@ func (r *runLoad) ensureFile(ctx context.Context, id *Identity, enginePaper, pub
 	})
 	stop()
 	if err != nil {
-		return fmt.Errorf("create publication file: %w", err)
+		return "", fmt.Errorf("create publication file: %w", err)
 	}
 	r.add("publication-file", enginePaper, got.GetId(), pb.Outcome_OUTCOME_CREATED)
 	heartbeat(ctx)
-	return nil
+	return got.GetId(), nil
 }
 
 // record finds the run by name and recorder, or creates it, then creates
