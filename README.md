@@ -1,6 +1,6 @@
 # workers-app
 
-The Temporal workers of MetaCensus's App namespaces. Its one worker today, `seed`, loads a versioned dataset of simulated users, topics, publications and papers, props and votes, and Comparanda's run results, into one environment through that environment's public API routes, signed by identities it derives. The design is [strategy#952's approved draft](https://github.com/metacensus/strategy/issues/952#issuecomment-7682930951); the design as code is [`proto/seed/v1/seed.proto`](proto/seed/v1/seed.proto) and [`twf/seed/v1/seed.twf`](twf/seed/v1/seed.twf).
+The Temporal workers of MetaCensus's App namespaces. Its one worker today, `seed`, loads a versioned dataset of simulated users, topics, publications and papers, props and votes, and Comparanda's run results, into one environment through that environment's public API routes, signed by identities it derives. The design as code is [`proto/seed/v1/seed.proto`](proto/seed/v1/seed.proto) and [`twf/seed/v1/seed.twf`](twf/seed/v1/seed.twf).
 
 ## How a load runs
 
@@ -18,8 +18,8 @@ The Temporal workers of MetaCensus's App namespaces. Its one worker today, `seed
 |---|---|
 | `ENVIRONMENT` | `staging` or `production`: the environment the worker serves and every `LoadDataset` start must name |
 | `TEMPORAL_ADDRESS` | the Temporal frontend, `host:port` |
-| `TEMPORAL_NAMESPACE` | `app-<environment>`, the namespace the client certificate's CN maps to |
-| `TEMPORAL_TLS_CA_PATH`, `TEMPORAL_TLS_CERT_PATH`, `TEMPORAL_TLS_KEY_PATH`, `TEMPORAL_TLS_SERVER_NAME` | mTLS to the frontend; the three paths together or none |
+| `TEMPORAL_NAMESPACE` | `app-<environment>`, the worker's namespace |
+| `TEMPORAL_TLS_CA_PATH`, `TEMPORAL_TLS_CERT_PATH`, `TEMPORAL_TLS_KEY_PATH`, `TEMPORAL_TLS_SERVER_NAME` | the three paths together or none: with them the worker dials the frontend over mTLS, its certificate named by `TEMPORAL_TLS_SERVER_NAME`; without them, in plaintext |
 | `API_URL` | the environment's API origin, in-cluster |
 | `SIGNING_ORIGIN` | one of the API's `ALLOWED_ORIGINS`, exactly |
 | `SEED_SECRET_PATH` | the mounted seed secret: base64 of at least 32 random bytes |
