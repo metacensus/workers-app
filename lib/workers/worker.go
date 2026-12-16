@@ -18,9 +18,8 @@ import (
 	pb "github.com/metacensus/workers-app/gen/seed/v1"
 )
 
-// NewTemporalClient dials the worker's namespace, over mTLS when the TLS
-// paths are set: the client certificate's CN is the namespace the server's
-// claim mapper admits it to.
+// NewTemporalClient dials the worker's namespace in plaintext, and over mTLS
+// when the TLS paths are set.
 func NewTemporalClient(lc fx.Lifecycle, cfg *Config) (client.Client, error) {
 	opts := client.Options{HostPort: cfg.TemporalAddress, Namespace: cfg.TemporalNamespace}
 	if cfg.TLSCertPath != "" {

@@ -23,8 +23,8 @@ type Config struct {
 	Environment pb.Environment
 	// TemporalAddress is TEMPORAL_ADDRESS, the frontend's host:port.
 	TemporalAddress string
-	// TemporalNamespace is TEMPORAL_NAMESPACE, which must be app-<environment>:
-	// the namespace the client certificate's CN maps to.
+	// TemporalNamespace is TEMPORAL_NAMESPACE, which must be app-<environment>,
+	// the worker's namespace.
 	TemporalNamespace string
 	// The TEMPORAL_TLS_* paths: all three, or none for a plaintext dial.
 	TLSCAPath, TLSCertPath, TLSKeyPath string

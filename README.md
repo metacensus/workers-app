@@ -18,8 +18,8 @@ The Temporal workers of MetaCensus's App namespaces. Its one worker today, `seed
 |---|---|
 | `ENVIRONMENT` | `staging` or `production`: the environment the worker serves and every `LoadDataset` start must name |
 | `TEMPORAL_ADDRESS` | the Temporal frontend, `host:port` |
-| `TEMPORAL_NAMESPACE` | `app-<environment>`, the namespace the client certificate's CN maps to |
-| `TEMPORAL_TLS_CA_PATH`, `TEMPORAL_TLS_CERT_PATH`, `TEMPORAL_TLS_KEY_PATH`, `TEMPORAL_TLS_SERVER_NAME` | mTLS to the frontend; the three paths together or none |
+| `TEMPORAL_NAMESPACE` | `app-<environment>`, the worker's namespace |
+| `TEMPORAL_TLS_CA_PATH`, `TEMPORAL_TLS_CERT_PATH`, `TEMPORAL_TLS_KEY_PATH`, `TEMPORAL_TLS_SERVER_NAME` | the worker dials the frontend in plaintext unless all three paths are set, and over mTLS when they are; the three paths together or none |
 | `API_URL` | the environment's API origin, in-cluster |
 | `SIGNING_ORIGIN` | one of the API's `ALLOWED_ORIGINS`, exactly |
 | `SEED_SECRET_PATH` | the mounted seed secret: base64 of at least 32 random bytes |
