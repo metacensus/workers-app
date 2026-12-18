@@ -314,6 +314,16 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			},
 			wantErr: seed.ErrTypeConflict,
 		},
+		{
+			name: "error - a run of the folder's name names files the load does not",
+			in:   in,
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				paper(t, m)
+				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).
+					Return(&v1.RunList{Items: []*v1.Run{{Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: plan.Run.GetEngine(), Pins: plan.Run.GetPins(), Papers: withFile(plan.Run.GetPapers(), "file:a")}}}, nil).Once()
+			},
+			wantErr: seed.ErrTypeConflict,
+		},
 		// No call is expected: a paper id without its PMID fails before any write.
 		{name: "error - a paper id ending in a year alone", in: in, archive: resZipOf(t, "Smith_2019"), wantErr: seed.ErrTypeInvalid},
 		{name: "error - a paper id ending in a zero-led number", in: in, archive: resZipOf(t, "Synth_2026_0001"), wantErr: seed.ErrTypeInvalid},
@@ -335,6 +345,9 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			got, err := a.EnsureComparandaRun(context.Background(), tt.in)
 			if tt.wantErr != "" {
 				requireErrType(t, err, tt.wantErr)
+				if tt.wantErr == seed.ErrTypeConflict && !strings.Contains(err.Error(), plan.Run.GetName()) {
+					t.Errorf("conflict %q does not name run %s", err, plan.Run.GetName())
+				}
 				return
 			}
 			if err != nil {
@@ -343,6 +356,17 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			requireProtoEqual(t, &pb.Loaded{Items: tt.want}, got)
 		})
 	}
+}
+
+// withFile is papers as a load naming files records them, each naming id.
+func withFile(papers []*v1.RunPaper, id string) []*v1.RunPaper {
+	out := make([]*v1.RunPaper, 0, len(papers))
+	for _, p := range papers {
+		p = proto.CloneOf(p)
+		p.PublicationFileId = id
+		out = append(out, p)
+	}
+	return out
 }
 
 func mustSub(t *testing.T, fsys fs.FS, dir string) fs.FS {
@@ -476,13 +500,7 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 	tok := actToken("dana")
 	in := &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID, Files: resFilesKey}
 	withPDF := filesZip(t, map[string][]byte{resRun + "/" + resPaper + ".pdf": resPDF})
-	// filed is the run's papers as a load naming files records them.
-	var filed []*v1.RunPaper
-	for _, p := range plan.Run.GetPapers() {
-		p = proto.CloneOf(p)
-		p.PublicationFileId = "file:a"
-		filed = append(filed, p)
-	}
+	filed := withFile(plan.Run.GetPapers(), "file:a")
 	k := func(kind, key, id string, o pb.Outcome) *pb.Ensured {
 		return &pb.Ensured{Key: kind + "/" + resRun + "/" + key, Id: id, Outcome: o}
 	}
@@ -627,6 +645,9 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 			got, err := a.EnsureComparandaRun(context.Background(), in)
 			if tt.wantErr != "" {
 				requireErrType(t, err, tt.wantErr)
+				if tt.wantErr == seed.ErrTypeConflict && !strings.Contains(err.Error(), plan.Run.GetName()) {
+					t.Errorf("conflict %q does not name run %s", err, plan.Run.GetName())
+				}
 				return
 			}
 			if err != nil {
