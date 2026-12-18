@@ -117,17 +117,26 @@ func TestEnsureUser_LibraryAPIService(t *testing.T) {
 	tests := []struct {
 		name        string
 		secrets     [][]byte // one load each, in order
+		origin      string   // the worker's signing origin; the API accepts actOrigin alone
 		want        []pb.Outcome
 		wantErrType string // of the last load
 	}{
 		{
 			name:    "success - a first load signs up and a second logs in",
 			secrets: [][]byte{actSecret, actSecret},
+			origin:  actOrigin,
 			want:    []pb.Outcome{pb.Outcome_OUTCOME_CREATED, pb.Outcome_OUTCOME_FOUND},
+		},
+		{
+			name:        "error - an origin the API does not accept fails sign-up as invalid, not as a conflict",
+			secrets:     [][]byte{actSecret},
+			origin:      "https://other.metacensus.example",
+			wantErrType: seed.ErrTypeInvalid,
 		},
 		{
 			name:        "error - another secret's key is refused login, and its sign-up conflicts",
 			secrets:     [][]byte{actSecret, fillSecret(9)},
+			origin:      actOrigin,
 			want:        []pb.Outcome{pb.Outcome_OUTCOME_CREATED},
 			wantErrType: seed.ErrTypeConflict,
 		},
@@ -141,7 +150,7 @@ func TestEnsureUser_LibraryAPIService(t *testing.T) {
 			t.Cleanup(srv.Close)
 
 			for i, secret := range tt.secrets {
-				got, err := ensureUserOnce(t, srv, secret)
+				got, err := ensureUserOnce(t, srv, secret, tt.origin)
 				if i < len(tt.want) {
 					if err != nil {
 						t.Fatalf("load %d: EnsureUser: %v", i+1, err)
@@ -161,8 +170,8 @@ func TestEnsureUser_LibraryAPIService(t *testing.T) {
 }
 
 // ensureUserOnce runs EnsureUser for dana from a fresh worker deriving its
-// identities from secret.
-func ensureUserOnce(t *testing.T, srv *httptest.Server, secret []byte) (*pb.Ensured, error) {
+// identities from secret and signing at origin.
+func ensureUserOnce(t *testing.T, srv *httptest.Server, secret []byte, origin string) (*pb.Ensured, error) {
 	t.Helper()
 	client, err := seed.NewHTTPClient(srv.URL, srv.Client())
 	if err != nil {
@@ -176,7 +185,7 @@ func ensureUserOnce(t *testing.T, srv *httptest.Server, secret []byte) (*pb.Ensu
 		Datasets:      seed.NewDatasets(signInFS),
 		Identities:    ids,
 		Client:        client,
-		SigningOrigin: actOrigin,
+		SigningOrigin: origin,
 	})
 	if err != nil {
 		t.Fatal(err)
