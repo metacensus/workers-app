@@ -3362,8 +3362,9 @@ type SeedActivities interface {
 	// Seed.Invalid before any write; for each it adds the publication and
 	// finds or creates the topic's paper including it. Then it finds the run
 	// by its name, the input's or else the folder's, and recorder,
-	// Seed.Conflict when that run holds another engine or other pins than the
-	// folder, or creates it; creates each vocabulary,
+	// Seed.Conflict when that run holds another engine, other pins or other
+	// papers, each paper's file id among them, than the load, or creates it;
+	// creates each vocabulary,
 	// result and review set the run does not hold, the run-wide set last,
 	// which completes the run; and reads the run's results back, Seed.Invalid
 	// unless each holds the folder's rows. A folder the API would refuse only
@@ -3465,8 +3466,9 @@ func (f *EnsureComparandaRunFuture) Select(sel workflow.Selector, fn func(*Ensur
 // Seed.Invalid before any write; for each it adds the publication and
 // finds or creates the topic's paper including it. Then it finds the run
 // by its name, the input's or else the folder's, and recorder,
-// Seed.Conflict when that run holds another engine or other pins than the
-// folder, or creates it; creates each vocabulary,
+// Seed.Conflict when that run holds another engine, other pins or other
+// papers, each paper's file id among them, than the load, or creates it;
+// creates each vocabulary,
 // result and review set the run does not hold, the run-wide set last,
 // which completes the run; and reads the run's results back, Seed.Invalid
 // unless each holds the folder's rows. A folder the API would refuse only
@@ -3486,8 +3488,9 @@ func EnsureComparandaRun(ctx workflow.Context, req *EnsureComparandaRunInput, op
 // Seed.Invalid before any write; for each it adds the publication and
 // finds or creates the topic's paper including it. Then it finds the run
 // by its name, the input's or else the folder's, and recorder,
-// Seed.Conflict when that run holds another engine or other pins than the
-// folder, or creates it; creates each vocabulary,
+// Seed.Conflict when that run holds another engine, other pins or other
+// papers, each paper's file id among them, than the load, or creates it;
+// creates each vocabulary,
 // result and review set the run does not hold, the run-wide set last,
 // which completes the run; and reads the run's results back, Seed.Invalid
 // unless each holds the folder's rows. A folder the API would refuse only
@@ -3524,8 +3527,9 @@ func EnsureComparandaRunAsync(ctx workflow.Context, req *EnsureComparandaRunInpu
 // Seed.Invalid before any write; for each it adds the publication and
 // finds or creates the topic's paper including it. Then it finds the run
 // by its name, the input's or else the folder's, and recorder,
-// Seed.Conflict when that run holds another engine or other pins than the
-// folder, or creates it; creates each vocabulary,
+// Seed.Conflict when that run holds another engine, other pins or other
+// papers, each paper's file id among them, than the load, or creates it;
+// creates each vocabulary,
 // result and review set the run does not hold, the run-wide set last,
 // which completes the run; and reads the run's results back, Seed.Invalid
 // unless each holds the folder's rows. A folder the API would refuse only
@@ -3545,8 +3549,9 @@ func EnsureComparandaRunLocal(ctx workflow.Context, req *EnsureComparandaRunInpu
 // Seed.Invalid before any write; for each it adds the publication and
 // finds or creates the topic's paper including it. Then it finds the run
 // by its name, the input's or else the folder's, and recorder,
-// Seed.Conflict when that run holds another engine or other pins than the
-// folder, or creates it; creates each vocabulary,
+// Seed.Conflict when that run holds another engine, other pins or other
+// papers, each paper's file id among them, than the load, or creates it;
+// creates each vocabulary,
 // result and review set the run does not hold, the run-wide set last,
 // which completes the run; and reads the run's results back, Seed.Invalid
 // unless each holds the folder's rows. A folder the API would refuse only
