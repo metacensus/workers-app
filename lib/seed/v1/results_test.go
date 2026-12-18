@@ -15,6 +15,7 @@ import (
 
 	v1 "github.com/metacensus/library-api/go/metacensus/v1"
 	"github.com/stretchr/testify/mock"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/metacensus/workers-app/gen/seed/v1"
@@ -241,7 +242,7 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			setup: func(t *testing.T, m *seedv1.MockClient) {
 				paper(t, m)
 				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).
-					Return(&v1.RunList{Items: []*v1.Run{{Id: "run:other", Name: plan.Run.GetName()}, {Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: plan.Run.GetEngine(), Pins: plan.Run.GetPins()}}}, nil).Once()
+					Return(&v1.RunList{Items: []*v1.Run{{Id: "run:other", Name: plan.Run.GetName()}, {Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: plan.Run.GetEngine(), Pins: plan.Run.GetPins(), Papers: plan.Run.GetPapers()}}}, nil).Once()
 				m.EXPECT().ListVocabularies(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.VocabularyListRequest) bool {
 					return req.GetName() == vocab && req.GetRunId() == resRunID
 				})).Return(&v1.VocabularyList{Items: []*v1.Vocabulary{{Id: "vocabulary:a"}}}, nil).Once()
@@ -268,7 +269,7 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			setup: func(t *testing.T, m *seedv1.MockClient) {
 				paper(t, m)
 				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).
-					Return(&v1.RunList{Items: []*v1.Run{{Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: plan.Run.GetEngine(), Pins: plan.Run.GetPins()}}}, nil).Once()
+					Return(&v1.RunList{Items: []*v1.Run{{Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: plan.Run.GetEngine(), Pins: plan.Run.GetPins(), Papers: plan.Run.GetPapers()}}}, nil).Once()
 				m.EXPECT().ListVocabularies(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.VocabularyList{Items: []*v1.Vocabulary{{Id: "vocabulary:a"}}}, nil).Once()
 				readBack(m, rows+1)
 				m.EXPECT().ListReviewSets(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.ReviewSetList{Items: []*v1.ReviewSet{{Id: "review-set:a"}}}, nil).Once()
@@ -299,7 +300,27 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			setup: func(t *testing.T, m *seedv1.MockClient) {
 				paper(t, m)
 				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).
-					Return(&v1.RunList{Items: []*v1.Run{{Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: &v1.RunEngine{}, Pins: plan.Run.GetPins()}}}, nil).Once()
+					Return(&v1.RunList{Items: []*v1.Run{{Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: &v1.RunEngine{}, Pins: plan.Run.GetPins(), Papers: plan.Run.GetPapers()}}}, nil).Once()
+			},
+			wantErr: seed.ErrTypeConflict,
+		},
+		{
+			name: "error - a run of the folder's name holds other papers",
+			in:   in,
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				paper(t, m)
+				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).
+					Return(&v1.RunList{Items: []*v1.Run{{Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: plan.Run.GetEngine(), Pins: plan.Run.GetPins()}}}, nil).Once()
+			},
+			wantErr: seed.ErrTypeConflict,
+		},
+		{
+			name: "error - a run of the folder's name names files the load does not",
+			in:   in,
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				paper(t, m)
+				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).
+					Return(&v1.RunList{Items: []*v1.Run{{Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: plan.Run.GetEngine(), Pins: plan.Run.GetPins(), Papers: withFile(plan.Run.GetPapers(), "file:a")}}}, nil).Once()
 			},
 			wantErr: seed.ErrTypeConflict,
 		},
@@ -324,6 +345,9 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			got, err := a.EnsureComparandaRun(context.Background(), tt.in)
 			if tt.wantErr != "" {
 				requireErrType(t, err, tt.wantErr)
+				if tt.wantErr == seed.ErrTypeConflict && !strings.Contains(err.Error(), plan.Run.GetName()) {
+					t.Errorf("conflict %q does not name run %s", err, plan.Run.GetName())
+				}
 				return
 			}
 			if err != nil {
@@ -332,6 +356,17 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			requireProtoEqual(t, &pb.Loaded{Items: tt.want}, got)
 		})
 	}
+}
+
+// withFile is papers as a load naming files records them, each naming id.
+func withFile(papers []*v1.RunPaper, id string) []*v1.RunPaper {
+	out := make([]*v1.RunPaper, 0, len(papers))
+	for _, p := range papers {
+		p = proto.CloneOf(p)
+		p.PublicationFileId = id
+		out = append(out, p)
+	}
+	return out
 }
 
 func mustSub(t *testing.T, fsys fs.FS, dir string) fs.FS {
@@ -465,6 +500,7 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 	tok := actToken("dana")
 	in := &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID, Files: resFilesKey}
 	withPDF := filesZip(t, map[string][]byte{resRun + "/" + resPaper + ".pdf": resPDF})
+	filed := withFile(plan.Run.GetPapers(), "file:a")
 	k := func(kind, key, id string, o pb.Outcome) *pb.Ensured {
 		return &pb.Ensured{Key: kind + "/" + resRun + "/" + key, Id: id, Outcome: o}
 	}
@@ -478,7 +514,7 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 	}
 	run := func(m *seedv1.MockClient) {
 		m.EXPECT().ListRuns(mock.Anything, tok, mock.Anything).
-			Return(&v1.RunList{Items: []*v1.Run{{Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: plan.Run.GetEngine(), Pins: plan.Run.GetPins()}}}, nil).Once()
+			Return(&v1.RunList{Items: []*v1.Run{{Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: plan.Run.GetEngine(), Pins: plan.Run.GetPins(), Papers: filed}}}, nil).Once()
 		m.EXPECT().ListVocabularies(mock.Anything, tok, mock.Anything).Return(&v1.VocabularyList{Items: []*v1.Vocabulary{{Id: "vocabulary:a"}}}, nil).Once()
 		m.EXPECT().ListResults(mock.Anything, tok, mock.Anything).
 			Return(&v1.ResultList{Items: []*v1.ResultSummary{{Id: "result:a", PaperId: actPaperID, Rows: rows}}}, nil).Twice()
@@ -576,6 +612,20 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 				k("review-set", resPaper, "review-set:a", pb.Outcome_OUTCOME_FOUND),
 				k("review-set", "run", "review-set:run", pb.Outcome_OUTCOME_CREATED)),
 		},
+		{
+			name:  "error - a run of the folder's name recorded without the papers' files",
+			files: withPDF,
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				paper(t, m)
+				m.EXPECT().ListPublicationVersions(mock.Anything, tok, mock.Anything).
+					Return(&v1.PublicationVersionList{Items: []*v1.PublicationVersion{{Id: "version:a", Stage: v1.PublicationVersion_VersionOfRecord}}}, nil).Once()
+				m.EXPECT().ListPublicationFiles(mock.Anything, tok, mock.Anything).
+					Return(&v1.PublicationFileList{Items: []*v1.PublicationFileSigned{{Id: "file:a", Content: &v1.PublicationFile{PublicationVersionId: "version:a", Sha256: digest}}}}, nil).Once()
+				m.EXPECT().ListRuns(mock.Anything, tok, mock.Anything).
+					Return(&v1.RunList{Items: []*v1.Run{{Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: plan.Run.GetEngine(), Pins: plan.Run.GetPins(), Papers: plan.Run.GetPapers()}}}, nil).Once()
+			},
+			wantErr: seed.ErrTypeConflict,
+		},
 		// No call is expected: a paper without its PDF fails before any write.
 		{name: "error - the files archive holds no PDF of the run's paper", files: filesZip(t, map[string][]byte{resRun + "/Other_2019_1.pdf": resPDF}), wantErr: seed.ErrTypeInvalid},
 		{name: "error - unknown files archive", wantErr: seed.ErrTypeUnknownKey},
@@ -595,6 +645,9 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 			got, err := a.EnsureComparandaRun(context.Background(), in)
 			if tt.wantErr != "" {
 				requireErrType(t, err, tt.wantErr)
+				if tt.wantErr == seed.ErrTypeConflict && !strings.Contains(err.Error(), plan.Run.GetName()) {
+					t.Errorf("conflict %q does not name run %s", err, plan.Run.GetName())
+				}
 				return
 			}
 			if err != nil {

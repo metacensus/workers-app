@@ -407,8 +407,9 @@ func (r *runLoad) runWideSet(ctx context.Context) (string, error) {
 }
 
 // ensureRun finds the topic's run of the plan's name that the recorder
-// recorded, or creates it. A found run holding another engine or other pins
-// than the folder's is Seed.Conflict: a release never reuses a run's name.
+// recorded, or creates it. A found run holding another engine, other pins or
+// other papers than req, each paper's file id among them, is Seed.Conflict: a
+// run is written once, so a release never reuses a run's name.
 func (r *runLoad) ensureRun(ctx context.Context, req *v1.RunCreateRequest) error {
 	runs, err := r.a.client.ListRuns(ctx, r.s.token, &v1.RunListRequest{TopicId: r.topicID})
 	if err != nil {
@@ -416,8 +417,10 @@ func (r *runLoad) ensureRun(ctx context.Context, req *v1.RunCreateRequest) error
 	}
 	for _, it := range runs.GetItems() {
 		if it.GetName() == req.GetName() && it.GetUserId() == r.s.userID {
-			if !proto.Equal(it.GetEngine(), req.GetEngine()) || !slices.EqualFunc(it.GetPins(), req.GetPins(), func(a, b *v1.RunPin) bool { return proto.Equal(a, b) }) {
-				return fmt.Errorf("%w: run %s holds another engine or other pins than its folder", ErrConflict, req.GetName())
+			if !proto.Equal(it.GetEngine(), req.GetEngine()) ||
+				!slices.EqualFunc(it.GetPins(), req.GetPins(), func(a, b *v1.RunPin) bool { return proto.Equal(a, b) }) ||
+				!slices.EqualFunc(it.GetPapers(), req.GetPapers(), func(a, b *v1.RunPaper) bool { return proto.Equal(a, b) }) {
+				return fmt.Errorf("%w: run %s holds another engine, other pins or other papers than its load", ErrConflict, req.GetName())
 			}
 			r.runID = it.GetId()
 			r.add("run", "run", r.runID, pb.Outcome_OUTCOME_FOUND)
