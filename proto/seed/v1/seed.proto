@@ -101,8 +101,9 @@ service Seed {
     };
   }
 
-  // EnsureUser signs in with the password derived for the user's key, and
-  // signs up, signed by the key derived for it, only when sign-in answers 401.
+  // EnsureUser signs in with an assertion from the key derived for the user,
+  // over a fresh LoginChallenge, and signs up, enrolling that key, only when
+  // sign-in answers 401.
   rpc EnsureUser(EnsureInput) returns (Ensured) {
     option (temporal.v1.activity) = {
       name: "seed.v1.EnsureUser"

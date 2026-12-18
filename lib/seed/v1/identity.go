@@ -23,21 +23,14 @@ import (
 // SecretSize is the fewest bytes a seed secret holds.
 const SecretSize = 32
 
-// The HKDF info labels. Each is followed by a zero byte and the user's dataset
-// key, so a key's and a password's inputs never coincide. Changing a label
-// changes every simulated user's identity in every environment.
-const (
-	infoKey      = "metacensus.seed/1 p256-key"
-	infoPassword = "metacensus.seed/1 password"
-)
+// infoKey is the HKDF info label, followed by a zero byte and the user's
+// dataset key. Changing it changes every simulated user's identity in every
+// environment.
+const infoKey = "metacensus.seed/1 p256-key"
 
 // scalarSize is FIPS 186-5 A.2.1's draw for P-256: the order's 256 bits and
 // 64 more, so the reduction's bias is negligible.
 const scalarSize = 40
-
-// passwordSize is the password's random bytes; base64url unpadded, they are
-// 43 characters, within bcrypt's 72.
-const passwordSize = 32
 
 // ReadSecret reads the seed secret from the file at path: base64 text, as
 // `openssl rand -base64 32` writes it, in the standard or URL alphabet, padded
@@ -81,11 +74,10 @@ func NewIdentities(secret []byte) (*Identities, error) {
 }
 
 // Derive returns the identity of the user the dataset names userKey: the same
-// key and password for the same secret and userKey, every time.
+// key for the same secret and userKey, every time.
 //
 // The key's scalar is FIPS 186-5 A.2.1's: c, 40 bytes of HKDF-SHA256 output,
-// gives d = (c mod (n−1)) + 1. The password is 32 more bytes under another
-// label, base64url unpadded.
+// gives d = (c mod (n−1)) + 1.
 func (ids *Identities) Derive(userKey string) (*Identity, error) {
 	if userKey == "" {
 		return nil, errors.New("derive identity: no user key")
@@ -95,10 +87,6 @@ func (ids *Identities) Derive(userKey string) (*Identity, error) {
 		return nil, fmt.Errorf("derive identity %q: %w", userKey, err)
 	}
 	priv, err := p256Key(c)
-	if err != nil {
-		return nil, fmt.Errorf("derive identity %q: %w", userKey, err)
-	}
-	pw, err := hkdf.Expand(sha256.New, ids.prk, info(infoPassword, userKey), passwordSize)
 	if err != nil {
 		return nil, fmt.Errorf("derive identity %q: %w", userKey, err)
 	}
@@ -113,7 +101,6 @@ func (ids *Identities) Derive(userKey string) (*Identity, error) {
 	return &Identity{
 		KeyID:     keyID,
 		PublicKey: pub,
-		Password:  base64.RawURLEncoding.EncodeToString(pw),
 		key:       priv,
 	}, nil
 }
@@ -132,21 +119,18 @@ func p256Key(c []byte) (*ecdsa.PrivateKey, error) {
 	return ecdsa.ParseRawPrivateKey(elliptic.P256(), d.FillBytes(make([]byte, 32)))
 }
 
-// Identity is one simulated user's: the key it signs with and the password it
-// signs in with.
+// Identity is one simulated user's: the key it signs and logs in with.
 type Identity struct {
 	// KeyID is signing.KeyID of the public key: what Signature.key_id carries.
 	KeyID string
 	// PublicKey is base64url SPKI DER: what SignUpRequest.public_key carries.
 	PublicKey string
-	// Password is what SignUpRequest.password and LoginRequest carry.
-	Password string
 
 	key *ecdsa.PrivateKey
 }
 
 // String names the identity by KeyID alone, so formatting one never prints
-// its password or key.
+// its key.
 func (id Identity) String() string { return "Identity{KeyID:" + id.KeyID + "}" }
 
 // GoString is String, for %#v.
@@ -154,10 +138,7 @@ func (id Identity) GoString() string { return id.String() }
 
 // Sign signs content as a software authenticator would, at the time at, for
 // the origin a browser would name: a participant signature that
-// signing.ParticipantPolicy(origin) accepts. origin is an absolute http or
-// https URL with a host and no path beyond "/"; clientDataJSON carries it as
-// scheme://host[:port], and the rpId is its host. The flags are UP and UV: the
-// key is not a synced passkey, so BE and BS stay clear.
+// signing.ParticipantPolicy(origin) accepts. origin is as assert takes it.
 func (id *Identity) Sign(content proto.Message, at time.Time, origin string) (*v1.Interpretation, *v1.Signature, error) {
 	if content == nil {
 		return nil, nil, errors.New("sign: no content")
@@ -165,22 +146,46 @@ func (id *Identity) Sign(content proto.Message, at time.Time, origin string) (*v
 	if at.IsZero() {
 		return nil, nil, errors.New("sign: no time")
 	}
-	webOrigin, rpID, err := parseOrigin(origin)
-	if err != nil {
-		return nil, nil, fmt.Errorf("sign: %w", err)
-	}
 	interp := signing.Interpretation(content)
 	ts := timestamppb.New(at)
 	challenge, err := signing.UserChallenge(content, interp, id.KeyID, ts)
 	if err != nil {
 		return nil, nil, fmt.Errorf("sign: %w", err)
 	}
-	authData := signing.AuthenticatorData(rpID, signing.FlagUP|signing.FlagUV)
-	assertion, err := signing.Assert(id.key, challenge, authData, signing.ClientData{Type: signing.TypeGet, Origin: webOrigin})
+	assertion, err := id.assert(challenge, origin)
 	if err != nil {
 		return nil, nil, fmt.Errorf("sign: %w", err)
 	}
 	return interp, &v1.Signature{KeyId: id.KeyID, Time: ts, Assertion: assertion}, nil
+}
+
+// Login answers a LoginChallenge's challenge, decoded, as a software
+// authenticator would for origin: the assertion LoginRequest carries, which
+// the API verifies under signing.ParticipantPolicy(origin) against the key
+// the account enrolled at sign-up. origin is as assert takes it.
+func (id *Identity) Login(challenge []byte, origin string) (*v1.Signature_Assertion, error) {
+	if len(challenge) == 0 {
+		return nil, errors.New("login: no challenge")
+	}
+	assertion, err := id.assert(challenge, origin)
+	if err != nil {
+		return nil, fmt.Errorf("login: %w", err)
+	}
+	return assertion, nil
+}
+
+// assert makes a webauthn.get assertion over challenge for origin, an
+// absolute http or https URL with a host and no path beyond "/";
+// clientDataJSON carries it as scheme://host[:port], and the rpId is its
+// host. The flags are UP and UV: the key is not a synced passkey, so BE and
+// BS stay clear.
+func (id *Identity) assert(challenge []byte, origin string) (*v1.Signature_Assertion, error) {
+	webOrigin, rpID, err := parseOrigin(origin)
+	if err != nil {
+		return nil, err
+	}
+	authData := signing.AuthenticatorData(rpID, signing.FlagUP|signing.FlagUV)
+	return signing.Assert(id.key, challenge, authData, signing.ClientData{Type: signing.TypeGet, Origin: webOrigin})
 }
 
 // parseOrigin returns origin as a browser serializes it, scheme://host[:port],

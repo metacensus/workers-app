@@ -104,6 +104,7 @@ func TestHTTPClient_Manifest(t *testing.T) {
 		name string
 		rpc  string
 	}{
+		{name: "success - CreateLoginChallenge", rpc: "CreateLoginChallenge"},
 		{name: "success - Login", rpc: "Login"},
 		{name: "success - SignUp", rpc: "SignUp"},
 		{name: "success - GetSelf", rpc: "GetSelf"},
@@ -168,26 +169,36 @@ func TestHTTPClient_Call(t *testing.T) {
 		wantBody   map[string]any // subset of the posted JSON; nil means no body
 	}{
 		{
-			name: "success - Login sends no bearer",
+			name: "success - CreateLoginChallenge sends no bearer",
 			call: func(c *HTTPClient) (proto.Message, error) {
-				return c.Login(context.Background(), &v1.LoginRequest{Email: "a@b.org", Password: "pw"})
+				return c.CreateLoginChallenge(context.Background(), &v1.LoginChallengeCreateRequest{})
+			},
+			resp:       &v1.LoginChallenge{Challenge: "Y2hhbGxlbmdl"},
+			wantMethod: "POST",
+			wantPath:   "/metacensus/api/v1/login-challenge",
+			wantBody:   map[string]any{},
+		},
+		{
+			name: "success - Login sends the assertion and no bearer",
+			call: func(c *HTTPClient) (proto.Message, error) {
+				return c.Login(context.Background(), &v1.LoginRequest{Assertion: &v1.Signature_Assertion{Signature: "sig"}})
 			},
 			resp:       &v1.Session{Token: "t1", ExpiresIn: 60},
 			wantMethod: "POST",
 			wantPath:   "/metacensus/api/v1/login",
-			wantBody:   map[string]any{"email": "a@b.org", "password": "pw"},
+			wantBody:   map[string]any{"assertion": map[string]any{"signature": "sig"}},
 		},
 		{
 			name: "success - SignUp sends public key and no bearer",
 			call: func(c *HTTPClient) (proto.Message, error) {
 				return c.SignUp(context.Background(), &v1.SignUpRequest{
-					Content: &v1.User{Name: "Ada", Email: "a@b.org"}, Password: "pw", PublicKey: "spki",
+					Content: &v1.User{Name: "Ada", Email: "a@b.org"}, PublicKey: "spki",
 				})
 			},
 			resp:       &v1.Session{Token: "t2"},
 			wantMethod: "POST",
 			wantPath:   "/metacensus/api/v1/signup",
-			wantBody:   map[string]any{"publicKey": "spki", "password": "pw"},
+			wantBody:   map[string]any{"publicKey": "spki"},
 		},
 		{
 			name: "success - GetSelf",
@@ -526,7 +537,7 @@ func TestHTTPClient_Errors(t *testing.T) {
 	t.Run("error - token and request body stay out of errors", func(t *testing.T) {
 		srv, _ := newTestServer(t, 500, "boom")
 		c, _ := NewHTTPClient(srv.URL, srv.Client())
-		_, err := c.Login(context.Background(), &v1.LoginRequest{Email: "a@b.org", Password: "hunter2"})
+		_, err := c.Login(context.Background(), &v1.LoginRequest{Assertion: &v1.Signature_Assertion{Signature: "hunter2"}})
 		if err == nil || strings.Contains(err.Error(), "hunter2") {
 			t.Fatalf("err = %v", err)
 		}
@@ -629,7 +640,7 @@ func TestHTTPClient_RateLimited(t *testing.T) {
 			var slept []time.Duration
 			c.sleep = func(_ context.Context, d time.Duration) error { slept = append(slept, d); return nil }
 
-			_, err = c.Login(context.Background(), &v1.LoginRequest{Email: "a@example.com", Password: "x"})
+			_, err = c.Login(context.Background(), &v1.LoginRequest{})
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("err = %v, want %v", err, tt.wantErr)
 			}
@@ -658,7 +669,7 @@ func TestHTTPClient_RateLimitedPastDeadline(t *testing.T) {
 	c.sleep = func(context.Context, time.Duration) error { t.Error("slept past the deadline"); return nil }
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if _, err := c.Login(ctx, &v1.LoginRequest{Email: "a@example.com", Password: "x"}); !errors.Is(err, ErrUnavailable) {
+	if _, err := c.Login(ctx, &v1.LoginRequest{}); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("err = %v, want ErrUnavailable", err)
 	}
 }

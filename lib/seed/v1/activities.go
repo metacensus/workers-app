@@ -22,7 +22,7 @@ const clockSkew = 5 * time.Second
 type ActivitiesConfig struct {
 	// Datasets holds the dataset versions the worker was built with.
 	Datasets *Datasets
-	// Identities derives each simulated user's key and password.
+	// Identities derives each simulated user's key.
 	Identities *Identities
 	// Client calls the API's routes.
 	Client Client
@@ -30,7 +30,7 @@ type ActivitiesConfig struct {
 	// results bucket, and a load naming results fails.
 	Results Archives
 	// SigningOrigin is one of the environment's API allowed origins; every
-	// signature names it.
+	// signature and login assertion names it.
 	SigningOrigin string
 	// Now is the signature time and the clock EnsurePublication reads;
 	// time.Now when nil.
@@ -140,8 +140,8 @@ func (a *Activities) IndexDataset(_ context.Context, in *pb.IndexDatasetInput) (
 	return index, nil
 }
 
-// EnsureUser signs the user in with its derived password, and signs it up,
-// signed by its derived key, when sign-in answers 401. It is FOUND when
+// EnsureUser signs the user in with its derived key, and signs it up,
+// enrolling that key, when sign-in answers 401. It is FOUND when
 // sign-in succeeds and CREATED after a sign-up; a sign-up the API answers 409
 // is an email held under a key the seed secret no longer derives, and is
 // Seed.Conflict. Either way the user's session is cached for the activities
@@ -168,7 +168,7 @@ func (a *Activities) ensureUser(ctx context.Context, in *pb.EnsureInput) (*pb.En
 		return nil, err
 	}
 	outcome := pb.Outcome_OUTCOME_FOUND
-	token, err := a.signIn(ctx, user, id)
+	token, err := a.signIn(ctx, id)
 	if errors.Is(err, ErrUnauthenticated) {
 		outcome = pb.Outcome_OUTCOME_CREATED
 		token, err = a.signUp(ctx, user, id)
@@ -192,7 +192,6 @@ func (a *Activities) signUp(ctx context.Context, user User, id *Identity) (strin
 	}
 	resp, err := a.client.SignUp(ctx, &v1.SignUpRequest{
 		Content:        user.Content,
-		Password:       id.Password,
 		Interpretation: interp,
 		PublicKey:      id.PublicKey,
 		UserSignature:  sig,

@@ -106,6 +106,11 @@ func NewHTTPClient(baseURL string, hc *http.Client) (*HTTPClient, error) {
 	return &HTTPClient{base: strings.TrimRight(baseURL, "/"), hc: hc, sleep: sleepCtx}, nil
 }
 
+func (c *HTTPClient) CreateLoginChallenge(ctx context.Context, req *v1.LoginChallengeCreateRequest) (*v1.LoginChallenge, error) {
+	resp := &v1.LoginChallenge{}
+	return resp, c.call(ctx, "CreateLoginChallenge", "", req, resp)
+}
+
 func (c *HTTPClient) Login(ctx context.Context, req *v1.LoginRequest) (*v1.Session, error) {
 	resp := &v1.Session{}
 	return resp, c.call(ctx, "Login", "", req, resp)

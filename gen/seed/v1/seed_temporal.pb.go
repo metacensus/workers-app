@@ -3395,8 +3395,9 @@ type SeedActivities interface {
 	// none matches.
 	EnsureTopic(ctx context.Context, req *EnsureInput) (*Ensured, error)
 
-	// EnsureUser signs in with the password derived for the user's key, and
-	// signs up, signed by the key derived for it, only when sign-in answers 401.
+	// EnsureUser signs in with an assertion from the key derived for the user,
+	// over a fresh LoginChallenge, and signs up, enrolling that key, only when
+	// sign-in answers 401.
 	EnsureUser(ctx context.Context, req *EnsureInput) (*Ensured, error)
 
 	// IndexComparandaResults reads the archive at the key in the worker's
@@ -4878,14 +4879,16 @@ func (f *EnsureUserFuture) Select(sel workflow.Selector, fn func(*EnsureUserFutu
 	})
 }
 
-// EnsureUser signs in with the password derived for the user's key, and
-// signs up, signed by the key derived for it, only when sign-in answers 401.
+// EnsureUser signs in with an assertion from the key derived for the user,
+// over a fresh LoginChallenge, and signs up, enrolling that key, only when
+// sign-in answers 401.
 func EnsureUser(ctx workflow.Context, req *EnsureInput, options ...*EnsureUserActivityOptions) (*Ensured, error) {
 	return EnsureUserAsync(ctx, req, options...).Get(ctx)
 }
 
-// EnsureUser signs in with the password derived for the user's key, and
-// signs up, signed by the key derived for it, only when sign-in answers 401.
+// EnsureUser signs in with an assertion from the key derived for the user,
+// over a fresh LoginChallenge, and signs up, enrolling that key, only when
+// sign-in answers 401.
 func EnsureUserAsync(ctx workflow.Context, req *EnsureInput, options ...*EnsureUserActivityOptions) *EnsureUserFuture {
 	var o *EnsureUserActivityOptions
 	if len(options) > 0 && options[0] != nil {
@@ -4907,14 +4910,16 @@ func EnsureUserAsync(ctx workflow.Context, req *EnsureInput, options ...*EnsureU
 	return future
 }
 
-// EnsureUser signs in with the password derived for the user's key, and
-// signs up, signed by the key derived for it, only when sign-in answers 401.
+// EnsureUser signs in with an assertion from the key derived for the user,
+// over a fresh LoginChallenge, and signs up, enrolling that key, only when
+// sign-in answers 401.
 func EnsureUserLocal(ctx workflow.Context, req *EnsureInput, options ...*EnsureUserLocalActivityOptions) (*Ensured, error) {
 	return EnsureUserLocalAsync(ctx, req, options...).Get(ctx)
 }
 
-// EnsureUser signs in with the password derived for the user's key, and
-// signs up, signed by the key derived for it, only when sign-in answers 401.
+// EnsureUser signs in with an assertion from the key derived for the user,
+// over a fresh LoginChallenge, and signs up, enrolling that key, only when
+// sign-in answers 401.
 func EnsureUserLocalAsync(ctx workflow.Context, req *EnsureInput, options ...*EnsureUserLocalActivityOptions) *EnsureUserFuture {
 	var o *EnsureUserLocalActivityOptions
 	if len(options) > 0 && options[0] != nil {

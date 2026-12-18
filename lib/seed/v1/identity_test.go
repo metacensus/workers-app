@@ -34,11 +34,8 @@ var goldenSecret = func() []byte {
 // The identity goldenSecret derives for "dana". A change to the derivation,
 // or to Go's crypto beneath it, changes these and every simulated user in
 // every environment with them. A pure-Python HKDF and P-256 implementation,
-// sharing no code with Go's, gives the same two values.
-const (
-	goldenKeyID    = "aekMb4K3C5mV4uZ9hyZ26QEdNnsupp9TY0NuBd9DLvw"
-	goldenPassword = "vetlVJG3Dot5PusD9HTrW3wZkZV7aplw8OTJZ2o6yLA"
-)
+// sharing no code with Go's, gives the same value.
+const goldenKeyID = "aekMb4K3C5mV4uZ9hyZ26QEdNnsupp9TY0NuBd9DLvw"
 
 const signOrigin = "https://app.metacensus.example"
 
@@ -57,10 +54,10 @@ func deriveIdentity(t *testing.T, secret []byte, userKey string) *seed.Identity 
 	return id
 }
 
-// independentIdentity derives the public key and password for secret and userKey along
+// independentIdentity derives the public point for secret and userKey along
 // a path apart from the package's: hkdf.Key with the info strings written
 // out, the reduction in math/big, and the public point from crypto/ecdh.
-func independentIdentity(t *testing.T, secret []byte, userKey string) (point []byte, password string) {
+func independentIdentity(t *testing.T, secret []byte, userKey string) []byte {
 	t.Helper()
 	c, err := hkdf.Key(sha256.New, secret, nil, "metacensus.seed/1 p256-key\x00"+userKey, 40)
 	if err != nil {
@@ -73,11 +70,7 @@ func independentIdentity(t *testing.T, secret []byte, userKey string) (point []b
 	if err != nil {
 		t.Fatal(err)
 	}
-	pw, err := hkdf.Key(sha256.New, secret, nil, "metacensus.seed/1 password\x00"+userKey, 32)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return priv.PublicKey().Bytes(), base64.RawURLEncoding.EncodeToString(pw)
+	return priv.PublicKey().Bytes()
 }
 
 func TestReadSecret(t *testing.T) {
@@ -176,16 +169,15 @@ func TestIdentities_Derive(t *testing.T) {
 		same    bool
 	}
 	tests := []struct {
-		name         string
-		secret       []byte
-		userKey      string
-		other        *other
-		wantKeyID    string
-		wantPassword string
-		wantErr      bool
+		name      string
+		secret    []byte
+		userKey   string
+		other     *other
+		wantKeyID string
+		wantErr   bool
 	}{
 		{name: "error - empty user key", secret: goldenSecret, wantErr: true},
-		{name: "success - golden vector", secret: goldenSecret, userKey: "dana", wantKeyID: goldenKeyID, wantPassword: goldenPassword},
+		{name: "success - golden vector", secret: goldenSecret, userKey: "dana", wantKeyID: goldenKeyID},
 		{name: "success - same secret and key derive the same identity", secret: fillSecret(7), userKey: "dana", other: &other{secret: fillSecret(7), userKey: "dana", same: true}},
 		{name: "success - another key derives another identity", secret: fillSecret(7), userKey: "dana", other: &other{secret: fillSecret(7), userKey: "eli"}},
 		{name: "success - a key differing only in case derives another identity", secret: fillSecret(7), userKey: "dana", other: &other{secret: fillSecret(7), userKey: "Dana"}},
@@ -212,7 +204,7 @@ func TestIdentities_Derive(t *testing.T) {
 			if err != nil {
 				t.Fatalf("EnrolledKey: %v", err)
 			}
-			point, password := independentIdentity(t, tt.secret, tt.userKey)
+			point := independentIdentity(t, tt.secret, tt.userKey)
 			ecdhPub, err := pub.ECDH()
 			if err != nil {
 				t.Fatal(err)
@@ -220,15 +212,9 @@ func TestIdentities_Derive(t *testing.T) {
 			if !bytes.Equal(ecdhPub.Bytes(), point) {
 				t.Errorf("Derive: public point %x, the independent derivation gives %x", ecdhPub.Bytes(), point)
 			}
-			if got.Password != password {
-				t.Errorf("Derive: password %q, the independent derivation gives %q", got.Password, password)
-			}
 
 			if tt.wantKeyID != "" && got.KeyID != tt.wantKeyID {
 				t.Errorf("Derive: KeyID %q, want %q", got.KeyID, tt.wantKeyID)
-			}
-			if tt.wantPassword != "" && got.Password != tt.wantPassword {
-				t.Errorf("Derive: Password %q, want %q", got.Password, tt.wantPassword)
 			}
 
 			if tt.other != nil {
@@ -237,17 +223,18 @@ func TestIdentities_Derive(t *testing.T) {
 					if !sameIdentity(o, got) {
 						t.Errorf("Derive: %+v then %+v, want the same identity", got, o)
 					}
-				} else if o.KeyID == got.KeyID || o.PublicKey == got.PublicKey || o.Password == got.Password {
+				} else if o.KeyID == got.KeyID || o.PublicKey == got.PublicKey {
 					t.Errorf("Derive: %+v and %+v share a field, want distinct identities", got, o)
 				}
 			}
 
+			want := "Identity{KeyID:" + got.KeyID + "}"
 			for _, verb := range []string{"%v", "%+v", "%#v", "%s"} {
-				if s := fmt.Sprintf(verb, got); strings.Contains(s, got.Password) {
-					t.Errorf("Sprintf(%q) prints the password: %s", verb, s)
+				if s := fmt.Sprintf(verb, got); s != want {
+					t.Errorf("Sprintf(%q) = %s, want %s alone", verb, s, want)
 				}
-				if s := fmt.Sprintf(verb, *got); strings.Contains(s, got.Password) {
-					t.Errorf("Sprintf(%q) of the value prints the password: %s", verb, s)
+				if s := fmt.Sprintf(verb, *got); s != want {
+					t.Errorf("Sprintf(%q) of the value = %s, want %s alone", verb, s, want)
 				}
 			}
 		})
@@ -361,8 +348,87 @@ func TestIdentity_Sign(t *testing.T) {
 	}
 }
 
+// TestIdentity_Login holds a login assertion to what the API's Login checks:
+// the key it recovers from the signature is the one enrolled at sign-up, and
+// the assertion stands under the participant policy for the challenge it
+// carries.
+func TestIdentity_Login(t *testing.T) {
+	challenge := bytes.Repeat([]byte{0xa5}, 32)
+	tests := []struct {
+		name       string
+		challenge  []byte
+		origin     string
+		wantOrigin string
+		wantRPID   string
+		wantErr    bool
+	}{
+		{name: "error - no challenge", origin: signOrigin, wantErr: true},
+		{name: "error - no origin", challenge: challenge, wantErr: true},
+		{name: "error - origin with a path", challenge: challenge, origin: signOrigin + "/login", wantErr: true},
+		{name: "success - origin", challenge: challenge, origin: signOrigin, wantOrigin: signOrigin, wantRPID: "app.metacensus.example"},
+		{name: "success - origin with a port names the host as rpId", challenge: challenge, origin: "http://localhost:5173", wantOrigin: "http://localhost:5173", wantRPID: "localhost"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			id := deriveIdentity(t, goldenSecret, "dana")
+			assertion, err := id.Login(tt.challenge, tt.origin)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("Login: got %v, want an error", assertion)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Login: %v", err)
+			}
+
+			authData, err := base64.RawURLEncoding.DecodeString(assertion.GetAuthenticatorData())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := signing.AuthenticatorData(tt.wantRPID, signing.FlagUP|signing.FlagUV); !bytes.Equal(authData, want) {
+				t.Errorf("Login: authenticatorData %x, want %x (rpId %q, UP|UV)", authData, want, tt.wantRPID)
+			}
+			candidates, err := signing.CandidateKeys(assertion)
+			if err != nil {
+				t.Fatalf("CandidateKeys: %v", err)
+			}
+			var recovered bool
+			for _, k := range candidates {
+				if keyID, err := signing.KeyID(k); err == nil && keyID == id.KeyID {
+					recovered = true
+				}
+			}
+			if !recovered {
+				t.Errorf("CandidateKeys: none of %d is the enrolled key %s", len(candidates), id.KeyID)
+			}
+
+			pub, err := signing.EnrolledKey(id.PublicKey, id.KeyID)
+			if err != nil {
+				t.Fatalf("EnrolledKey: %v", err)
+			}
+			if err := signing.VerifyAssertion(pub, assertion, tt.challenge, signing.ParticipantPolicy(tt.wantOrigin)); err != nil {
+				t.Errorf("VerifyAssertion: %v", err)
+			}
+			if err := signing.VerifyAssertion(pub, assertion, bytes.Repeat([]byte{0x5a}, 32), signing.ParticipantPolicy(tt.wantOrigin)); err == nil {
+				t.Error("VerifyAssertion: accepted the assertion under another challenge")
+			}
+			if err := signing.VerifyAssertion(pub, assertion, tt.challenge, signing.ParticipantPolicy("https://other.metacensus.example")); err == nil {
+				t.Error("VerifyAssertion: accepted the assertion under another origin's policy")
+			}
+			otherPub, err := signing.DecodePublicKey(deriveIdentity(t, goldenSecret, "eli").PublicKey)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := signing.VerifyAssertion(otherPub, assertion, tt.challenge, signing.ParticipantPolicy(tt.wantOrigin)); err == nil {
+				t.Error("VerifyAssertion: accepted the assertion under another user's key")
+			}
+		})
+	}
+}
+
 func sameIdentity(a, b *seed.Identity) bool {
-	return a.KeyID == b.KeyID && a.PublicKey == b.PublicKey && a.Password == b.Password
+	return a.KeyID == b.KeyID && a.PublicKey == b.PublicKey
 }
 
 func fileContent(s string) *string { return &s }

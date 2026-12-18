@@ -8,10 +8,11 @@ import (
 
 // Client is the part of the MetaCensus API the loader writes through: the
 // contract's routes, called by RPC name over library-api's route manifest.
-// Every method but Login and SignUp is sent with token as its bearer. An error
-// wraps one of ErrInvalid, ErrUnauthenticated, ErrNotFound, ErrConflict or
-// ErrUnavailable.
+// Every method but CreateLoginChallenge, Login and SignUp is sent with token
+// as its bearer. An error wraps one of ErrInvalid, ErrUnauthenticated,
+// ErrNotFound, ErrConflict or ErrUnavailable.
 type Client interface {
+	CreateLoginChallenge(ctx context.Context, req *v1.LoginChallengeCreateRequest) (*v1.LoginChallenge, error)
 	Login(ctx context.Context, req *v1.LoginRequest) (*v1.Session, error)
 	SignUp(ctx context.Context, req *v1.SignUpRequest) (*v1.Session, error)
 	GetSelf(ctx context.Context, token string, req *v1.SelfGetRequest) (*v1.UserSigned, error)

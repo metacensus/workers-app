@@ -3,6 +3,7 @@ package seed_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"sync"
 	"testing"
@@ -137,18 +138,36 @@ func newActivities(t *testing.T, c seed.Client, now func() time.Time) *seed.Acti
 	return a
 }
 
-// actLoginRequest matches the sign-in of user with its derived password.
+// actChallenge is the login challenge the mocked API mints.
+var actChallenge = bytes.Repeat([]byte{0xc4}, 32)
+
+// actLoginRequest matches a login as user: an assertion over actChallenge
+// that stands under user's derived key, as the API's Login verifies it.
 func actLoginRequest(t *testing.T, user string) any {
 	return mock.MatchedBy(func(req *v1.LoginRequest) bool {
-		return req.GetEmail() == user+"@example.org" && req.GetPassword() == actIdentity(t, user).Password
+		pub, err := signing.DecodePublicKey(actIdentity(t, user).PublicKey)
+		if err != nil {
+			t.Errorf("DecodePublicKey: %v", err)
+			return false
+		}
+		return signing.VerifyAssertion(pub, req.GetAssertion(), actChallenge, signing.ParticipantPolicy(actOrigin)) == nil
 	})
+}
+
+// actChallenged expects one LoginChallenge minted, then the Login of user
+// over it, whose answer the caller sets.
+func actChallenged(t *testing.T, m *seedv1.MockClient, user string) *seedv1.MockClient_Login_Call {
+	t.Helper()
+	m.EXPECT().CreateLoginChallenge(mock.Anything, mock.Anything).
+		Return(&v1.LoginChallenge{Challenge: base64.RawURLEncoding.EncodeToString(actChallenge)}, nil).Once()
+	return m.EXPECT().Login(mock.Anything, actLoginRequest(t, user))
 }
 
 // actLogin expects one sign-in of user, answered with token, and the read of
 // its id.
 func actLogin(t *testing.T, m *seedv1.MockClient, user, token string) {
 	t.Helper()
-	m.EXPECT().Login(mock.Anything, actLoginRequest(t, user)).Return(&v1.Session{Token: token}, nil).Once()
+	actChallenged(t, m, user).Return(&v1.Session{Token: token}, nil).Once()
 	m.EXPECT().GetSelf(mock.Anything, token, mock.Anything).Return(&v1.UserSigned{Id: actUserID(user)}, nil).Once()
 }
 
@@ -376,11 +395,11 @@ func TestActivities_IndexDataset(t *testing.T) {
 func TestActivities_EnsureUser(t *testing.T) {
 	signUp := func(t *testing.T, m *seedv1.MockClient, result *v1.Session, err error) {
 		t.Helper()
-		m.EXPECT().Login(mock.Anything, actLoginRequest(t, "dana")).Return(nil, errAPIUnauthorized).Once()
+		actChallenged(t, m, "dana").Return(nil, errAPIUnauthorized).Once()
 		m.EXPECT().SignUp(mock.Anything, mock.MatchedBy(func(req *v1.SignUpRequest) bool {
 			id := actIdentity(t, "dana")
 			return proto.Equal(req.GetContent(), actDana) &&
-				req.GetPassword() == id.Password && req.GetPublicKey() == id.PublicKey &&
+				req.GetPublicKey() == id.PublicKey &&
 				actSigned(t, "dana", req.GetContent(), req.GetInterpretation(), req.GetUserSignature())
 		})).Return(result, err).Once()
 	}
@@ -401,16 +420,37 @@ func TestActivities_EnsureUser(t *testing.T) {
 			want: actCreated("user", "dana", actUserID("dana")),
 		},
 		{
+			name: "error - login challenge unavailable", call: actEnsureUser(actDataset, "dana"),
+			setupMock: func(t *testing.T, m *seedv1.MockClient) {
+				m.EXPECT().CreateLoginChallenge(mock.Anything, mock.Anything).Return(nil, errAPIDown).Once()
+			},
+			wantErr: seed.ErrTypeUnavailable,
+		},
+		{
+			name: "error - login challenge not base64url", call: actEnsureUser(actDataset, "dana"),
+			setupMock: func(t *testing.T, m *seedv1.MockClient) {
+				m.EXPECT().CreateLoginChallenge(mock.Anything, mock.Anything).Return(&v1.LoginChallenge{Challenge: "not base64!"}, nil).Once()
+			},
+			wantErr: seed.ErrTypeUnavailable,
+		},
+		{
+			name: "error - login challenge empty", call: actEnsureUser(actDataset, "dana"),
+			setupMock: func(t *testing.T, m *seedv1.MockClient) {
+				m.EXPECT().CreateLoginChallenge(mock.Anything, mock.Anything).Return(&v1.LoginChallenge{}, nil).Once()
+			},
+			wantErr: seed.ErrTypeUnavailable,
+		},
+		{
 			name: "error - sign-in unavailable", call: actEnsureUser(actDataset, "dana"),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
-				m.EXPECT().Login(mock.Anything, actLoginRequest(t, "dana")).Return(nil, errAPIDown).Once()
+				actChallenged(t, m, "dana").Return(nil, errAPIDown).Once()
 			},
 			wantErr: seed.ErrTypeUnavailable,
 		},
 		{
 			name: "error - sign-in invalid", call: actEnsureUser(actDataset, "dana"),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
-				m.EXPECT().Login(mock.Anything, actLoginRequest(t, "dana")).Return(nil, errAPIInvalid).Once()
+				actChallenged(t, m, "dana").Return(nil, errAPIInvalid).Once()
 			},
 			wantErr: seed.ErrTypeInvalid,
 		},
@@ -432,7 +472,7 @@ func TestActivities_EnsureUser(t *testing.T) {
 		{
 			name: "error - get self unavailable", call: actEnsureUser(actDataset, "dana"),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
-				m.EXPECT().Login(mock.Anything, actLoginRequest(t, "dana")).Return(&v1.Session{Token: actToken("dana")}, nil).Once()
+				actChallenged(t, m, "dana").Return(&v1.Session{Token: actToken("dana")}, nil).Once()
 				m.EXPECT().GetSelf(mock.Anything, actToken("dana"), mock.Anything).Return(nil, errAPIDown).Once()
 			},
 			wantErr: seed.ErrTypeUnavailable,
@@ -488,7 +528,7 @@ func TestActivities_EnsureTopic(t *testing.T) {
 		{
 			name: "error - sign-in unavailable", call: actEnsureTopic(actDataset, "dpyd"),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
-				m.EXPECT().Login(mock.Anything, actLoginRequest(t, "dana")).Return(nil, errAPIDown).Once()
+				actChallenged(t, m, "dana").Return(nil, errAPIDown).Once()
 			},
 			wantErr: seed.ErrTypeUnavailable,
 		},
@@ -601,7 +641,7 @@ func TestActivities_EnsurePublication(t *testing.T) {
 		{
 			name: "error - sign-in unavailable", call: actEnsurePublication(actDataset, "pub-a", "dana"),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
-				m.EXPECT().Login(mock.Anything, actLoginRequest(t, "dana")).Return(nil, errAPIDown).Once()
+				actChallenged(t, m, "dana").Return(nil, errAPIDown).Once()
 			},
 			wantErr: seed.ErrTypeUnavailable,
 		},
@@ -677,7 +717,7 @@ func TestActivities_EnsurePaper(t *testing.T) {
 		{
 			name: "error - sign-in unavailable", call: actEnsurePaper(actDataset, "pub-a-in-dpyd", actTopicID, actPubID),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
-				m.EXPECT().Login(mock.Anything, actLoginRequest(t, "dana")).Return(nil, errAPIDown).Once()
+				actChallenged(t, m, "dana").Return(nil, errAPIDown).Once()
 			},
 			wantErr: seed.ErrTypeUnavailable,
 		},
@@ -771,7 +811,7 @@ func TestActivities_EnsureProp(t *testing.T) {
 		{
 			name: "error - sign-in unavailable", call: actEnsureProp(actDataset, "genotype", actTopicID),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
-				m.EXPECT().Login(mock.Anything, actLoginRequest(t, "dana")).Return(nil, errAPIDown).Once()
+				actChallenged(t, m, "dana").Return(nil, errAPIDown).Once()
 			},
 			wantErr: seed.ErrTypeUnavailable,
 		},
@@ -896,7 +936,7 @@ func TestActivities_SetVote(t *testing.T) {
 		{
 			name: "error - sign-in unavailable", call: actSetVote(actDataset, "omar-on-genotype", actTopicID, actPropID),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
-				m.EXPECT().Login(mock.Anything, actLoginRequest(t, "omar")).Return(nil, errAPIDown).Once()
+				actChallenged(t, m, "omar").Return(nil, errAPIDown).Once()
 			},
 			wantErr: seed.ErrTypeUnavailable,
 		},
@@ -1018,7 +1058,7 @@ func TestActivities_Sessions(t *testing.T) {
 		{
 			name: "error - sign-in refused", call: topic,
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
-				m.EXPECT().Login(mock.Anything, actLoginRequest(t, "dana")).Return(nil, errAPIUnauthorized).Once()
+				actChallenged(t, m, "dana").Return(nil, errAPIUnauthorized).Once()
 			},
 			wantErr: seed.ErrTypeInvalid,
 		},
@@ -1027,21 +1067,21 @@ func TestActivities_Sessions(t *testing.T) {
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				actLogin(t, m, "dana", "token-old")
 				m.EXPECT().ListTopics(mock.Anything, "token-old", mock.Anything).Return(nil, errAPIUnauthorized).Once()
-				m.EXPECT().Login(mock.Anything, actLoginRequest(t, "dana")).Return(nil, errAPIDown).Once()
+				actChallenged(t, m, "dana").Return(nil, errAPIDown).Once()
 			},
 			wantErr: seed.ErrTypeUnavailable,
 		},
 		{
 			name: "error - sign-in answers no token", call: topic,
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
-				m.EXPECT().Login(mock.Anything, actLoginRequest(t, "dana")).Return(&v1.Session{}, nil).Once()
+				actChallenged(t, m, "dana").Return(&v1.Session{}, nil).Once()
 			},
 			wantErr: seed.ErrTypeUnavailable,
 		},
 		{
 			name: "error - get self answers no user id", call: topic,
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
-				m.EXPECT().Login(mock.Anything, actLoginRequest(t, "dana")).Return(&v1.Session{Token: actToken("dana")}, nil).Once()
+				actChallenged(t, m, "dana").Return(&v1.Session{Token: actToken("dana")}, nil).Once()
 				m.EXPECT().GetSelf(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.UserSigned{}, nil).Once()
 			},
 			wantErr: seed.ErrTypeUnavailable,
@@ -1058,7 +1098,7 @@ func TestActivities_Sign(t *testing.T) {
 		{
 			name: "error - clock reads zero at sign-up", call: actEnsureUser(actDataset, "dana"), now: zero,
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
-				m.EXPECT().Login(mock.Anything, actLoginRequest(t, "dana")).Return(nil, errAPIUnauthorized).Once()
+				actChallenged(t, m, "dana").Return(nil, errAPIUnauthorized).Once()
 			},
 			wantErr: seed.ErrTypeInvalid,
 		},
@@ -1086,6 +1126,8 @@ func TestActivities_Concurrent(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m := seedv1.NewMockClient(t)
+			m.EXPECT().CreateLoginChallenge(mock.Anything, mock.Anything).
+				Return(&v1.LoginChallenge{Challenge: base64.RawURLEncoding.EncodeToString(actChallenge)}, nil).Maybe()
 			m.EXPECT().Login(mock.Anything, actLoginRequest(t, "dana")).Return(&v1.Session{Token: actToken("dana")}, nil).Maybe()
 			m.EXPECT().GetSelf(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.UserSigned{Id: actUserID("dana")}, nil).Maybe()
 			m.EXPECT().ListTopics(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.TopicList{Items: []*v1.TopicSigned{

@@ -625,8 +625,9 @@ go_name: Votes</pre></td>
 ### seed.v1.EnsureUser
 
 <pre>
-EnsureUser signs in with the password derived for the user's key, and
-signs up, signed by the key derived for it, only when sign-in answers 401.
+EnsureUser signs in with an assertion from the key derived for the user,
+over a fresh LoginChallenge, and signs up, enrolling that key, only when
+sign-in answers 401.
 </pre>
 
 **Input:** [seed.v1.EnsureInput](#seed-v1-ensureinput)
