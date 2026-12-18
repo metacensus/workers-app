@@ -83,7 +83,7 @@ workflow LoadComparandaResults(dataset: DatasetVersion, results: ComparandaResul
 activity IndexDataset(dataset: DatasetVersion, excludeUsers: UserKeys) -> (DatasetIndex):
 	return datasets.index(dataset, excludeUsers)
 
-# Signs in with the derived password; signs up, signed by the derived key, only on 401.
+# Signs in with an assertion from the derived key over a LoginChallenge; signs up, enrolling that key, only on 401.
 activity EnsureUser(dataset: DatasetVersion, user: Key) -> (Ensured):
 	return api.loginOrSignUp(datasets.user(dataset, user), seed.derive(user))
 

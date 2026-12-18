@@ -35,7 +35,7 @@ type Config struct {
 	// APIURL is API_URL, the environment's API origin, reached in-cluster.
 	APIURL string
 	// SigningOrigin is SIGNING_ORIGIN, one of the API's allowed origins, which
-	// every participant signature names.
+	// every participant signature and login assertion names.
 	SigningOrigin string
 	// SeedSecretPath is SEED_SECRET_PATH, the file the Secrets Store CSI
 	// driver mounts the environment's seed secret at.

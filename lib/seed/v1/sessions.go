@@ -2,6 +2,7 @@ package seed
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"sync"
@@ -39,10 +40,24 @@ func (c *sessionCache) put(userKey string, s session) {
 	c.byUser[userKey] = s
 }
 
-// signIn calls Login with the user's email and the password derived for id,
-// and returns the session token.
-func (a *Activities) signIn(ctx context.Context, user User, id *Identity) (string, error) {
-	resp, err := a.client.Login(ctx, &v1.LoginRequest{Email: user.Content.GetEmail(), Password: id.Password})
+// signIn takes a fresh LoginChallenge, answers it with an assertion from id's
+// key at the activities' origin, and returns the session token Login answers.
+// A challenge is spent by the Login that carries it, so each call takes its
+// own.
+func (a *Activities) signIn(ctx context.Context, id *Identity) (string, error) {
+	ch, err := a.client.CreateLoginChallenge(ctx, &v1.LoginChallengeCreateRequest{})
+	if err != nil {
+		return "", fmt.Errorf("create login challenge: %w", err)
+	}
+	challenge, err := base64.RawURLEncoding.DecodeString(ch.GetChallenge())
+	if err != nil || len(challenge) == 0 {
+		return "", fmt.Errorf("%w: the API answered no base64url login challenge", ErrUnavailable)
+	}
+	assertion, err := id.Login(challenge, a.origin)
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	resp, err := a.client.Login(ctx, &v1.LoginRequest{Assertion: assertion})
 	if err != nil {
 		return "", fmt.Errorf("log in: %w", err)
 	}
@@ -67,18 +82,17 @@ func (a *Activities) establish(ctx context.Context, userKey, token string) (sess
 	return s, nil
 }
 
-// login signs the user in with its derived password, reads its id, and caches
-// the session.
+// login signs the user in with its derived key, reads its id, and caches the
+// session.
 func (a *Activities) login(ctx context.Context, ds *Dataset, userKey string) (session, error) {
-	user, err := ds.User(userKey)
-	if err != nil {
+	if _, err := ds.User(userKey); err != nil {
 		return session{}, err
 	}
 	id, err := a.identity(userKey)
 	if err != nil {
 		return session{}, err
 	}
-	token, err := a.signIn(ctx, user, id)
+	token, err := a.signIn(ctx, id)
 	if err != nil {
 		return session{}, err
 	}

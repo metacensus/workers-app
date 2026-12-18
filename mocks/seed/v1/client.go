@@ -22,6 +22,65 @@ func (_m *MockClient) EXPECT() *MockClient_Expecter {
 	return &MockClient_Expecter{mock: &_m.Mock}
 }
 
+// CreateLoginChallenge provides a mock function with given fields: ctx, req
+func (_m *MockClient) CreateLoginChallenge(ctx context.Context, req *metacensusv1.LoginChallengeCreateRequest) (*metacensusv1.LoginChallenge, error) {
+	ret := _m.Called(ctx, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateLoginChallenge")
+	}
+
+	var r0 *metacensusv1.LoginChallenge
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, *metacensusv1.LoginChallengeCreateRequest) (*metacensusv1.LoginChallenge, error)); ok {
+		return rf(ctx, req)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, *metacensusv1.LoginChallengeCreateRequest) *metacensusv1.LoginChallenge); ok {
+		r0 = rf(ctx, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*metacensusv1.LoginChallenge)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, *metacensusv1.LoginChallengeCreateRequest) error); ok {
+		r1 = rf(ctx, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockClient_CreateLoginChallenge_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateLoginChallenge'
+type MockClient_CreateLoginChallenge_Call struct {
+	*mock.Call
+}
+
+// CreateLoginChallenge is a helper method to define mock.On call
+//   - ctx context.Context
+//   - req *metacensusv1.LoginChallengeCreateRequest
+func (_e *MockClient_Expecter) CreateLoginChallenge(ctx interface{}, req interface{}) *MockClient_CreateLoginChallenge_Call {
+	return &MockClient_CreateLoginChallenge_Call{Call: _e.mock.On("CreateLoginChallenge", ctx, req)}
+}
+
+func (_c *MockClient_CreateLoginChallenge_Call) Run(run func(ctx context.Context, req *metacensusv1.LoginChallengeCreateRequest)) *MockClient_CreateLoginChallenge_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(*metacensusv1.LoginChallengeCreateRequest))
+	})
+	return _c
+}
+
+func (_c *MockClient_CreateLoginChallenge_Call) Return(_a0 *metacensusv1.LoginChallenge, _a1 error) *MockClient_CreateLoginChallenge_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockClient_CreateLoginChallenge_Call) RunAndReturn(run func(context.Context, *metacensusv1.LoginChallengeCreateRequest) (*metacensusv1.LoginChallenge, error)) *MockClient_CreateLoginChallenge_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CreatePaper provides a mock function with given fields: ctx, token, req
 func (_m *MockClient) CreatePaper(ctx context.Context, token string, req *metacensusv1.PaperCreateRequest) (*metacensusv1.PaperSigned, error) {
 	ret := _m.Called(ctx, token, req)
