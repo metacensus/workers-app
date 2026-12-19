@@ -894,6 +894,92 @@ func TestRead_RefusesAnExportOfAnythingButTheWholeCuratedState(t *testing.T) {
 	}
 }
 
+func TestRead_RefusesAFormalRecordOfAnotherFormat(t *testing.T) {
+	tests := []struct {
+		name, format string
+		fails        bool
+	}{
+		{name: "success - a format it reads", format: "f4-ir-v3"},
+		{name: "error - another", format: "other", fails: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fsys := exported(t)
+			editJSON(t, fsys, sidecar, func(trace map[string]any) { trace["formal_ir_version"] = tt.format })
+			_, err := Read(fsys, topic, map[string]string{"synthetic-workshop": paper})
+			if (err != nil) != tt.fails || err != nil && (!strings.Contains(err.Error(), `"other"`) || !strings.Contains(err.Error(), "f4-ir-v3")) {
+				t.Errorf("Read = %v, want an error naming both formats: %v", err, tt.fails)
+			}
+		})
+	}
+}
+
+func TestRead_ReviewLog(t *testing.T) {
+	const start = `{"branch": "curator-on", "step": "branch", "phase": "start", "resume": 1}` + "\n" +
+		`{"branch": "curator-on", "step": "branch", "phase": "start", "resume": 2}` + "\n" +
+		`{"branch": "curator-on", "step": "branch", "phase": "other", "resume": 3}` + "\n" +
+		`{"branch": "side", "step": "branch", "phase": "start", "resume": 4}` + "\n"
+	outside := func(n int) []Warning {
+		return []Warning{{What: "log lines are of another branch or an earlier attempt, and are not loaded", Count: n}}
+	}
+	tests := []struct {
+		name, events, log string
+		paper, run        []string // the notes of the items loaded
+		want              []Warning
+	}{
+		{name: "success - the final branch's last attempt, its paper's and the run's", events: start,
+			log: `{"kind": "low_confidence", "branch": "curator-on", "resume": 2, "paper": "synthetic-workshop", "note": "a"}
+{"kind": "apply_conflict", "branch": "curator-on", "resume": 2, "note": "b"}`,
+			paper: []string{"a"}, run: []string{"b"}},
+		{name: "success - a line of no branch loads whatever its attempt", events: start, log: `{"kind": "low_confidence", "resume": 1, "note": "a"}`, run: []string{"a"}},
+		{name: "success - an earlier attempt and another branch are no part of the final state", events: start,
+			log: `{"kind": "low_confidence", "branch": "curator-on", "resume": 1, "note": "a"}
+{"kind": "low_confidence", "branch": "side", "resume": 4, "note": "b"}`, want: outside(2)},
+		{name: "success - a failed request loads unless another line says why", events: start,
+			log: `{"kind": "curator_failed", "request_id": "r1", "note": "a"}
+{"kind": "apply_conflict", "request_id": "r1", "note": "b"}
+{"kind": "curator_failed", "request_id": "r2", "note": "c"}
+{"kind": "relabel_flag", "note": "d"}`,
+			run: []string{"b", "c", "d"}, want: []Warning{{What: "log lines are not loaded: curator_failed", Count: 1}}},
+		{name: "success - a run never resumed", events: `{"branch": "curator-on", "step": "branch", "phase": "start"}`,
+			log: `{"kind": "low_confidence", "branch": "curator-on", "note": "a"}`, run: []string{"a"}},
+		{name: "success - a line logged twice is one item", events: start,
+			log: `{"kind": "low_confidence", "ts": 1, "note": "a"}
+{"kind": "low_confidence", "ts": 2, "note": "a"}`, run: []string{"a"}},
+		{name: "error - other kinds are counted by kind", events: start,
+			log: `{"kind": "x"}
+{"kind": "y", "branch": "curator-on", "resume": 2}
+{"kind": "x", "branch": "curator-on", "resume": 1}
+{"kind": "x"}`,
+			want: append([]Warning{{What: "log lines are not loaded: x", Count: 2}, {What: "log lines are not loaded: y", Count: 1}}, outside(1)...)},
+		{name: "error - no event says which attempt is the last", log: `{"kind": "low_confidence", "branch": "curator-on", "note": "a"}
+{"kind": "low_confidence", "branch": "curator-on", "resume": 1, "note": "b"}`, run: []string{"a"}, want: outside(1)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fsys := exported(t).(fstest.MapFS)
+			fsys["logs/review.jsonl"] = &fstest.MapFile{Data: []byte(tt.log + "\n")}
+			fsys["logs/events.jsonl"] = &fstest.MapFile{Data: []byte(tt.events)}
+			got := read(t, fsys)
+			notes := func(set *v1.ReviewSetCreateRequest) (out []string) {
+				for _, it := range set.GetReviewItems() {
+					var line struct{ Note string }
+					if json.Unmarshal([]byte(it.GetKey()), &line) == nil && line.Note != "" {
+						out = append(out, line.Note)
+					}
+				}
+				return out
+			}
+			if p, r := notes(got.Papers[0].ReviewSet), notes(got.RunWide); !slices.Equal(p, tt.paper) || !slices.Equal(r, tt.run) {
+				t.Errorf("loaded %v of the paper and %v of the run, want %v and %v", p, r, tt.paper, tt.run)
+			}
+			if diff := cmp.Diff(tt.want, got.Warnings); diff != "" {
+				t.Errorf("warnings (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 func TestWarn(t *testing.T) {
 	var ws []Warning
 	warn(&ws, "", "a", 0)
