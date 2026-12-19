@@ -8,6 +8,9 @@ import v1 "github.com/metacensus/library-api/go/metacensus/v1"
 // also name rules only tried on a value, and are not read.
 var ruleParts = []string{"derivations", "normalization_derivations"}
 
+// constantRule is the engine's rule that fills a value from a scope constant.
+const constantRule = "scope_constant"
+
 // ruleOf is what a part of the formal record holds of the rule behind a row's
 // field, or nil.
 func ruleOf(trace map[string]any, part, rowKey, field string) map[string]any {

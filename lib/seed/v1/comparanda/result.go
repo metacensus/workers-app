@@ -134,8 +134,8 @@ func readResult(fsys fs.FS, pdir, paper, paperID string, l *loaded, trace map[st
 					if cited = nonEmpty(key); cited == nil {
 						lost.noPassage++
 					}
-				case source == nil && str(ruleOf(trace, ruleParts[0], r.key, f.Name)["rule_id"]) == "":
-					// A value a rule made cites through the rule.
+				case source == nil && ruleOf(trace, ruleParts[0], r.key, f.Name)["rule_id"] != constantRule:
+					// A value that rule filled cites through it.
 					if bound := str(mapOf(scoped[r.key])[f.Name]); bound != "" {
 						if cited = scopeAtoms(mapOf(constants[bound]), readings); len(cited) == 0 {
 							lost.noAtom++

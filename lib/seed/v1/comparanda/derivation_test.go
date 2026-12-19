@@ -51,26 +51,26 @@ func TestRead_Derivations(t *testing.T) {
 		{
 			name: "success - a value a constant fills cites through its rule", field: "sampling_note",
 			edit: func(trace map[string]any) {
-				trace["derivations"] = made("sampling_note", rule("constant", "v1", "counts"))
+				trace["derivations"] = made("sampling_note", rule("scope_constant", "v1", "counts"))
 			},
-			want: []*v1.ResultCell_Derivation{{Rule: "constant", Version: "v1", EvidenceKeys: []string{"counts"}}},
+			want: []*v1.ResultCell_Derivation{{Rule: "scope_constant", Version: "v1", EvidenceKeys: []string{"counts"}}},
 		},
 		{
 			name: "error - a constant and its rule citing an atom the record lacks lose it once", field: "sampling_note",
 			edit: func(trace map[string]any) {
 				mapOf(mapOf(trace["scope_constants"])["constant:e13fbd95fbce79b6566d4a57"])["atom"] = "ghost"
-				trace["derivations"] = made("sampling_note", rule("constant", "v1", "ghost"))
+				trace["derivations"] = made("sampling_note", rule("scope_constant", "v1", "ghost"))
 			},
-			want:     []*v1.ResultCell_Derivation{{Rule: "constant", Version: "v1"}},
+			want:     []*v1.ResultCell_Derivation{{Rule: "scope_constant", Version: "v1"}},
 			warnings: warned("rules behind a value cite an atom the formal record does not hold, and carry no evidence for it", 1),
 		},
 		{
 			name: "success - a constant the record lacks loses nothing its rule cites", field: "sampling_note",
 			edit: func(trace map[string]any) {
 				trace["scope_constants"] = map[string]any{}
-				trace["derivations"] = made("sampling_note", rule("constant", "v1", "counts"))
+				trace["derivations"] = made("sampling_note", rule("scope_constant", "v1", "counts"))
 			},
-			want: []*v1.ResultCell_Derivation{{Rule: "constant", Version: "v1", EvidenceKeys: []string{"counts"}}},
+			want: []*v1.ResultCell_Derivation{{Rule: "scope_constant", Version: "v1", EvidenceKeys: []string{"counts"}}},
 		},
 		{
 			name: "error - a constant whose rule has no id keeps its evidence beside the rule that reworded it", field: "sampling_note",
@@ -83,9 +83,17 @@ func TestRead_Derivations(t *testing.T) {
 			warnings: warned("rules behind a value have no id, and are not carried", 1),
 		},
 		{
-			name: "success - a rule cites a passage only a row's source holds", field: "net_count",
+			name: "success - a constant a rule only reworded keeps its evidence", field: "sampling_note",
+			edit: func(trace map[string]any) {
+				trace["derivations"] = made("sampling_note", rule("reword", "v1", "label"))
+			},
+			want:     []*v1.ResultCell_Derivation{{Rule: "reword", Version: "v1", EvidenceKeys: []string{"label"}}},
+			evidence: []string{"counts"},
+		},
+		{
+			name: "success - a rule cites a passage only the source of a later field holds", field: "net_count",
 			row: func(row map[string]any) {
-				mapOf(row["src"])["label"] = map[string]any{"kind": "quote", "text": "x"}
+				mapOf(row["src"])["sampling_note"] = map[string]any{"kind": "quote", "text": "x"}
 			},
 			edit: func(trace map[string]any) {
 				trace["derivations"] = made("net_count", rule("net", "v1", inline))
