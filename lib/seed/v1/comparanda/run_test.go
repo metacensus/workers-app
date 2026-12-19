@@ -2,6 +2,7 @@ package comparanda
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -262,6 +263,215 @@ func TestRead_AConflictsMandatoryItemIsMandatory(t *testing.T) {
 	}
 	if atom := canonical([]any{"atom", "label"}); !hasKey(mandatory, atom) || mandatory[atom] {
 		t.Errorf("%s: held %v, mandatory %v; want held and not mandatory", atom, hasKey(mandatory, atom), mandatory[atom])
+	}
+}
+
+const (
+	rowKey  = "synthetic-workshop/batch/b3da6f9b1269"
+	sidecar = "tables/synthetic-workshop/formal.json"
+)
+
+// editJSON rewrites the JSON document of the exported fixture at name.
+func editJSON(t *testing.T, fsys fs.FS, name string, edit func(map[string]any)) {
+	t.Helper()
+	var doc map[string]any
+	d := json.NewDecoder(strings.NewReader(string(fsys.(fstest.MapFS)[name].Data)))
+	d.UseNumber()
+	if err := d.Decode(&doc); err != nil {
+		t.Fatal(err)
+	}
+	edit(doc)
+	b, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fsys.(fstest.MapFS)[name] = &fstest.MapFile{Data: append(b, '\n')}
+}
+
+// conflictOf is a sidecar conflict of kind about claim, listing premises.
+func conflictOf(kind string, claim []any, premises ...any) map[string]any {
+	return map[string]any{
+		"conflict_id": "c-" + kind, "claim_id": claim, "kind": kind,
+		"route_ids": []any{"route:" + kind}, "review_item_ids": premises,
+		"mandatory_review_item_id": "conflict:" + kind,
+	}
+}
+
+// routeOf is a viable route of a claim, listing premises.
+func routeOf(premises ...any) []any {
+	return []any{map[string]any{"viable": true, "route_id": "route:r", "review_item_ids": premises}}
+}
+
+func TestRead_ConflictsAboutNoCellLoadNothing(t *testing.T) {
+	cell := []any{rowKey, "material"}
+	const none = "synthetic-workshop: %d claims are about no cell of its result, which the contract has no place for, and are not loaded: %s"
+	tests := []struct {
+		name      string
+		conflicts []any
+		routes    map[string]any // row key -> field -> routes, beside the sidecar's
+		bare      bool           // the row holds no value for sampling_note
+		loads     bool           // the conflicts that name sampling_note load
+		want      []string       // the warnings
+	}{
+		{name: "success - a conflict on a cell loads", conflicts: []any{conflictOf("a", cell, "atom:label")}},
+		{
+			name:      "success - a conflict on a declared field the row holds no value for loads",
+			conflicts: []any{conflictOf("a", []any{rowKey, "sampling_note"}, "atom:label")},
+			bare:      true,
+			loads:     true,
+		},
+		{
+			name:      "error - a conflict naming the paper",
+			conflicts: []any{conflictOf("a", []any{"synthetic-workshop"}, "atom:label")},
+			want:      []string{fmt.Sprintf(none, 1, "a 1")},
+		},
+		{
+			name:      "error - a conflict naming a row the result does not hold",
+			conflicts: []any{conflictOf("a", []any{"ghost/row", "material"}, "atom:label")},
+			want:      []string{fmt.Sprintf(none, 1, "a 1")},
+		},
+		{
+			name:      "error - a conflict on a held row's undeclared field",
+			conflicts: []any{conflictOf("a", []any{rowKey, "nope"}, "atom:label")},
+			want:      []string{fmt.Sprintf(none, 1, "a 1")},
+		},
+		{
+			name:      "error - a claim of the wrong length",
+			conflicts: []any{conflictOf("a", []any{rowKey, "material", "x"}, "atom:label")},
+			want:      []string{fmt.Sprintf(none, 1, "a 1")},
+		},
+		{
+			name:      "error - a conflict with no kind or claim",
+			conflicts: []any{conflictOf("", nil, "atom:label")},
+			want:      []string{fmt.Sprintf(none, 1, "unknown 1")},
+		},
+		{
+			name: "error - kinds are counted and sorted, beside a conflict that loads",
+			conflicts: []any{
+				conflictOf("x", []any{"ghost/row", "material"}, "atom:label"),
+				conflictOf("b", []any{"synthetic-workshop"}, "atom:label"),
+				conflictOf("a", cell, "atom:label"),
+				conflictOf("b", []any{rowKey, "nope"}),
+			},
+			want: []string{fmt.Sprintf(none, 3, "b 2, x 1")},
+		},
+		{
+			name: "error - routes about no cell are skipped and counted",
+			routes: map[string]any{
+				"ghost/row": map[string]any{"material": routeOf("atom:ghost")},
+				rowKey:      map[string]any{"nope": routeOf("atom:ghost")},
+			},
+			want: []string{fmt.Sprintf(none, 2, "route 2")},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			build := func(conflicts []any, routes map[string]any) *Plan {
+				fsys := exported(t)
+				if tt.bare {
+					editJSON(t, fsys, "tables/synthetic-workshop/batchs.jsonl", func(row map[string]any) { delete(row, "sampling_note") })
+				}
+				editJSON(t, fsys, sidecar, func(trace map[string]any) {
+					// A premise only a claim that is no cell names, listed
+					// as mandatory, still makes no item.
+					trace["mandatory_items"] = []any{"atom:label", "atom:ghost"}
+					trace["conflicts"] = conflicts
+					all := mapOf(trace["routes"])
+					for row, fields := range routes {
+						if all[row] == nil {
+							all[row] = map[string]any{}
+						}
+						for field, rs := range fields.(map[string]any) {
+							all[row].(map[string]any)[field] = rs
+						}
+					}
+					trace["routes"] = all
+				})
+				return read(t, fsys)
+			}
+			// The paper loads as it does without the claims that are no cell.
+			var kept []any
+			for _, c := range tt.conflicts {
+				if claim := strs(mapOf(c)["claim_id"]); len(claim) == 2 && claim[0] == rowKey && (claim[1] == "material" || tt.loads) {
+					kept = append(kept, c)
+				}
+			}
+			want, got := build(kept, nil), build(tt.conflicts, tt.routes)
+			same(t, "the paper's review items", got.Papers[0].ReviewSet.GetReviewItems(), want.Papers[0].ReviewSet.GetReviewItems(), items)
+			same(t, "the run-wide review items", got.RunWide.GetReviewItems(), want.RunWide.GetReviewItems(), items)
+			if diff := cmp.Diff(tt.want, got.Warnings); diff != "" {
+				t.Errorf("warnings (-want +got):\n%s", diff)
+			}
+			if tt.loads {
+				found := slices.ContainsFunc(got.Papers[0].ReviewSet.GetReviewItems(), func(it *v1.ReviewItem) bool {
+					return slices.ContainsFunc(it.GetCovers(), func(c *v1.ReviewItem_Claim) bool { return c.GetField() == "sampling_note" })
+				})
+				if !found {
+					t.Error("no item covers the declared field the row holds no value for")
+				}
+			}
+		})
+	}
+}
+
+func TestPlan_WholeCoversAndParents(t *testing.T) {
+	covering := func(row, field string) *v1.ReviewItem {
+		return &v1.ReviewItem{Key: "k", Kind: "conflict", Covers: []*v1.ReviewItem_Claim{{RowKey: row, Field: field}}}
+	}
+	tests := []struct {
+		name    string
+		mutate  func(p *Plan)
+		wantErr string
+	}{
+		{name: "success - the plan as read", mutate: func(*Plan) {}},
+		{
+			name: "error - an item covers a row no result holds",
+			mutate: func(p *Plan) {
+				p.Papers[0].ReviewSet.ReviewItems = append(p.Papers[0].ReviewSet.ReviewItems, covering("ghost", "material"))
+			},
+			wantErr: "covers a row and field",
+		},
+		{
+			name: "error - an item covers a field its row's entity does not declare",
+			mutate: func(p *Plan) {
+				p.Papers[0].ReviewSet.ReviewItems = append(p.Papers[0].ReviewSet.ReviewItems, covering(rowKey, "nope"))
+			},
+			wantErr: "covers a row and field",
+		},
+		{
+			name:    "error - a run-wide item covers a cell no result holds",
+			mutate:  func(p *Plan) { p.RunWide.ReviewItems = append(p.RunWide.ReviewItems, covering("ghost", "material")) },
+			wantErr: "covers a row and field",
+		},
+		{
+			name: "error - a row comes before its parent",
+			mutate: func(p *Plan) {
+				r := p.Papers[0].Result
+				r.Rows = append(r.Rows, &v1.ResultRow{Entity: "batch", Key: "child", ParentKey: "parent"}, &v1.ResultRow{Entity: "batch", Key: "parent"})
+			},
+			wantErr: "comes before its parent",
+		},
+		{
+			name: "error - a row names a parent the result does not hold",
+			mutate: func(p *Plan) {
+				r := p.Papers[0].Result
+				r.Rows = append(r.Rows, &v1.ResultRow{Entity: "batch", Key: "child", ParentKey: "ghost"})
+			},
+			wantErr: "names a parent the result does not hold",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := read(t, fixture)
+			tt.mutate(p)
+			err := p.whole()
+			switch {
+			case tt.wantErr == "" && err != nil:
+				t.Errorf("whole = %v", err)
+			case tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)):
+				t.Errorf("whole = %v, want it to hold %q", err, tt.wantErr)
+			}
+		})
 	}
 }
 
