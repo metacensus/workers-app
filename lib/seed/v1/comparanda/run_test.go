@@ -675,6 +675,16 @@ func TestRead_NULsAreReplacedAndCounted(t *testing.T) {
 			want: append(warned("evidence passages"+what, 1), warned("review items"+what, 1)...),
 		},
 		{
+			name: "error - in a rule's version, which a run-wide item's summary names",
+			setup: func(t *testing.T, fsys fstest.MapFS) {
+				editJSON(t, fsys, sidecar, func(trace map[string]any) {
+					trace["review_item_keys"] = map[string]any{"rule:r": []any{"rule", "x", "r", "v\x001"}}
+					mapOf(mapOf(mapOf(trace["routes"])[rowKey])["material"].([]any)[0])["review_item_ids"] = []any{"rule:r"}
+				})
+			},
+			want: []Warning{{What: "review items" + what, Count: 1}},
+		},
+		{
 			name: "error - in a vocabulary",
 			setup: func(_ *testing.T, fsys fstest.MapFS) {
 				const store = "schema/s001/vocab/material.yaml"
@@ -1223,7 +1233,7 @@ func TestRead_ReviewLog(t *testing.T) {
 {"kind": "low_confidence", "branch": "side", "resume": 4, "note": "b"}`, want: outside(2)},
 		{name: "success - a failed request loads unless another line says why", events: start,
 			log: `{"kind": "curator_failed", "request_id": "r1", "note": "a"}
-{"kind": "apply_conflict", "request_id": "r1", "note": "b"}
+{"kind": "apply_conflict", "step": "other", "request_id": "r1", "note": "b"}
 {"kind": "curator_failed", "request_id": "r2", "note": "c"}
 {"kind": "relabel_flag", "note": "d"}`,
 			run: []string{"b", "c", "d"}, want: []Warning{{What: "log lines are not loaded: curator_failed", Count: 1}}},
