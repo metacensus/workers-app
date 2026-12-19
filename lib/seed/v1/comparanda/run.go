@@ -374,9 +374,12 @@ func Read(fsys fs.FS, topicID string, papers map[string]string) (*Plan, error) {
 			p.Warnings = append(p.Warnings, fmt.Sprintf("%s: %d evidence passages hold a NUL character, which the API's store cannot hold; each is written as U+FFFD", paper, n))
 		}
 		if trace != nil {
-			selected, err := certificateSelection(fsys, dir, pdir, paper, trace)
+			selected, certified, err := certificateSelection(fsys, dir, pdir, paper, trace)
 			if err != nil {
 				return nil, err
+			}
+			if !certified {
+				p.Warnings = append(p.Warnings, paper+": no certificate, so selected is false on its review items because none was computed")
 			}
 			rs.addPaper(paper, trace, rows, selected)
 		}

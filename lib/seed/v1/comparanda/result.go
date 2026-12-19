@@ -59,8 +59,10 @@ func readResult(fsys fs.FS, pdir, paper, paperID string, l *loaded, trace map[st
 				source := mapOf(src[f.Name])
 				cell := &v1.ResultCell{Field: f.Name}
 				items, printed := []any{raw}, []any{source["printed"]}
-				if f.Type == "list" {
-					items, _ = raw.([]any)
+				// A list field holding anything but a list, {"missing": reason}
+				// for one, is one value.
+				if list, ok := raw.([]any); f.Type == "list" && ok {
+					items = list
 					printed, _ = source["printed"].([]any)
 				}
 				for i, item := range items {
