@@ -88,6 +88,9 @@ const (
 	// The load dropped the record because it is, or depends on, an excluded
 	// member; nothing written by this load.
 	Outcome_OUTCOME_EXCLUDED Outcome = 4
+	// The record is written once, and the one there differs from the load's;
+	// nothing written.
+	Outcome_OUTCOME_DIFFERS Outcome = 5
 )
 
 // Enum value maps for Outcome.
@@ -98,6 +101,7 @@ var (
 		2: "OUTCOME_FOUND",
 		3: "OUTCOME_UPDATED",
 		4: "OUTCOME_EXCLUDED",
+		5: "OUTCOME_DIFFERS",
 	}
 	Outcome_value = map[string]int32{
 		"OUTCOME_UNSPECIFIED": 0,
@@ -105,6 +109,7 @@ var (
 		"OUTCOME_FOUND":       2,
 		"OUTCOME_UPDATED":     3,
 		"OUTCOME_EXCLUDED":    4,
+		"OUTCOME_DIFFERS":     5,
 	}
 )
 
@@ -295,7 +300,7 @@ func (x *ComparandaResults) GetFiles() string {
 }
 
 // LoadDatasetOutput reports each kind's records, so a second run reads as
-// all OUTCOME_FOUND.
+// all OUTCOME_FOUND, but for a run's records that differ.
 type LoadDatasetOutput struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Users  *Loaded                `protobuf:"bytes,1,opt,name=users,proto3" json:"users,omitempty"`
@@ -1861,13 +1866,14 @@ const file_seed_v1_seed_proto_rawDesc = "" +
 	"\vEnvironment\x12\x1b\n" +
 	"\x17ENVIRONMENT_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13ENVIRONMENT_STAGING\x10\x01\x12\x1a\n" +
-	"\x16ENVIRONMENT_PRODUCTION\x10\x02*u\n" +
+	"\x16ENVIRONMENT_PRODUCTION\x10\x02*\x8a\x01\n" +
 	"\aOutcome\x12\x17\n" +
 	"\x13OUTCOME_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fOUTCOME_CREATED\x10\x01\x12\x11\n" +
 	"\rOUTCOME_FOUND\x10\x02\x12\x13\n" +
 	"\x0fOUTCOME_UPDATED\x10\x03\x12\x14\n" +
-	"\x10OUTCOME_EXCLUDED\x10\x042\xb1\r\n" +
+	"\x10OUTCOME_EXCLUDED\x10\x04\x12\x13\n" +
+	"\x0fOUTCOME_DIFFERS\x10\x052\xb1\r\n" +
 	"\x04Seed\x12q\n" +
 	"\vLoadDataset\x12\x19.seed.v1.LoadDatasetInput\x1a\x1a.seed.v1.LoadDatasetOutput\"+\x8a\xc4\x03'\"\x03\b\x90\x1c*\tseed/load0\x01r\x13seed.v1.LoadDataset\x12a\n" +
 	"\tLoadUsers\x12\x17.seed.v1.LoadUsersInput\x1a\x0f.seed.v1.Loaded\"*\x8a\xc4\x03&*\x0fseed/load/users0\x01r\x11seed.v1.LoadUsers\x12e\n" +

@@ -126,6 +126,7 @@ func TestHTTPClient_Manifest(t *testing.T) {
 		{name: "success - ListVocabularies", rpc: "ListVocabularies"},
 		{name: "success - CreateVocabulary", rpc: "CreateVocabulary"},
 		{name: "success - ListResults", rpc: "ListResults"},
+		{name: "success - GetResult", rpc: "GetResult"},
 		{name: "success - CreateResult", rpc: "CreateResult"},
 		{name: "success - ListReviewSets", rpc: "ListReviewSets"},
 		{name: "success - CreateReviewSet", rpc: "CreateReviewSet"},
@@ -671,5 +672,18 @@ func TestHTTPClient_RateLimitedPastDeadline(t *testing.T) {
 	defer cancel()
 	if _, err := c.Login(ctx, &v1.LoginRequest{}); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("err = %v, want ErrUnavailable", err)
+	}
+}
+
+// TestHTTPClient_OversizedResponse: a response over the cap is named, and not
+// retried as a decoding failure would be.
+func TestHTTPClient_OversizedResponse(t *testing.T) {
+	srv, _ := newTestServer(t, http.StatusOK, strings.Repeat(" ", maxResponseBody+1))
+	c, err := NewHTTPClient(srv.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Login(context.Background(), &v1.LoginRequest{}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("err = %v, want ErrInvalid", err)
 	}
 }

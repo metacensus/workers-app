@@ -681,6 +681,66 @@ func (_c *MockClient_CreateVocabulary_Call) RunAndReturn(run func(context.Contex
 	return _c
 }
 
+// GetResult provides a mock function with given fields: ctx, token, req
+func (_m *MockClient) GetResult(ctx context.Context, token string, req *metacensusv1.ResultGetRequest) (*metacensusv1.Result, error) {
+	ret := _m.Called(ctx, token, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetResult")
+	}
+
+	var r0 *metacensusv1.Result
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.ResultGetRequest) (*metacensusv1.Result, error)); ok {
+		return rf(ctx, token, req)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.ResultGetRequest) *metacensusv1.Result); ok {
+		r0 = rf(ctx, token, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*metacensusv1.Result)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, *metacensusv1.ResultGetRequest) error); ok {
+		r1 = rf(ctx, token, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockClient_GetResult_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetResult'
+type MockClient_GetResult_Call struct {
+	*mock.Call
+}
+
+// GetResult is a helper method to define mock.On call
+//   - ctx context.Context
+//   - token string
+//   - req *metacensusv1.ResultGetRequest
+func (_e *MockClient_Expecter) GetResult(ctx interface{}, token interface{}, req interface{}) *MockClient_GetResult_Call {
+	return &MockClient_GetResult_Call{Call: _e.mock.On("GetResult", ctx, token, req)}
+}
+
+func (_c *MockClient_GetResult_Call) Run(run func(ctx context.Context, token string, req *metacensusv1.ResultGetRequest)) *MockClient_GetResult_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(*metacensusv1.ResultGetRequest))
+	})
+	return _c
+}
+
+func (_c *MockClient_GetResult_Call) Return(_a0 *metacensusv1.Result, _a1 error) *MockClient_GetResult_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockClient_GetResult_Call) RunAndReturn(run func(context.Context, string, *metacensusv1.ResultGetRequest) (*metacensusv1.Result, error)) *MockClient_GetResult_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetSelf provides a mock function with given fields: ctx, token, req
 func (_m *MockClient) GetSelf(ctx context.Context, token string, req *metacensusv1.SelfGetRequest) (*metacensusv1.UserSigned, error) {
 	ret := _m.Called(ctx, token, req)

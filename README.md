@@ -4,7 +4,7 @@ The Temporal workers of MetaCensus's App namespaces. Its one worker today, `seed
 
 ## How a load runs
 
-`seed.v1.LoadDataset` runs `LoadUsers`, then `LoadTopics`, then `LoadPublicationsAndPapers` beside `LoadPropsAndVotes`, then `LoadComparandaResults` when its input names `results`. Each activity writes one record and is idempotent, and every record comes back as `OUTCOME_CREATED`, `OUTCOME_FOUND` or `OUTCOME_UPDATED`. A load into a loaded environment writes nothing and reports every record `FOUND`, and a failed load is finished by starting it again.
+`seed.v1.LoadDataset` runs `LoadUsers`, then `LoadTopics`, then `LoadPublicationsAndPapers` beside `LoadPropsAndVotes`, then `LoadComparandaResults` when its input names `results`. Each activity writes one record and is idempotent, and every record comes back with its `Outcome`. A load into a loaded environment writes nothing and reports each record `FOUND`, or `DIFFERS` where a run's record is not the load's. A failed load is finished by starting it again, unless a run it left incomplete holds records that differ: that one needs a new run name.
 
 - **Order and references.** Inputs carry dataset keys and the ids the server minted, never content or secrets. A child resolves a key to an id from the `Loaded` its parent passes it.
 - **Identity.** Each user's P-256 key comes from HKDF-SHA256 over the environment's seed secret, with the user's key in `info` ([`identity.go`](lib/seed/v1/identity.go)). A user signs and logs in as a software authenticator under the API's `ParticipantPolicy`, from `SIGNING_ORIGIN`. Losing or replacing the secret changes every identity, and the next load fails with `Seed.Conflict` on sign-up rather than duplicating anyone.

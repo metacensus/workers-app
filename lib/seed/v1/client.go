@@ -34,6 +34,7 @@ type Client interface {
 	ListVocabularies(ctx context.Context, token string, req *v1.VocabularyListRequest) (*v1.VocabularyList, error)
 	CreateVocabulary(ctx context.Context, token string, req *v1.VocabularyCreateRequest) (*v1.Vocabulary, error)
 	ListResults(ctx context.Context, token string, req *v1.ResultListRequest) (*v1.ResultList, error)
+	GetResult(ctx context.Context, token string, req *v1.ResultGetRequest) (*v1.Result, error)
 	CreateResult(ctx context.Context, token string, req *v1.ResultCreateRequest) (*v1.Result, error)
 	ListReviewSets(ctx context.Context, token string, req *v1.ReviewSetListRequest) (*v1.ReviewSetList, error)
 	CreateReviewSet(ctx context.Context, token string, req *v1.ReviewSetCreateRequest) (*v1.ReviewSet, error)

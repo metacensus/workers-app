@@ -3362,12 +3362,14 @@ type SeedActivities interface {
 	// Seed.Invalid before any write; for each it adds the publication and
 	// finds or creates the topic's paper including it. Then it finds the run
 	// by its name, the input's or else the folder's, and recorder,
-	// Seed.Conflict when that run holds another engine, other pins or other
-	// papers, each paper's file id among them, than the load, or creates it;
-	// creates each vocabulary,
-	// result and review set the run does not hold, the run-wide set last,
-	// which completes the run; and reads the run's results back, Seed.Invalid
-	// unless each holds the folder's rows. A folder the API would refuse only
+	// Seed.Conflict when that run holds another engine, roles, pins, frames or
+	// papers, each paper's file id among them, than the load, or creates it. It
+	// compares each vocabulary, result and review set the run holds with the
+	// load's: one that differs is OUTCOME_DIFFERS in a complete run, and in any
+	// other Seed.Conflict before a record is added to it. It creates each the
+	// run does not hold, the run-wide set last, which completes the run, and
+	// reads back the results that do not differ, Seed.Invalid unless each holds
+	// the folder's rows. A folder the API would refuse only
 	// partway, a body over its cap among it, is Seed.Invalid before any write,
 	// as is one that is not a finished run's, whole. What the folder holds that
 	// the API takes only in part loads without it and comes back in the output's
@@ -3469,12 +3471,14 @@ func (f *EnsureComparandaRunFuture) Select(sel workflow.Selector, fn func(*Ensur
 // Seed.Invalid before any write; for each it adds the publication and
 // finds or creates the topic's paper including it. Then it finds the run
 // by its name, the input's or else the folder's, and recorder,
-// Seed.Conflict when that run holds another engine, other pins or other
-// papers, each paper's file id among them, than the load, or creates it;
-// creates each vocabulary,
-// result and review set the run does not hold, the run-wide set last,
-// which completes the run; and reads the run's results back, Seed.Invalid
-// unless each holds the folder's rows. A folder the API would refuse only
+// Seed.Conflict when that run holds another engine, roles, pins, frames or
+// papers, each paper's file id among them, than the load, or creates it. It
+// compares each vocabulary, result and review set the run holds with the
+// load's: one that differs is OUTCOME_DIFFERS in a complete run, and in any
+// other Seed.Conflict before a record is added to it. It creates each the
+// run does not hold, the run-wide set last, which completes the run, and
+// reads back the results that do not differ, Seed.Invalid unless each holds
+// the folder's rows. A folder the API would refuse only
 // partway, a body over its cap among it, is Seed.Invalid before any write,
 // as is one that is not a finished run's, whole. What the folder holds that
 // the API takes only in part loads without it and comes back in the output's
@@ -3493,12 +3497,14 @@ func EnsureComparandaRun(ctx workflow.Context, req *EnsureComparandaRunInput, op
 // Seed.Invalid before any write; for each it adds the publication and
 // finds or creates the topic's paper including it. Then it finds the run
 // by its name, the input's or else the folder's, and recorder,
-// Seed.Conflict when that run holds another engine, other pins or other
-// papers, each paper's file id among them, than the load, or creates it;
-// creates each vocabulary,
-// result and review set the run does not hold, the run-wide set last,
-// which completes the run; and reads the run's results back, Seed.Invalid
-// unless each holds the folder's rows. A folder the API would refuse only
+// Seed.Conflict when that run holds another engine, roles, pins, frames or
+// papers, each paper's file id among them, than the load, or creates it. It
+// compares each vocabulary, result and review set the run holds with the
+// load's: one that differs is OUTCOME_DIFFERS in a complete run, and in any
+// other Seed.Conflict before a record is added to it. It creates each the
+// run does not hold, the run-wide set last, which completes the run, and
+// reads back the results that do not differ, Seed.Invalid unless each holds
+// the folder's rows. A folder the API would refuse only
 // partway, a body over its cap among it, is Seed.Invalid before any write,
 // as is one that is not a finished run's, whole. What the folder holds that
 // the API takes only in part loads without it and comes back in the output's
@@ -3534,12 +3540,14 @@ func EnsureComparandaRunAsync(ctx workflow.Context, req *EnsureComparandaRunInpu
 // Seed.Invalid before any write; for each it adds the publication and
 // finds or creates the topic's paper including it. Then it finds the run
 // by its name, the input's or else the folder's, and recorder,
-// Seed.Conflict when that run holds another engine, other pins or other
-// papers, each paper's file id among them, than the load, or creates it;
-// creates each vocabulary,
-// result and review set the run does not hold, the run-wide set last,
-// which completes the run; and reads the run's results back, Seed.Invalid
-// unless each holds the folder's rows. A folder the API would refuse only
+// Seed.Conflict when that run holds another engine, roles, pins, frames or
+// papers, each paper's file id among them, than the load, or creates it. It
+// compares each vocabulary, result and review set the run holds with the
+// load's: one that differs is OUTCOME_DIFFERS in a complete run, and in any
+// other Seed.Conflict before a record is added to it. It creates each the
+// run does not hold, the run-wide set last, which completes the run, and
+// reads back the results that do not differ, Seed.Invalid unless each holds
+// the folder's rows. A folder the API would refuse only
 // partway, a body over its cap among it, is Seed.Invalid before any write,
 // as is one that is not a finished run's, whole. What the folder holds that
 // the API takes only in part loads without it and comes back in the output's
@@ -3558,12 +3566,14 @@ func EnsureComparandaRunLocal(ctx workflow.Context, req *EnsureComparandaRunInpu
 // Seed.Invalid before any write; for each it adds the publication and
 // finds or creates the topic's paper including it. Then it finds the run
 // by its name, the input's or else the folder's, and recorder,
-// Seed.Conflict when that run holds another engine, other pins or other
-// papers, each paper's file id among them, than the load, or creates it;
-// creates each vocabulary,
-// result and review set the run does not hold, the run-wide set last,
-// which completes the run; and reads the run's results back, Seed.Invalid
-// unless each holds the folder's rows. A folder the API would refuse only
+// Seed.Conflict when that run holds another engine, roles, pins, frames or
+// papers, each paper's file id among them, than the load, or creates it. It
+// compares each vocabulary, result and review set the run holds with the
+// load's: one that differs is OUTCOME_DIFFERS in a complete run, and in any
+// other Seed.Conflict before a record is added to it. It creates each the
+// run does not hold, the run-wide set last, which completes the run, and
+// reads back the results that do not differ, Seed.Invalid unless each holds
+// the folder's rows. A folder the API would refuse only
 // partway, a body over its cap among it, is Seed.Invalid before any write,
 // as is one that is not a finished run's, whole. What the folder holds that
 // the API takes only in part loads without it and comes back in the output's

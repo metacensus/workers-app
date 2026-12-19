@@ -113,6 +113,10 @@ const (
 	finished       = "finished"
 )
 
+// formalFormats are the formats of formal.json this reads, beside a record
+// that names none.
+var formalFormats = []string{"f4-ir-v1", "f4-ir-v2", "f4-ir-v3"}
+
 // readManifest reads the folder's manifest.json, which must be of the format
 // this reads and of a finished run: any other would state something false.
 func readManifest(fsys fs.FS) (*manifest, error) {
@@ -444,11 +448,15 @@ func Read(fsys fs.FS, topicID string, papers map[string]string) (*Plan, error) {
 		}
 		lost = append(lost, l)
 	}
-	logged, err := readReviewLog(fsys, path.Join(dir, "logs", "review.jsonl"))
+	logged, err := readReviewLog(fsys, path.Join(dir, "logs"))
 	if err != nil {
 		return nil, err
 	}
-	for _, l := range logged {
+	for _, kind := range sortedKeys(logged.others) {
+		warn(&p.Warnings, "", "log lines are not loaded: "+kind, logged.others[kind])
+	}
+	warn(&p.Warnings, "", "log lines are of another branch or an earlier attempt, and are not loaded", logged.outside)
+	for _, l := range logged.items {
 		paper := l.paper
 		if !extracted[paper] {
 			paper = ""
@@ -485,6 +493,9 @@ func (p *Plan) readPaper(fsys fs.FS, dir, pdir, paper, paperID string, current *
 	var trace map[string]any
 	if err := readJSON(fsys, path.Join(pdir, "formal.json"), &trace); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
+	}
+	if v := trace["formal_ir_version"]; v != nil && !slices.Contains(formalFormats, fmt.Sprint(v)) {
+		return nil, fmt.Errorf("the formal record of %s has format %q, not one of %q", paper, fmt.Sprint(v), formalFormats)
 	}
 	res, rows, lost, err := readResult(fsys, pdir, paper, paperID, current, trace)
 	if err != nil {

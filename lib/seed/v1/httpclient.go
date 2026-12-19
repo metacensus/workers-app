@@ -216,6 +216,11 @@ func (c *HTTPClient) ListResults(ctx context.Context, token string, req *v1.Resu
 	return resp, c.call(ctx, "ListResults", token, req, resp)
 }
 
+func (c *HTTPClient) GetResult(ctx context.Context, token string, req *v1.ResultGetRequest) (*v1.Result, error) {
+	resp := &v1.Result{}
+	return resp, c.call(ctx, "GetResult", token, req, resp)
+}
+
 func (c *HTTPClient) CreateResult(ctx context.Context, token string, req *v1.ResultCreateRequest) (*v1.Result, error) {
 	resp := &v1.Result{}
 	return resp, c.call(ctx, "CreateResult", token, req, resp)
@@ -308,12 +313,15 @@ func (c *HTTPClient) send(ctx context.Context, rpc, token string, req, resp prot
 		secs, _ := strconv.Atoi(strings.TrimSpace(httpResp.Header.Get("Retry-After")))
 		return &APIError{RPC: rpc, Status: httpResp.StatusCode, Body: string(b), RetryAfter: time.Duration(max(secs, 0)) * time.Second}
 	}
-	b, err := io.ReadAll(io.LimitReader(httpResp.Body, maxResponseBody))
+	b, err := io.ReadAll(io.LimitReader(httpResp.Body, maxResponseBody+1))
 	if err != nil {
 		if ctx.Err() != nil {
 			return fmt.Errorf("seed: %s: %w", rpc, ctx.Err())
 		}
 		return fmt.Errorf("%w: %s: read response: %w", ErrUnavailable, rpc, err)
+	}
+	if len(b) > maxResponseBody {
+		return fmt.Errorf("%w: %s: response is over %d bytes", ErrInvalid, rpc, maxResponseBody)
 	}
 	if err := responseOptions.Unmarshal(b, resp); err != nil {
 		return fmt.Errorf("seed: %s: decode response: %w", rpc, err)

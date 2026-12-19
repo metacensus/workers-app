@@ -376,19 +376,70 @@ type loggedItem struct {
 	item  *v1.ReviewItem
 }
 
-// readReviewLog reads logs/review.jsonl, each line an item for a person, in
-// the order the run wrote them.
-func readReviewLog(fsys fs.FS, path string) ([]loggedItem, error) {
-	lines, err := readJSONL(fsys, path)
+// actionable are the kinds of log line that leave something for a person to
+// settle; every other records what the run did.
+var actionable = map[string]bool{
+	"low_confidence": true, "oversize_request": true, "schema_change_held": true, "apply_conflict": true,
+	"relabel_flag": true, requestFailed: true,
+}
+
+// requestFailed is logged for every request left unsettled, beside the line
+// of a kind in failureCauses that says why, where there is one.
+const requestFailed = "curator_failed"
+
+var failureCauses = map[string]bool{"oversize_request": true, "apply_conflict": true}
+
+// reviewLog is what the run logged for a person, in the order it wrote them,
+// and its lines that are not loaded.
+type reviewLog struct {
+	items   []loggedItem
+	others  map[string]int // by kind
+	outside int            // of another branch, or an earlier attempt
+}
+
+// readReviewLog reads dir's review.jsonl as the engine does for its own
+// summary: the lines of no branch, and those the final branch's last attempt
+// wrote.
+func readReviewLog(fsys fs.FS, dir string) (reviewLog, error) {
+	out := reviewLog{others: map[string]int{}}
+	lines, err := readJSONL(fsys, path.Join(dir, "review.jsonl"))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return out, nil
 	}
 	if err != nil {
-		return nil, err
+		return out, err
 	}
-	var out []loggedItem
+	events, err := readJSONL(fsys, path.Join(dir, "events.jsonl"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return out, err
+	}
+	attempt := canonical(nil)
+	for _, e := range events {
+		if e["branch"] == curatorBranch && e["step"] == "branch" && e["phase"] == "start" {
+			attempt = canonical(e["resume"])
+		}
+	}
+	lines = slices.DeleteFunc(lines, func(rec map[string]any) bool {
+		branch := str(rec["branch"])
+		gone := branch != "" && (branch != curatorBranch || canonical(rec["resume"]) != attempt)
+		if gone {
+			out.outside++
+		}
+		return gone
+	})
+	explained := map[string]bool{} // requests whose failure another line explains
+	for _, rec := range lines {
+		if failureCauses[str(rec["kind"])] {
+			explained[str(rec["request_id"])] = true
+		}
+	}
 	seen := map[string]bool{}
 	for _, rec := range lines {
+		kind := str(rec["kind"])
+		if !actionable[kind] || kind == requestFailed && explained[str(rec["request_id"])] {
+			out.others[kind]++
+			continue
+		}
 		delete(rec, "ts")
 		delete(rec, "resume")
 		key := canonical(rec)
@@ -396,8 +447,8 @@ func readReviewLog(fsys fs.FS, path string) ([]loggedItem, error) {
 			continue
 		}
 		seen[key] = true
-		item := &v1.ReviewItem{Key: key, Kind: str(rec["kind"]), Summary: truncate(canonical(maps(rec, "kind")), 1000)}
-		out = append(out, loggedItem{paper: str(rec["paper"]), item: item})
+		item := &v1.ReviewItem{Key: key, Kind: kind, Summary: truncate(canonical(maps(rec, "kind")), 1000)}
+		out.items = append(out.items, loggedItem{paper: str(rec["paper"]), item: item})
 	}
 	return out, nil
 }

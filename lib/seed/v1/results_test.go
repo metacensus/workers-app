@@ -14,8 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/metacensus/library-api/go/contract"
 	v1 "github.com/metacensus/library-api/go/metacensus/v1"
 	"github.com/stretchr/testify/mock"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -259,16 +261,7 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			in:   in,
 			setup: func(t *testing.T, m *seedv1.MockClient) {
 				paper(t, m)
-				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).
-					Return(&v1.RunList{Items: []*v1.Run{{Id: "run:other", Name: plan.Run.GetName()}, {Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: plan.Run.GetEngine(), Pins: plan.Run.GetPins(), Papers: plan.Run.GetPapers()}}}, nil).Once()
-				m.EXPECT().ListVocabularies(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.VocabularyListRequest) bool {
-					return req.GetName() == vocab && req.GetRunId() == resRunID
-				})).Return(&v1.VocabularyList{Items: []*v1.Vocabulary{{Id: "vocabulary:a"}}}, nil).Once()
-				readBack(m, rows)
-				m.EXPECT().ListReviewSets(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.ReviewSetList{Items: []*v1.ReviewSet{{Id: "review-set:a"}}}, nil).Once()
-				m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.Anything).Return(nil, errAPIConflict).Once()
-				m.EXPECT().ListReviewSets(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.ReviewSetListRequest) bool { return req.GetPaperId() == "" })).
-					Return(&v1.ReviewSetList{Items: []*v1.ReviewSet{{Id: "review-set:a", PaperId: actPaperID}, {Id: "review-set:run"}}}, nil).Once()
+				heldOf(plan).expectFound(m)
 				readBack(m, rows)
 			},
 			want: []*pb.Ensured{
@@ -282,17 +275,66 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			},
 		},
 		{
+			name: "success - a load cut short is completed",
+			in:   in,
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				paper(t, m)
+				h := heldOf(plan)
+				h.sets.Items = nil
+				h.expectFound(m)
+				m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.ReviewSetCreateRequest) bool {
+					return req.GetPaperId() == actPaperID
+				})).Return(&v1.ReviewSet{Id: "review-set:a"}, nil).Once()
+				m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.ReviewSetCreateRequest) bool {
+					return req.GetPaperId() == ""
+				})).Return(&v1.ReviewSet{Id: "review-set:run"}, nil).Once()
+				readBack(m, rows)
+			},
+			want: []*pb.Ensured{
+				k("publication", resPaper, actPubID, pb.Outcome_OUTCOME_FOUND),
+				k("paper", resPaper, actPaperID, pb.Outcome_OUTCOME_FOUND),
+				k("run", "run", resRunID, pb.Outcome_OUTCOME_FOUND),
+				k("vocabulary", vocab, "vocabulary:a", pb.Outcome_OUTCOME_FOUND),
+				k("result", resPaper, "result:a", pb.Outcome_OUTCOME_FOUND),
+				k("review-set", resPaper, "review-set:a", pb.Outcome_OUTCOME_CREATED),
+				k("review-set", "run", "review-set:run", pb.Outcome_OUTCOME_CREATED),
+			},
+		},
+		{
+			name: "success - a complete run's records that differ are each reported, and nothing is written",
+			in:   in,
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				paper(t, m)
+				h := heldOf(plan)
+				h.vocabularies.Items[0].Version = "other"
+				h.result.Rows = append(h.result.Rows, &v1.ResultRow{Key: "other"})
+				for _, set := range h.sets.Items {
+					set.ReviewItems = append(set.ReviewItems, &v1.ReviewItem{Key: "other"})
+				}
+				h.expectFound(m)
+				readBack(m, rows+1)
+			},
+			want: []*pb.Ensured{
+				k("publication", resPaper, actPubID, pb.Outcome_OUTCOME_FOUND),
+				k("paper", resPaper, actPaperID, pb.Outcome_OUTCOME_FOUND),
+				k("run", "run", resRunID, pb.Outcome_OUTCOME_FOUND),
+				k("vocabulary", vocab, "vocabulary:a", pb.Outcome_OUTCOME_DIFFERS),
+				k("result", resPaper, "result:a", pb.Outcome_OUTCOME_DIFFERS),
+				k("review-set", resPaper, "review-set:a", pb.Outcome_OUTCOME_DIFFERS),
+				k("review-set", "run", "review-set:run", pb.Outcome_OUTCOME_DIFFERS),
+			},
+		},
+		{
 			name: "error - the read-back holds other rows than the folder",
 			in:   in,
 			setup: func(t *testing.T, m *seedv1.MockClient) {
 				paper(t, m)
-				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).
-					Return(&v1.RunList{Items: []*v1.Run{{Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: plan.Run.GetEngine(), Pins: plan.Run.GetPins(), Papers: plan.Run.GetPapers()}}}, nil).Once()
-				m.EXPECT().ListVocabularies(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.VocabularyList{Items: []*v1.Vocabulary{{Id: "vocabulary:a"}}}, nil).Once()
-				readBack(m, rows+1)
-				m.EXPECT().ListReviewSets(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.ReviewSetList{Items: []*v1.ReviewSet{{Id: "review-set:a"}}}, nil).Once()
-				m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.Anything).Return(nil, errAPIConflict).Once()
-				m.EXPECT().ListReviewSets(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.ReviewSetList{Items: []*v1.ReviewSet{{Id: "review-set:run"}}}, nil).Once()
+				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.RunList{}, nil).Once()
+				m.EXPECT().CreateRun(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.Run{Id: resRunID}, nil).Once()
+				h := heldOf(plan)
+				h.sets.Items = h.sets.Items[:1]
+				h.expectRecords(m)
+				m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.ReviewSet{Id: "review-set:run"}, nil).Once()
 				readBack(m, rows+1)
 			},
 			wantErr: seed.ErrTypeInvalid,
@@ -307,6 +349,7 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 				m.EXPECT().ListVocabularies(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.VocabularyList{}, nil).Once()
 				m.EXPECT().CreateVocabulary(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.Vocabulary{Id: "vocabulary:a"}, nil).Once()
 				m.EXPECT().ListResults(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.ResultList{}, nil).Once()
+				m.EXPECT().ListReviewSets(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.ReviewSetList{}, nil).Once()
 				m.EXPECT().CreateResult(mock.Anything, actToken("dana"), mock.Anything).
 					Return(nil, &seed.APIError{RPC: "CreateResult", Status: 413, Body: "too large"}).Once()
 			},
@@ -317,8 +360,9 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			in:   in,
 			setup: func(t *testing.T, m *seedv1.MockClient) {
 				paper(t, m)
-				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).
-					Return(&v1.RunList{Items: []*v1.Run{{Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: &v1.RunEngine{}, Pins: plan.Run.GetPins(), Papers: plan.Run.GetPapers()}}}, nil).Once()
+				run := heldOf(plan).run
+				run.Engine = &v1.RunEngine{}
+				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.RunList{Items: []*v1.Run{run}}, nil).Once()
 			},
 			wantErr: seed.ErrTypeConflict,
 		},
@@ -327,8 +371,9 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			in:   in,
 			setup: func(t *testing.T, m *seedv1.MockClient) {
 				paper(t, m)
-				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).
-					Return(&v1.RunList{Items: []*v1.Run{{Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: plan.Run.GetEngine(), Pins: plan.Run.GetPins()}}}, nil).Once()
+				run := heldOf(plan).run
+				run.Papers = nil
+				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.RunList{Items: []*v1.Run{run}}, nil).Once()
 			},
 			wantErr: seed.ErrTypeConflict,
 		},
@@ -337,8 +382,44 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			in:   in,
 			setup: func(t *testing.T, m *seedv1.MockClient) {
 				paper(t, m)
-				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).
-					Return(&v1.RunList{Items: []*v1.Run{{Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: plan.Run.GetEngine(), Pins: plan.Run.GetPins(), Papers: withFile(plan.Run.GetPapers(), "file:a")}}}, nil).Once()
+				run := heldOf(plan).run
+				run.Papers = withFile(run.GetPapers(), "file:a")
+				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.RunList{Items: []*v1.Run{run}}, nil).Once()
+			},
+			wantErr: seed.ErrTypeConflict,
+		},
+		{
+			name: "error - a run of the folder's name holds other roles",
+			in:   in,
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				paper(t, m)
+				run := heldOf(plan).run
+				run.Roles = append(run.Roles, &v1.RunRole{Name: "other"})
+				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.RunList{Items: []*v1.Run{run}}, nil).Once()
+			},
+			wantErr: seed.ErrTypeConflict,
+		},
+		{
+			name: "error - a run of the folder's name holds other frames",
+			in:   in,
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				paper(t, m)
+				run := heldOf(plan).run
+				run.Frames[0].Version = "other"
+				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.RunList{Items: []*v1.Run{run}}, nil).Once()
+			},
+			wantErr: seed.ErrTypeConflict,
+		},
+		// No create is expected: the differing record is seen before any write.
+		{
+			name: "error - a run not yet complete holds a record that differs",
+			in:   in,
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				paper(t, m)
+				h := heldOf(plan)
+				h.result.Rows[0].Cells = nil
+				h.sets.Items = nil
+				h.expectFound(m)
 			},
 			wantErr: seed.ErrTypeConflict,
 		},
@@ -380,6 +461,67 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			}
 			requireProtoEqual(t, &pb.Loaded{Items: tt.want, Warnings: resWarnings}, got)
 		})
+	}
+}
+
+// heldPlan is a plan's records as the API holds them once it is loaded.
+type heldPlan struct {
+	run          *v1.Run
+	vocabularies *v1.VocabularyList
+	result       *v1.Result
+	sets         *v1.ReviewSetList // its paper's, then the run-wide one
+}
+
+func heldOf(plan *comparanda.Plan) heldPlan {
+	run, v, p := plan.Run, plan.Vocabularies[0], plan.Papers[0]
+	set := func(id string, r *v1.ReviewSetCreateRequest) *v1.ReviewSet {
+		return &v1.ReviewSet{Id: id, TopicId: actTopicID, RunId: resRunID, PaperId: r.GetPaperId(), ReviewItems: r.GetReviewItems()}
+	}
+	return heldPlan{
+		run: throughJSON(&v1.Run{Id: resRunID, Name: run.GetName(), UserId: actUserID("dana"), Engine: run.GetEngine(),
+			Roles: run.GetRoles(), Papers: run.GetPapers(), Pins: run.GetPins(), Frames: run.GetFrames()}),
+		vocabularies: throughJSON(&v1.VocabularyList{Items: []*v1.Vocabulary{{Id: "vocabulary:a", TopicId: actTopicID, RunId: resRunID,
+			Name: v.GetName(), Version: v.GetVersion(), Sha256: v.GetSha256(), Closed: v.GetClosed(), Authority: v.GetAuthority(),
+			Entries: v.GetEntries(), Retired: v.GetRetired()}}}),
+		result: throughJSON(&v1.Result{Id: "result:a", TopicId: actTopicID, RunId: resRunID, PaperId: p.Result.GetPaperId(),
+			SchemaVersion: p.Result.GetSchemaVersion(), Evidence: p.Result.GetEvidence(), Rows: p.Result.GetRows()}),
+		sets: throughJSON(&v1.ReviewSetList{Items: []*v1.ReviewSet{set("review-set:a", p.ReviewSet), set("review-set:run", plan.RunWide)}}),
+	}
+}
+
+// throughJSON is m as the API stores and returns it, by its JSON.
+func throughJSON[M proto.Message](m M) M {
+	b, err := contract.Marshal(m)
+	if err != nil {
+		panic(err)
+	}
+	out := m.ProtoReflect().New().Interface().(M)
+	if err := protojson.Unmarshal(b, out); err != nil {
+		panic(err)
+	}
+	return out
+}
+
+// expectFound expects the reads of a load whose run the API holds as h.
+func (h heldPlan) expectFound(m *seedv1.MockClient) {
+	tok := actToken("dana")
+	m.EXPECT().ListRuns(mock.Anything, tok, mock.Anything).Return(&v1.RunList{Items: []*v1.Run{{Id: "run:other", Name: h.run.GetName()}, h.run}}, nil).Once()
+	h.expectRecords(m)
+}
+
+func (h heldPlan) expectRecords(m *seedv1.MockClient) {
+	tok := actToken("dana")
+	m.EXPECT().ListVocabularies(mock.Anything, tok, &v1.VocabularyListRequest{TopicId: actTopicID, RunId: resRunID, Name: h.vocabularies.GetItems()[0].GetName()}).Return(h.vocabularies, nil).Once()
+	results := &v1.ResultList{}
+	if h.result != nil {
+		results.Items = []*v1.ResultSummary{{Id: h.result.GetId(), PaperId: h.result.GetPaperId(), Rows: uint32(len(h.result.GetRows()))}}
+		m.EXPECT().GetResult(mock.Anything, tok, &v1.ResultGetRequest{TopicId: actTopicID, RunId: resRunID, ResultId: h.result.GetId()}).Return(h.result, nil).Once()
+	}
+	m.EXPECT().ListResults(mock.Anything, tok, mock.Anything).Return(results, nil).Once()
+	m.EXPECT().ListReviewSets(mock.Anything, tok, &v1.ReviewSetListRequest{TopicId: actTopicID, RunId: resRunID, PaperId: actPaperID}).
+		Return(&v1.ReviewSetList{Items: h.sets.GetItems()[:min(1, len(h.sets.GetItems()))]}, nil).Once()
+	if len(h.sets.GetItems()) > 0 {
+		m.EXPECT().ListReviewSets(mock.Anything, tok, &v1.ReviewSetListRequest{TopicId: actTopicID, RunId: resRunID}).Return(h.sets, nil).Once()
 	}
 }
 
@@ -598,14 +740,11 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 		m.EXPECT().ListPapers(mock.Anything, tok, mock.Anything).Return(&v1.PaperList{Items: []*v1.PaperSigned{actPaperSigned(actPaperID, actPubID)}}, nil).Once()
 	}
 	run := func(m *seedv1.MockClient) {
-		m.EXPECT().ListRuns(mock.Anything, tok, mock.Anything).
-			Return(&v1.RunList{Items: []*v1.Run{{Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: plan.Run.GetEngine(), Pins: plan.Run.GetPins(), Papers: filed}}}, nil).Once()
-		m.EXPECT().ListVocabularies(mock.Anything, tok, mock.Anything).Return(&v1.VocabularyList{Items: []*v1.Vocabulary{{Id: "vocabulary:a"}}}, nil).Once()
+		h := heldOf(plan)
+		h.run.Papers = filed
+		h.expectFound(m)
 		m.EXPECT().ListResults(mock.Anything, tok, mock.Anything).
-			Return(&v1.ResultList{Items: []*v1.ResultSummary{{Id: "result:a", PaperId: actPaperID, Rows: rows}}}, nil).Twice()
-		m.EXPECT().ListReviewSets(mock.Anything, tok, mock.Anything).Return(&v1.ReviewSetList{Items: []*v1.ReviewSet{{Id: "review-set:a"}}}, nil).Once()
-		m.EXPECT().CreateReviewSet(mock.Anything, tok, mock.Anything).Return(nil, errAPIConflict).Once()
-		m.EXPECT().ListReviewSets(mock.Anything, tok, mock.Anything).Return(&v1.ReviewSetList{Items: []*v1.ReviewSet{{Id: "review-set:run"}}}, nil).Once()
+			Return(&v1.ResultList{Items: []*v1.ResultSummary{{Id: "result:a", PaperId: actPaperID, Rows: rows}}}, nil).Once()
 	}
 	rest := []*pb.Ensured{
 		k("run", "run", resRunID, pb.Outcome_OUTCOME_FOUND),
@@ -682,10 +821,11 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 					ps := r.GetPapers()
 					return len(ps) == 1 && ps[0].GetPaperId() == actPaperID && ps[0].GetPublicationFileId() == "file:a"
 				})).Return(&v1.Run{Id: resRunID}, nil).Once()
-				m.EXPECT().ListVocabularies(mock.Anything, tok, mock.Anything).Return(&v1.VocabularyList{Items: []*v1.Vocabulary{{Id: "vocabulary:a"}}}, nil).Once()
+				h := heldOf(plan)
+				h.sets.Items = h.sets.Items[:1]
+				h.expectRecords(m)
 				m.EXPECT().ListResults(mock.Anything, tok, mock.Anything).
-					Return(&v1.ResultList{Items: []*v1.ResultSummary{{Id: "result:a", PaperId: actPaperID, Rows: rows}}}, nil).Twice()
-				m.EXPECT().ListReviewSets(mock.Anything, tok, mock.Anything).Return(&v1.ReviewSetList{Items: []*v1.ReviewSet{{Id: "review-set:a"}}}, nil).Once()
+					Return(&v1.ResultList{Items: []*v1.ResultSummary{{Id: "result:a", PaperId: actPaperID, Rows: rows}}}, nil).Once()
 				m.EXPECT().CreateReviewSet(mock.Anything, tok, mock.Anything).Return(&v1.ReviewSet{Id: "review-set:run"}, nil).Once()
 			},
 			want: append(append(head,
@@ -706,8 +846,7 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 					Return(&v1.PublicationVersionList{Items: []*v1.PublicationVersion{{Id: "version:a", Stage: v1.PublicationVersion_VersionOfRecord}}}, nil).Once()
 				m.EXPECT().ListPublicationFiles(mock.Anything, tok, mock.Anything).
 					Return(&v1.PublicationFileList{Items: []*v1.PublicationFileSigned{{Id: "file:a", Content: &v1.PublicationFile{PublicationVersionId: "version:a", Sha256: digest}}}}, nil).Once()
-				m.EXPECT().ListRuns(mock.Anything, tok, mock.Anything).
-					Return(&v1.RunList{Items: []*v1.Run{{Id: resRunID, Name: plan.Run.GetName(), UserId: actUserID("dana"), Engine: plan.Run.GetEngine(), Pins: plan.Run.GetPins(), Papers: plan.Run.GetPapers()}}}, nil).Once()
+				m.EXPECT().ListRuns(mock.Anything, tok, mock.Anything).Return(&v1.RunList{Items: []*v1.Run{heldOf(plan).run}}, nil).Once()
 			},
 			wantErr: seed.ErrTypeConflict,
 		},
