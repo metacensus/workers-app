@@ -14,6 +14,7 @@ func TestRead_Derivations(t *testing.T) {
 	made := func(field string, d map[string]any) map[string]any {
 		return map[string]any{rowKey: map[string]any{field: d}}
 	}
+	inline := stableID("observation", []any{"quote", "x", nil})
 	tests := []struct {
 		name     string
 		field    string
@@ -40,8 +41,10 @@ func TestRead_Derivations(t *testing.T) {
 			want: []*v1.ResultCell_Derivation{{Rule: "make", Version: "v1", EvidenceKeys: []string{"counts"}}, {Rule: "reword", Version: "v2", EvidenceKeys: []string{"label"}}},
 		},
 		{
-			name: "success - a stated value a rule confirmed keeps its own evidence", field: "tested",
-			edit:     func(trace map[string]any) { trace["derivations"] = made("tested", rule("confirm", "v1", "label")) },
+			name: "success - a stated value a rule confirmed keeps its own evidence", field: "yield_fraction",
+			edit: func(trace map[string]any) {
+				trace["derivations"] = made("yield_fraction", rule("confirm", "v1", "label"))
+			},
 			want:     []*v1.ResultCell_Derivation{{Rule: "confirm", Version: "v1", EvidenceKeys: []string{"label"}}},
 			evidence: []string{"counts"},
 		},
@@ -51,6 +54,52 @@ func TestRead_Derivations(t *testing.T) {
 				trace["derivations"] = made("sampling_note", rule("constant", "v1", "counts"))
 			},
 			want: []*v1.ResultCell_Derivation{{Rule: "constant", Version: "v1", EvidenceKeys: []string{"counts"}}},
+		},
+		{
+			name: "error - a constant and its rule citing an atom the record lacks lose it once", field: "sampling_note",
+			edit: func(trace map[string]any) {
+				mapOf(mapOf(trace["scope_constants"])["constant:e13fbd95fbce79b6566d4a57"])["atom"] = "ghost"
+				trace["derivations"] = made("sampling_note", rule("constant", "v1", "ghost"))
+			},
+			want:     []*v1.ResultCell_Derivation{{Rule: "constant", Version: "v1"}},
+			warnings: warned("rules behind a value cite an atom the formal record does not hold, and carry no evidence for it", 1),
+		},
+		{
+			name: "success - a constant the record lacks loses nothing its rule cites", field: "sampling_note",
+			edit: func(trace map[string]any) {
+				trace["scope_constants"] = map[string]any{}
+				trace["derivations"] = made("sampling_note", rule("constant", "v1", "counts"))
+			},
+			want: []*v1.ResultCell_Derivation{{Rule: "constant", Version: "v1", EvidenceKeys: []string{"counts"}}},
+		},
+		{
+			name: "error - a constant whose rule has no id keeps its evidence beside the rule that reworded it", field: "sampling_note",
+			edit: func(trace map[string]any) {
+				trace["derivations"] = made("sampling_note", rule(nil, "v1", "counts"))
+				trace["normalization_derivations"] = made("sampling_note", rule("reword", "v1", "label"))
+			},
+			want:     []*v1.ResultCell_Derivation{{Rule: "reword", Version: "v1", EvidenceKeys: []string{"label"}}},
+			evidence: []string{"counts"},
+			warnings: warned("rules behind a value have no id, and are not carried", 1),
+		},
+		{
+			name: "success - a rule cites a passage only a row's source holds", field: "net_count",
+			row: func(row map[string]any) {
+				mapOf(row["src"])["label"] = map[string]any{"kind": "quote", "text": "x"}
+			},
+			edit: func(trace map[string]any) {
+				trace["derivations"] = made("net_count", rule("net", "v1", inline))
+			},
+			want: []*v1.ResultCell_Derivation{{Rule: "net", Version: "v1", EvidenceKeys: []string{inline}}},
+		},
+		{
+			name: "error - a rule citing an atom of a kind the contract lacks is not counted again", field: "net_count",
+			edit: func(trace map[string]any) {
+				mapOf(trace["atoms"])["odd"] = map[string]any{"kind": "other", "paper": "synthetic-workshop"}
+				trace["derivations"] = made("net_count", rule("net", "v1", "odd", "counts"))
+			},
+			want:     []*v1.ResultCell_Derivation{{Rule: "net", Version: "v1", EvidenceKeys: []string{"counts"}}},
+			warnings: warned("atoms are of a kind the contract has no evidence for, and are not carried", 1),
 		},
 		{
 			name: "success - a rule tried and not applied is not named", field: "net_count",

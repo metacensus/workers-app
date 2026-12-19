@@ -24,7 +24,8 @@ import (
 // and certificate files as they are, its one row as the table builder
 // writes it, and a formal sidecar holding the bundle's atoms, readings and
 // certificate derivations under their legacy ids. Its manifest, its one log
-// line and its engine and prompt digests are synthetic. library-api's
+// line, its engine and prompt digests and the sidecar's one derivation, the
+// contract example's, are synthetic. library-api's
 // contract examples were built from the same bundle, and the tests hold the
 // plan's records to them.
 const (

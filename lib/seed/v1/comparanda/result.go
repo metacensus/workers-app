@@ -134,14 +134,15 @@ func readResult(fsys fs.FS, pdir, paper, paperID string, l *loaded, trace map[st
 					if cited = nonEmpty(key); cited == nil {
 						lost.noPassage++
 					}
-				case source == nil:
+				case source == nil && str(ruleOf(trace, ruleParts[0], r.key, f.Name)["rule_id"]) == "":
+					// A value a rule made cites through the rule.
 					if bound := str(mapOf(scoped[r.key])[f.Name]); bound != "" {
 						if cited = scopeAtoms(mapOf(constants[bound]), readings); len(cited) == 0 {
 							lost.noAtom++
 						}
 					}
 				}
-				cell.EvidenceKeys = lost.carried(cited, evidence)
+				cell.EvidenceKeys = lost.carried(cited, evidence, &lost.noAtom)
 				out.Cells = append(out.Cells, cell)
 			}
 			rows = append(rows, r)
@@ -151,18 +152,12 @@ func readResult(fsys fs.FS, pdir, paper, paperID string, l *loaded, trace map[st
 	if lost.noTable == len(l.file.Entities) {
 		return nil, nil, nil, fmt.Errorf("%s holds no table file of any entity the schema declares", pdir)
 	}
-	held := map[string]bool{}
 	for _, key := range sortedKeys(evidence) {
 		res.Evidence = append(res.Evidence, evidence[key])
-		held[key] = true
 	}
 	for i, r := range rows {
-		src := mapOf(r.values["src"])
 		for _, cell := range res.Rows[i].GetCells() {
-			cell.Derivations = lost.derivationsOf(trace, r.key, cell.GetField(), held)
-			if len(cell.Derivations) > 0 && mapOf(src[cell.GetField()]) == nil {
-				cell.EvidenceKeys = nil // a rule made the value, and cites its evidence
-			}
+			cell.Derivations = lost.derivationsOf(trace, r.key, cell.GetField(), evidence)
 		}
 	}
 	return res, rows, lost, nil
@@ -177,10 +172,10 @@ func scopeAtoms(constant, readings map[string]any) []string {
 	return nonEmpty(str(constant["atom"]))
 }
 
-// carried are the keys of cited the result holds evidence for. A cell citing
-// one it does not, other than an atom already counted as of a kind the
-// contract lacks, is counted once.
-func (l *paperLosses) carried(cited []string, evidence map[string]*v1.ResultEvidence) []string {
+// carried are the keys of cited the result holds evidence for. Citing any it
+// does not, other than an atom already counted as of a kind the contract
+// lacks, adds one to lost.
+func (l *paperLosses) carried(cited []string, evidence map[string]*v1.ResultEvidence, lost *int) []string {
 	var held []string
 	missing := false
 	for _, k := range cited {
@@ -192,7 +187,7 @@ func (l *paperLosses) carried(cited []string, evidence map[string]*v1.ResultEvid
 		}
 	}
 	if missing {
-		l.noAtom++
+		*lost++
 	}
 	return held
 }
