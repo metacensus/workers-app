@@ -65,13 +65,13 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 		}
 	}
 	elsewhere := map[string]int{} // kind -> claims that are no cell
+	nameless := map[string]int{}  // kind -> conflicts that name no item of their own
 
 	get := func(legacy string) *pending {
-		key, ok := keys[legacy]
-		if !ok {
+		key, rebuilt := keys[legacy]
+		if !rebuilt {
 			kind, _, _ := strings.Cut(legacy, ":")
 			key = []any{kind, legacy}
-			warn(&r.warnings, paper, "review items have no engine id this loader can rebuild, and are keyed by their legacy id", 1)
 		}
 		kind := str(key[0])
 		owner := ""
@@ -91,6 +91,9 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 				p.item.EvidenceKeys = nil
 			}
 			r.byKey[id] = p
+			if !rebuilt {
+				warn(&r.warnings, paper, "review items have no engine id this loader can rebuild, and are keyed by their legacy id", 1)
+			}
 		}
 		if s, ok := weights[legacy].(json.Number); ok {
 			if n, err := s.Int64(); err == nil && n >= 0 && n <= math.MaxUint32 {
@@ -125,15 +128,26 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 	conflicts, _ := trace["conflicts"].([]any)
 	for _, c := range conflicts {
 		conflict := mapOf(c)
+		conflictKind := cmp.Or(str(conflict["kind"]), "unknown")
 		var cells [][2]string // its claim, and every other it bears on
-		witnesses, _ := conflict["witness_claim_ids"].([]any)
-		for _, w := range append([]any{conflict["claim_id"]}, witnesses...) {
-			if claim := strs(w); len(claim) == 2 && declared[claim[0]][claim[1]] {
-				cells = append(cells, [2]string{claim[0], claim[1]})
+		claims, _ := conflict["witness_claim_ids"].([]any)
+		if claim := conflict["claim_id"]; claim != nil || len(claims) == 0 {
+			claims = append([]any{claim}, claims...)
+		}
+		claimed := map[string]bool{}
+		for _, claim := range claims {
+			id := canonical(claim)
+			if claimed[id] {
+				continue
+			}
+			claimed[id] = true
+			if cell := strs(claim); len(cell) == 2 && declared[cell[0]][cell[1]] {
+				cells = append(cells, [2]string{cell[0], cell[1]})
+			} else {
+				elsewhere[conflictKind]++
 			}
 		}
 		if len(cells) == 0 {
-			elsewhere[cmp.Or(str(conflict["kind"]), "unknown")]++
 			continue
 		}
 		ids := strs(conflict["review_item_ids"])
@@ -141,14 +155,16 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 		own := ""
 		if m != "" {
 			ids = append(ids, m)
-		} else if own = str(conflict["conflict_id"]); own != "" && !slices.Contains(ids, own) {
+		} else if own = str(conflict["conflict_id"]); own == "" {
+			nameless[conflictKind]++
+		} else if !slices.Contains(ids, own) {
 			ids = append(ids, own)
 		}
 		for _, legacy := range ids {
 			p := get(legacy)
 			// A conflict that names the item as mandatory settles its tier.
-			if p.item.Kind == "conflict" && (legacy != own || p.item.Tier == "") {
-				p.item.Tier = str(conflict["tier"])
+			if p.item.Kind == "conflict" && (legacy == m || legacy == own && p.item.Tier == "") {
+				p.item.Tier = cmp.Or(str(conflict["tier"]), p.item.Tier)
 			}
 			if legacy == own && p.item.Kind == "conflict" {
 				p.item.EvidenceKeys = mergeKeys(p.item.EvidenceKeys, premiseAtoms(conflict))
@@ -162,15 +178,19 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 			}
 		}
 	}
-	if len(elsewhere) > 0 {
-		var n int
-		var kinds []string
-		for _, kind := range sortedKeys(elsewhere) {
-			n += elsewhere[kind]
-			kinds = append(kinds, fmt.Sprintf("%s %d", kind, elsewhere[kind]))
-		}
-		warn(&r.warnings, paper, "claims about no cell of its result are not loaded: "+strings.Join(kinds, ", "), n)
+	r.warnKinds(paper, "claims about no cell of its result are not loaded: ", elsewhere)
+	r.warnKinds(paper, "conflicts have neither an id nor a mandatory item, and load no item of their own: ", nameless)
+}
+
+// warnKinds warns of what with each kind's count, and their sum.
+func (r *reviewItems) warnKinds(paper, what string, counts map[string]int) {
+	n := 0
+	var kinds []string
+	for _, kind := range sortedKeys(counts) {
+		n += counts[kind]
+		kinds = append(kinds, fmt.Sprintf("%s %d", kind, counts[kind]))
 	}
+	warn(&r.warnings, paper, what+strings.Join(kinds, ", "), n)
 }
 
 // addLogged adds an item of logs/review.jsonl to paper's set, or to the
@@ -344,7 +364,8 @@ func (r *reviewItems) itemsOf(paper string) []*v1.ReviewItem {
 
 // certificateSelection is the set of item keys a paper's certificate chose
 // for the smallest set of judgments, as canonical JSON, and whether the run
-// holds a certificate for the paper; where it does not the set is empty.
+// holds a certificate with one for the paper; where it does not the set is
+// empty.
 func certificateSelection(fsys fs.FS, dir, pdir, paper string, trace map[string]any) (map[string]bool, bool, error) {
 	selected := map[string]bool{}
 	certified := trace["selection"] != nil
@@ -364,7 +385,7 @@ func certificateSelection(fsys fs.FS, dir, pdir, paper string, trace map[string]
 		if err != nil {
 			return nil, false, err
 		}
-		certified = true
+		certified = certified || cert["selection"] != nil
 		add(cert["selection"])
 	}
 	return selected, certified, nil
@@ -427,16 +448,19 @@ func readReviewLog(fsys fs.FS, dir string) (reviewLog, error) {
 		}
 		return gone
 	})
-	explained := map[string]bool{} // requests whose failure another line explains
+	request := func(rec map[string]any) [2]string { return [2]string{str(rec["branch"]), str(rec["request_id"])} }
+	explained := map[[2]string]bool{} // requests whose failure another line explains
 	for _, rec := range lines {
-		if failureCauses[str(rec["kind"])] {
-			explained[str(rec["request_id"])] = true
+		// An oversize_request that names a step is that step's, not the curator's.
+		ofStep := rec["kind"] == "oversize_request" && rec["step"] != nil
+		if failureCauses[str(rec["kind"])] && !ofStep && str(rec["request_id"]) != "" {
+			explained[request(rec)] = true
 		}
 	}
 	seen := map[string]bool{}
 	for _, rec := range lines {
 		kind := str(rec["kind"])
-		if !actionable[kind] || kind == requestFailed && explained[str(rec["request_id"])] {
+		if !actionable[kind] || kind == requestFailed && explained[request(rec)] {
 			out.others[kind]++
 			continue
 		}
