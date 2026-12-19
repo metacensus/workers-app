@@ -108,6 +108,16 @@ func (a *Activities) ensureComparandaRun(ctx context.Context, in *pb.EnsureCompa
 		}
 		pmids[p], byPMID[m[1]] = m[1], p
 	}
+	// Read once under the engine's own ids, so a folder it refuses is refused
+	// before anything is written.
+	heartbeat(ctx)
+	own := make(map[string]string, len(enginePapers))
+	for _, p := range enginePapers {
+		own[p] = p
+	}
+	if _, err := comparanda.Read(folder, in.GetTopicId(), own); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
 	var files fs.FS
 	if in.GetFiles() != "" {
 		heartbeat(ctx)
@@ -140,6 +150,7 @@ func (a *Activities) ensureComparandaRun(ctx context.Context, in *pb.EnsureCompa
 		for _, rp := range plan.Run.GetPapers() {
 			rp.PublicationFileId = r.fileOf[rp.GetPaperId()]
 		}
+		r.loaded.Warnings = warningsOf(in.GetRun(), plan.Warnings)
 		if len(plan.Warnings) > 0 && activity.IsActivity(ctx) {
 			activity.GetLogger(ctx).Warn("the run holds what the contract takes only in part", "run", in.GetRun(), "warnings", plan.Warnings)
 		}
@@ -148,6 +159,20 @@ func (a *Activities) ensureComparandaRun(ctx context.Context, in *pb.EnsureCompa
 		}
 		return r.loaded, nil
 	})
+}
+
+// warningsOf are the plan's warnings under their dataset keys: the run's, or
+// its paper's.
+func warningsOf(run string, ws []comparanda.Warning) []*pb.Warning {
+	var out []*pb.Warning
+	for _, w := range ws {
+		key := run
+		if w.Paper != "" {
+			key += "/" + w.Paper
+		}
+		out = append(out, &pb.Warning{Key: key, What: w.What, Count: uint32(w.Count)})
+	}
+	return out
 }
 
 // runLoad is one run's load in its recorder's session, and what it did.

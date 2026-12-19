@@ -317,12 +317,13 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 					Return(&pb.ComparandaResultsIndex{Runs: []string{"a", "b"}}, nil).Once()
 				for run, name := range map[string]string{"a": "a-2", "b": ""} {
 					m.EXPECT().EnsureComparandaRun(mock.Anything, &pb.EnsureComparandaRunInput{Dataset: testDataset, Key: "release/runs.zip", Run: run, Topic: "dpyd", TopicId: topicID, Name: name, Files: "release/files.zip"}).
-						Return(loaded(ensured("run", run+"/run", "run:"+run, pb.Outcome_OUTCOME_CREATED)), nil).Once()
+						Return(&pb.Loaded{Items: []*pb.Ensured{ensured("run", run+"/run", "run:"+run, pb.Outcome_OUTCOME_CREATED)}, Warnings: []*pb.Warning{{Key: run, What: "w", Count: 2}}}, nil).Once()
 				}
 			},
 			want: func() *pb.LoadDatasetOutput {
 				out := loadedDataset(pb.Outcome_OUTCOME_FOUND)
 				out.Results = loaded(ensured("run", "a/run", "run:a", pb.Outcome_OUTCOME_CREATED), ensured("run", "b/run", "run:b", pb.Outcome_OUTCOME_CREATED))
+				out.Results.Warnings = []*pb.Warning{{Key: "a", What: "w", Count: 2}, {Key: "b", What: "w", Count: 2}}
 				return out
 			}(),
 		},

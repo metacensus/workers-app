@@ -93,13 +93,13 @@ func TestRead_MatchesTheContractExamples(t *testing.T) {
 	if len(p.Run.GetPapers()) != 1 || p.Run.GetPapers()[0].GetPaperId() != paper || p.Run.GetPapers()[0].GetOutcome() != v1.RunPaper_Extracted {
 		t.Fatalf("papers = %v", p.Run.GetPapers())
 	}
-	if got, want := pinned(p.Run.GetPins()), []string{"rules state/schema/s001/rules.yaml"}; !slices.Equal(got, want) {
+	if got, want := pinned(p.Run.GetPins()), []string{"rules branches/curator-on/schema/s001/rules.yaml"}; !slices.Equal(got, want) {
 		t.Errorf("run pins = %v, want %v", got, want)
 	}
 	if got, want := pinned(p.Run.GetPapers()[0].GetPins()), []string{
-		"ir state/tables/synthetic-workshop/formal.json",
-		"certificate state/tables/synthetic-workshop/cert.json",
-		"tables state/tables/synthetic-workshop/batchs.jsonl",
+		"ir branches/curator-on/tables/synthetic-workshop/formal.json",
+		"certificate branches/curator-on/tables/synthetic-workshop/cert.json",
+		"tables branches/curator-on/tables/synthetic-workshop/batchs.jsonl",
 	}; !slices.Equal(got, want) {
 		t.Fatalf("paper pins = %v, want %v", got, want)
 	}
@@ -168,7 +168,7 @@ func TestPaperIDs_ListsTheRunsPapers(t *testing.T) {
 func exported(t *testing.T) fs.FS {
 	t.Helper()
 	out := fstest.MapFS{}
-	state, err := fs.Sub(fixture, "state")
+	state, err := fs.Sub(fixture, "branches/curator-on")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,6 @@ func exported(t *testing.T) fs.FS {
 	}
 	for name, content := range map[string]string{
 		"manifest.json":      string(manifest),
-		"summary.json":       `{"branch": "curator-on", "schema_version": "s001"}`,
 		"formal-replay.json": `{}`,
 		"extractions/synthetic-workshop/extract.py": "\n",
 		"extractions/synthetic-workshop/check.json": `{"ok": true}`,
@@ -265,6 +264,11 @@ func TestRead_AConflictsMandatoryItemIsMandatory(t *testing.T) {
 	}
 }
 
+// warned is the warnings of the fixture's paper that are n of what.
+func warned(what string, n int) []Warning {
+	return []Warning{{Paper: "synthetic-workshop", What: what, Count: n}}
+}
+
 const (
 	rowKey  = "synthetic-workshop/batch/b3da6f9b1269"
 	sidecar = "tables/synthetic-workshop/formal.json"
@@ -303,14 +307,14 @@ func routeOf(premises ...any) []any {
 
 func TestRead_ConflictsAboutNoCellLoadNothing(t *testing.T) {
 	cell := []any{rowKey, "material"}
-	const none = "synthetic-workshop: claims about no cell of its result are not loaded: "
+	const none = "claims about no cell of its result are not loaded: "
 	tests := []struct {
 		name      string
 		conflicts []any
 		routes    map[string]any // row key -> field -> routes, beside the sidecar's
 		bare      bool           // the row holds no value for sampling_note
 		loads     bool           // the conflicts that name sampling_note load
-		want      []string       // the warnings
+		want      []Warning      // the warnings
 	}{
 		{name: "success - a conflict on a cell loads", conflicts: []any{conflictOf("a", cell, "atom:label")}},
 		{
@@ -322,27 +326,27 @@ func TestRead_ConflictsAboutNoCellLoadNothing(t *testing.T) {
 		{
 			name:      "error - a conflict naming the paper",
 			conflicts: []any{conflictOf("a", []any{"synthetic-workshop"}, "atom:label")},
-			want:      []string{none + "a 1"},
+			want:      warned(none+"a 1", 1),
 		},
 		{
 			name:      "error - a conflict naming a row the result does not hold",
 			conflicts: []any{conflictOf("a", []any{"ghost/row", "material"}, "atom:label")},
-			want:      []string{none + "a 1"},
+			want:      warned(none+"a 1", 1),
 		},
 		{
 			name:      "error - a conflict on a held row's undeclared field",
 			conflicts: []any{conflictOf("a", []any{rowKey, "nope"}, "atom:label")},
-			want:      []string{none + "a 1"},
+			want:      warned(none+"a 1", 1),
 		},
 		{
 			name:      "error - a claim of the wrong length",
 			conflicts: []any{conflictOf("a", []any{rowKey, "material", "x"}, "atom:label")},
-			want:      []string{none + "a 1"},
+			want:      warned(none+"a 1", 1),
 		},
 		{
 			name:      "error - a conflict with no kind or claim",
 			conflicts: []any{conflictOf("", nil, "atom:label")},
-			want:      []string{none + "unknown 1"},
+			want:      warned(none+"unknown 1", 1),
 		},
 		{
 			name: "error - kinds are counted and sorted, beside a conflict that loads",
@@ -352,7 +356,7 @@ func TestRead_ConflictsAboutNoCellLoadNothing(t *testing.T) {
 				conflictOf("a", cell, "atom:label"),
 				conflictOf("b", []any{rowKey, "nope"}),
 			},
-			want: []string{none + "b 2, x 1"},
+			want: warned(none+"b 2, x 1", 3),
 		},
 		{
 			name: "error - routes about no cell are skipped and counted",
@@ -360,7 +364,7 @@ func TestRead_ConflictsAboutNoCellLoadNothing(t *testing.T) {
 				"ghost/row": map[string]any{"material": routeOf("atom:ghost")},
 				rowKey:      map[string]any{"nope": routeOf("atom:ghost"), "empty": []any{}},
 			},
-			want: []string{none + "route 2"},
+			want: warned(none+"route 2", 2),
 		},
 	}
 	for _, tt := range tests {
@@ -413,7 +417,17 @@ func TestRead_ConflictsAboutNoCellLoadNothing(t *testing.T) {
 	}
 }
 
-func TestPlan_WholeCovers(t *testing.T) {
+// withVisits declares a visit entity under batch in the plan's frame, and
+// adds rows to its result.
+func withVisits(rows ...*v1.ResultRow) func(*Plan) {
+	return func(p *Plan) {
+		f := p.Run.Frames[0]
+		f.Entities = append(f.Entities, &v1.RunFrame_Entity{Name: "visit", Parent: "batch"})
+		p.Papers[0].Result.Rows = append(p.Papers[0].Result.Rows, rows...)
+	}
+}
+
+func TestPlan_WholeCoversAndParents(t *testing.T) {
 	covering := func(row, field string) *v1.ReviewItem {
 		return &v1.ReviewItem{Key: "k", Kind: "conflict", Covers: []*v1.ReviewItem_Claim{{RowKey: row, Field: field}}}
 	}
@@ -451,6 +465,38 @@ func TestPlan_WholeCovers(t *testing.T) {
 				p.Papers[0].ReviewSet.ReviewItems = append(p.Papers[0].ReviewSet.ReviewItems, covering("other", "material"))
 			},
 			wantErr: "covers a row or field",
+		},
+		{
+			name:   "success - a child of its entity's parent",
+			mutate: withVisits(&v1.ResultRow{Entity: "visit", Key: "v1", ParentKey: rowKey}),
+		},
+		{
+			name:    "error - a child with no parent",
+			mutate:  withVisits(&v1.ResultRow{Entity: "visit", Key: "v1"}),
+			wantErr: "follows no parent row",
+		},
+		{
+			name:    "error - a child of a row of another entity",
+			mutate:  withVisits(&v1.ResultRow{Entity: "visit", Key: "v1", ParentKey: rowKey}, &v1.ResultRow{Entity: "visit", Key: "v2", ParentKey: "v1"}),
+			wantErr: "follows no parent row",
+		},
+		{
+			name:    "error - a root row with a parent",
+			mutate:  withVisits(&v1.ResultRow{Entity: "batch", Key: "b2", ParentKey: rowKey}),
+			wantErr: "follows no parent row",
+		},
+		{
+			name:    "error - a row comes before its parent",
+			mutate:  withVisits(&v1.ResultRow{Entity: "visit", Key: "v1", ParentKey: "b2"}, &v1.ResultRow{Entity: "batch", Key: "b2"}),
+			wantErr: "follows no parent row",
+		},
+		{
+			name: "error - a row names a parent the result does not hold",
+			mutate: func(p *Plan) {
+				r := p.Papers[0].Result
+				r.Rows = append(r.Rows, &v1.ResultRow{Entity: "batch", Key: "child", ParentKey: "ghost"})
+			},
+			wantErr: "follows no parent row",
 		},
 	}
 	for _, tt := range tests {
@@ -561,7 +607,7 @@ func TestRead_AConflictWithNoMandatoryItemLoadsAsAnItem(t *testing.T) {
 		keys      map[string]any // the sidecar's review_item_keys
 		mandatory []any
 		want      []*v1.ReviewItem
-		warnings  []string
+		warnings  []Warning
 	}{
 		{
 			name:      "success - the sidecar's key, its tier, its atoms the result holds",
@@ -569,6 +615,7 @@ func TestRead_AConflictWithNoMandatoryItemLoadsAsAnItem(t *testing.T) {
 			keys:      map[string]any{"conflict:c1": []any{"conflict", "a", []any{"x"}}},
 			want: []*v1.ReviewItem{{Key: canonical([]any{"conflict", "a", []any{"x"}}), Kind: "conflict", Tier: "minor",
 				Summary: "a conflict", Covers: covers("material"), EvidenceKeys: []string{"counts", "label"}}},
+			warnings: warned("review items cite evidence the result does not hold, and drop those citations", 1),
 		},
 		{
 			name:      "success - no key in the sidecar, rebuilt from its kind and routes",
@@ -581,7 +628,7 @@ func TestRead_AConflictWithNoMandatoryItemLoadsAsAnItem(t *testing.T) {
 			conflicts: []any{bareConflict("conflict:c1", "minor", cell)},
 			want: []*v1.ReviewItem{{Key: canonical([]any{"conflict", "conflict:c1"}), Kind: "conflict", Tier: "minor",
 				Summary: "a conflict", Covers: covers("material")}},
-			warnings: []string{"synthetic-workshop: review item conflict:c1 has no engine id this loader can rebuild; keyed by its legacy id"},
+			warnings: warned("review items have no engine id this loader can rebuild, and are keyed by their legacy id", 1),
 		},
 		{
 			name:      "success - the item is mandatory when the sidecar lists it",
@@ -682,11 +729,10 @@ func TestRead_AConflictWithNoMandatoryItemLoadsAsAnItem(t *testing.T) {
 }
 
 func TestRead_APaperWithNoCertificateIsWarnedAbout(t *testing.T) {
-	const warning = "synthetic-workshop: no certificate, so selected is false on its review items because none was computed"
 	tests := []struct {
 		name  string
 		setup func(t *testing.T, fsys fs.FS)
-		want  []string
+		want  []Warning
 	}{
 		{name: "success - a certificate file is held", setup: func(*testing.T, fs.FS) {}},
 		{
@@ -699,13 +745,327 @@ func TestRead_APaperWithNoCertificateIsWarnedAbout(t *testing.T) {
 		{
 			name:  "error - no certificate anywhere",
 			setup: func(_ *testing.T, fsys fs.FS) { delete(fsys.(fstest.MapFS), "tables/synthetic-workshop/cert.json") },
-			want:  []string{warning},
+			want:  warned("no certificate, so selected is false on its review items because none was computed", 1),
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fsys := exported(t)
 			tt.setup(t, fsys)
+			if diff := cmp.Diff(tt.want, read(t, fsys).Warnings); diff != "" {
+				t.Errorf("warnings (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+// folder is the fixture as a run folder in memory, to edit.
+func folder(t *testing.T) fstest.MapFS {
+	t.Helper()
+	out := fstest.MapFS{}
+	err := fs.WalkDir(fixture, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(fixture, name)
+		out[name] = &fstest.MapFile{Data: b}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestRead_RefusesAManifestOfAnotherFormatOrAnUnfinishedRun(t *testing.T) {
+	tests := []struct {
+		name    string
+		edit    func(manifest map[string]any)
+		wantErr string
+	}{
+		{name: "success - a finished run of the format", edit: func(map[string]any) {}},
+		{name: "error - a run that is not finished", edit: func(m map[string]any) { m["status"] = "other" }, wantErr: `status "other"`},
+		{name: "error - a manifest with no status", edit: func(m map[string]any) { delete(m, "status") }, wantErr: `status ""`},
+		{name: "error - another format", edit: func(m map[string]any) { m["format"] = "comparanda-method-manifest/2" }, wantErr: `format "comparanda-method-manifest/2"`},
+		{name: "error - a manifest with no format", edit: func(m map[string]any) { delete(m, "format") }, wantErr: `format ""`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fsys := exported(t)
+			editJSON(t, fsys, "manifest.json", tt.edit)
+			_, readErr := Read(fsys, topic, map[string]string{"synthetic-workshop": paper})
+			_, idsErr := PaperIDs(fsys)
+			for what, err := range map[string]error{"Read": readErr, "PaperIDs": idsErr} {
+				switch {
+				case tt.wantErr == "" && err != nil:
+					t.Errorf("%s = %v", what, err)
+				case tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)):
+					t.Errorf("%s = %v, want it to name %s", what, err, tt.wantErr)
+				}
+			}
+		})
+	}
+}
+
+func TestRead_RefusesAFinishedRunWithNoSavedCuratedState(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(fsys fstest.MapFS)
+		fails bool
+	}{
+		{name: "success - the curated branch saved its summary", setup: func(fstest.MapFS) {}},
+		{
+			name:  "error - the curated branch saved no summary",
+			setup: func(fsys fstest.MapFS) { delete(fsys, "branches/curator-on/summary.json") },
+			fails: true,
+		},
+		{
+			name: "error - only the tables before curation are held",
+			setup: func(fsys fstest.MapFS) {
+				for name, f := range fsys {
+					if rest, ok := strings.CutPrefix(name, "branches/curator-on/"); ok && rest != "summary.json" {
+						fsys["state/"+rest] = f
+					}
+					if strings.HasPrefix(name, "branches/") {
+						delete(fsys, name)
+					}
+				}
+			},
+			fails: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fsys := folder(t)
+			tt.setup(fsys)
+			_, readErr := Read(fsys, topic, map[string]string{"synthetic-workshop": paper})
+			_, idsErr := PaperIDs(fsys)
+			for what, err := range map[string]error{"Read": readErr, "PaperIDs": idsErr} {
+				if (err != nil) != tt.fails || err != nil && !strings.Contains(err.Error(), "summary.json") {
+					t.Errorf("%s = %v, want an error naming summary.json: %v", what, err, tt.fails)
+				}
+			}
+		})
+	}
+}
+
+func TestRead_RefusesAnExportOfAnythingButTheWholeCuratedState(t *testing.T) {
+	summary := func(s string) func(*testing.T, fstest.MapFS) {
+		return func(_ *testing.T, fsys fstest.MapFS) { fsys["summary.json"] = &fstest.MapFile{Data: []byte(s)} }
+	}
+	noTables := func(status string, failed map[string]any) func(*testing.T, fstest.MapFS) {
+		return func(t *testing.T, fsys fstest.MapFS) {
+			for name := range fsys {
+				if strings.HasPrefix(name, "tables/") {
+					delete(fsys, name)
+				}
+			}
+			editJSON(t, fsys, "manifest.json", func(m map[string]any) {
+				m["papers_status"] = map[string]any{"synthetic-workshop": map[string]any{"extract": status}}
+				m["failed_papers"] = failed
+			})
+		}
+	}
+	tests := []struct {
+		name    string
+		setup   func(t *testing.T, fsys fstest.MapFS)
+		wantErr string
+	}{
+		{name: "success - the curated branch, named without its schema version", setup: summary(`{"branch": "curator-on"}`)},
+		{name: "success - a paper that failed has no tables", setup: noTables("failed", nil)},
+		{name: "success - a paper that failed after its extraction has no tables", setup: noTables("passed", map[string]any{"synthetic-workshop": map[string]any{"status": "failed"}})},
+		{name: "error - no summary", setup: func(_ *testing.T, fsys fstest.MapFS) { delete(fsys, "summary.json") }, wantErr: "summary.json"},
+		{name: "error - another branch", setup: summary(`{"branch": "other", "schema_version": "s001"}`), wantErr: `branch "other"`},
+		{name: "error - a summary that names no branch", setup: summary(`{}`), wantErr: `branch ""`},
+		{name: "error - a paper the run extracted has no tables", setup: noTables("passed", nil), wantErr: "holds no tables of it"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fsys := exported(t)
+			tt.setup(t, fsys.(fstest.MapFS))
+			_, readErr := Read(fsys, topic, map[string]string{"synthetic-workshop": paper})
+			_, idsErr := PaperIDs(fsys)
+			for what, err := range map[string]error{"Read": readErr, "PaperIDs": idsErr} {
+				if (err != nil) != (tt.wantErr != "") || err != nil && !strings.Contains(err.Error(), tt.wantErr) {
+					t.Errorf("%s = %v, want an error naming %q", what, err, tt.wantErr)
+				}
+			}
+		})
+	}
+}
+
+func TestWarn(t *testing.T) {
+	var ws []Warning
+	warn(&ws, "", "a", 0)
+	warn(&ws, "p", "a", 2)
+	warn(&ws, "q", "a", 1)
+	warn(&ws, "p", "a", 3)
+	warn(&ws, "p", "b", 1)
+	want := []Warning{{Paper: "p", What: "a", Count: 5}, {Paper: "q", What: "a", Count: 1}, {Paper: "p", What: "b", Count: 1}}
+	if diff := cmp.Diff(want, ws); diff != "" {
+		t.Errorf("warnings (-want +got):\n%s", diff)
+	}
+}
+
+func TestEntityDef_Undeclared(t *testing.T) {
+	e := entityDef{Name: "visit", Parent: "batch", Fields: []fieldDef{{Name: "when"}}}
+	row := map[string]any{"visit_id": 1, "batch_id": 1, "paper": 1, "src": 1, "when": 1, "b": 1, "a": 1}
+	if got, want := e.undeclared(row), []string{"a", "b"}; !slices.Equal(got, want) {
+		t.Errorf("undeclared = %v, want %v", got, want)
+	}
+}
+
+func TestRead_EvidenceThatCannotBeCarriedIsCounted(t *testing.T) {
+	const (
+		unsupported = "atoms are of a kind the contract has no evidence for, and are not carried"
+		noAtom      = "cells cite an atom the formal record does not hold, and carry no evidence for it"
+		noPassage   = "cells have a source that names no passage, such as a value a rule set; the value loads without evidence"
+		dropped     = "review items cite evidence the result does not hold, and drop those citations"
+	)
+	source := func(field string, src any) func(*testing.T, fs.FS) {
+		return func(t *testing.T, fsys fs.FS) {
+			editJSON(t, fsys, "tables/synthetic-workshop/batchs.jsonl", func(row map[string]any) { mapOf(row["src"])[field] = src })
+		}
+	}
+	odd := func(t *testing.T, fsys fs.FS) {
+		editJSON(t, fsys, sidecar, func(trace map[string]any) {
+			mapOf(trace["atoms"])["odd"] = map[string]any{"kind": "other", "paper": "synthetic-workshop"}
+		})
+	}
+	constant := func(value map[string]any) func(*testing.T, fs.FS) {
+		return func(t *testing.T, fsys fs.FS) {
+			editJSON(t, fsys, sidecar, func(trace map[string]any) {
+				mapOf(trace["scope_constants"])["constant:e13fbd95fbce79b6566d4a57"] = value
+			})
+		}
+	}
+	reading := func(atoms ...any) func(*testing.T, fs.FS) {
+		return func(t *testing.T, fsys fs.FS) {
+			editJSON(t, fsys, sidecar, func(trace map[string]any) {
+				mapOf(trace["readings"])["note"].(map[string]any)["atoms"] = atoms
+			})
+			constant(map[string]any{"reading": "note"})(t, fsys)
+		}
+	}
+	route := func(premises ...any) func(*testing.T, fs.FS) {
+		return func(t *testing.T, fsys fs.FS) {
+			editJSON(t, fsys, sidecar, func(trace map[string]any) {
+				mapOf(mapOf(trace["routes"])[rowKey])["material"].([]any)[0].(map[string]any)["review_item_ids"] = premises
+			})
+		}
+	}
+	tests := []struct {
+		name     string
+		setup    []func(*testing.T, fs.FS)
+		want     []Warning
+		evidence map[string][]string // a field's evidence keys, where it matters
+	}{
+		{name: "success - nothing lost, nothing warned", evidence: map[string][]string{"sampling_note": {"counts"}, "label": {"counts"}}},
+		{name: "error - an atom of a kind the contract lacks", setup: []func(*testing.T, fs.FS){odd}, want: warned(unsupported, 1)},
+		{
+			name:  "error - a cell and an item citing that atom are not counted again",
+			setup: []func(*testing.T, fs.FS){odd, source("label", map[string]any{"kind": "atom", "atom_id": "odd"}), route("atom:odd")},
+			want:  warned(unsupported, 1),
+		},
+		{
+			name:  "error - a cell citing an atom the sidecar lacks",
+			setup: []func(*testing.T, fs.FS){source("label", map[string]any{"kind": "atom", "atom_id": "ghost"})},
+			want:  warned(noAtom, 1), evidence: map[string][]string{"label": nil},
+		},
+		{
+			name:  "error - a scope constant citing an atom the sidecar lacks",
+			setup: []func(*testing.T, fs.FS){constant(map[string]any{"atom": "ghost"})},
+			want:  warned(noAtom, 1), evidence: map[string][]string{"sampling_note": nil},
+		},
+		{
+			name:  "error - a scope constant naming a reading the sidecar lacks",
+			setup: []func(*testing.T, fs.FS){constant(map[string]any{"reading": "ghost"})},
+			want:  warned(noAtom, 1), evidence: map[string][]string{"sampling_note": nil},
+		},
+		{
+			name: "error - a field bound to a scope constant the sidecar lacks",
+			setup: []func(*testing.T, fs.FS){func(t *testing.T, fsys fs.FS) {
+				editJSON(t, fsys, sidecar, func(trace map[string]any) { trace["scope_constants"] = map[string]any{} })
+			}},
+			want: warned(noAtom, 1), evidence: map[string][]string{"sampling_note": nil},
+		},
+		{
+			name:     "success - a scope constant given as a reading cites that reading's atoms",
+			setup:    []func(*testing.T, fs.FS){reading("counts", "label")},
+			evidence: map[string][]string{"sampling_note": {"counts", "label"}},
+		},
+		{
+			name:     "error - a reading's atom the sidecar lacks is counted, the others cited",
+			setup:    []func(*testing.T, fs.FS){reading("counts", "ghost")},
+			want:     warned(noAtom, 1),
+			evidence: map[string][]string{"sampling_note": {"counts"}},
+		},
+		{
+			name:  "error - a source of a kind that names no passage",
+			setup: []func(*testing.T, fs.FS){source("tested", map[string]any{"kind": "rule", "rule_id": "migrate"})},
+			want:  warned(noPassage, 1), evidence: map[string][]string{"tested": nil},
+		},
+		{name: "error - an item citing evidence the result lacks", setup: []func(*testing.T, fs.FS){route("atom:ghost")}, want: append(warned(dropped, 1), warned("review items have no engine id this loader can rebuild, and are keyed by their legacy id", 1)...)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fsys := exported(t)
+			for _, setup := range tt.setup {
+				setup(t, fsys)
+			}
+			got := read(t, fsys)
+			if diff := cmp.Diff(tt.want, got.Warnings); diff != "" {
+				t.Errorf("warnings (-want +got):\n%s", diff)
+			}
+			for _, cell := range got.Papers[0].Result.GetRows()[0].GetCells() {
+				if want, ok := tt.evidence[cell.GetField()]; ok && !slices.Equal(cell.GetEvidenceKeys(), want) {
+					t.Errorf("%s cites %v, want %v", cell.GetField(), cell.GetEvidenceKeys(), want)
+				}
+			}
+		})
+	}
+}
+
+func TestRead_WhatTheFolderLacksIsWarnedAbout(t *testing.T) {
+	const (
+		noRecord  = "the paper has no formal record, so its cells cite no atom and it has no review items"
+		noTable   = "declared entities have no table file, so no rows of theirs load"
+		undeclare = "values are in columns no entity declares, and are not loaded: batch.extra, batch.other"
+	)
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, fsys fstest.MapFS)
+		want  []Warning
+	}{
+		{name: "success - files that are no entity's table are no missing tables", setup: func(_ *testing.T, fsys fstest.MapFS) {
+			for _, name := range []string{"tables/synthetic-workshop/extra.jsonl", "tables/synthetic-workshop/material.jsonl"} {
+				fsys[name] = &fstest.MapFile{Data: []byte(`{"material": "foil"}` + "\n")}
+			}
+		}},
+		{
+			name:  "error - no formal record",
+			setup: func(_ *testing.T, fsys fstest.MapFS) { delete(fsys, sidecar) },
+			want:  warned(noRecord, 1),
+		},
+		{
+			name:  "error - a declared entity with no table file",
+			setup: func(_ *testing.T, fsys fstest.MapFS) { delete(fsys, "tables/synthetic-workshop/batchs.jsonl") },
+			want:  append(warned(noTable, 1), warned("claims about no cell of its result are not loaded: route 7", 7)...),
+		},
+		{
+			name: "error - columns the entity does not declare",
+			setup: func(t *testing.T, fsys fstest.MapFS) {
+				editJSON(t, fsys, "tables/synthetic-workshop/batchs.jsonl", func(row map[string]any) {
+					row["extra"], row["other"] = "x", "y"
+				})
+			},
+			want: warned(undeclare, 2),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fsys := exported(t)
+			tt.setup(t, fsys.(fstest.MapFS))
 			if diff := cmp.Diff(tt.want, read(t, fsys).Warnings); diff != "" {
 				t.Errorf("warnings (-want +got):\n%s", diff)
 			}

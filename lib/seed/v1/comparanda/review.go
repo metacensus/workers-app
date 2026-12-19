@@ -22,7 +22,7 @@ type reviewItems struct {
 	terms          map[string]*v1.VocabularyCreateRequest // store field -> vocabulary
 	byKey          map[string]*pending
 	logged         map[string][]*v1.ReviewItem // paper ("" for the run) -> items
-	warnings       []string
+	warnings       []Warning
 }
 
 type pending struct {
@@ -71,7 +71,7 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 		if !ok {
 			kind, _, _ := strings.Cut(legacy, ":")
 			key = []any{kind, legacy}
-			r.warnings = append(r.warnings, fmt.Sprintf("%s: review item %s has no engine id this loader can rebuild; keyed by its legacy id", paper, legacy))
+			warn(&r.warnings, paper, "review items have no engine id this loader can rebuild, and are keyed by their legacy id", 1)
 		}
 		kind := str(key[0])
 		owner := ""
@@ -151,7 +151,7 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 				p.item.Tier = str(conflict["tier"])
 			}
 			if legacy == own && p.item.Kind == "conflict" {
-				p.item.EvidenceKeys = mergeKeys(p.item.EvidenceKeys, premiseAtoms(conflict, atoms))
+				p.item.EvidenceKeys = mergeKeys(p.item.EvidenceKeys, premiseAtoms(conflict))
 				if p.item.Summary == legacy+" conflict" {
 					p.item.Summary = str(conflict["kind"]) + " conflict"
 				}
@@ -163,11 +163,13 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 		}
 	}
 	if len(elsewhere) > 0 {
+		var n int
 		var kinds []string
 		for _, kind := range sortedKeys(elsewhere) {
+			n += elsewhere[kind]
 			kinds = append(kinds, fmt.Sprintf("%s %d", kind, elsewhere[kind]))
 		}
-		r.warnings = append(r.warnings, fmt.Sprintf("%s: claims about no cell of its result are not loaded: %s", paper, strings.Join(kinds, ", ")))
+		warn(&r.warnings, paper, "claims about no cell of its result are not loaded: "+strings.Join(kinds, ", "), n)
 	}
 }
 
@@ -252,7 +254,7 @@ func conflictParts(conflict, readings map[string]any) [][]any {
 	routes, _ := conflict["route_ids"].([]any)
 	parts := [][]any{append([]any{}, routes...)}
 	claim, _ := conflict["claim_id"].([]any)
-	for _, atom := range strs(mapOf(conflict["conflicting_premises"])["atom_ids"]) {
+	for _, atom := range premiseAtoms(conflict) {
 		parts = append(parts, append(slices.Clone(claim), atom))
 	}
 	if between, _ := conflict["guard_reading_ids"].([]any); len(between) > 0 {
@@ -262,16 +264,9 @@ func conflictParts(conflict, readings map[string]any) [][]any {
 	return parts
 }
 
-// premiseAtoms are the atoms a conflict's premises name that the sidecar
-// declares.
-func premiseAtoms(conflict, atoms map[string]any) []string {
-	var out []string
-	for _, a := range strs(mapOf(conflict["conflicting_premises"])["atom_ids"]) {
-		if _, ok := atoms[a]; ok {
-			out = append(out, a)
-		}
-	}
-	return out
+// premiseAtoms are the atoms a conflict's premises name.
+func premiseAtoms(conflict map[string]any) []string {
+	return strs(mapOf(conflict["conflicting_premises"])["atom_ids"])
 }
 
 func mergeKeys(a, b []string) []string {
@@ -300,13 +295,7 @@ func (r *reviewItems) describe(key []any, readings, atoms map[string]any) ([]str
 	case "reading":
 		ref := at(0)
 		reading := mapOf(readings[ref])
-		var keys []string
-		for _, a := range strs(reading["atoms"]) {
-			if _, ok := atoms[a]; ok {
-				keys = append(keys, a)
-			}
-		}
-		return keys, ref + " = " + pyJSON(reading["value"])
+		return strs(reading["atoms"]), ref + " = " + pyJSON(reading["value"])
 	case "rule":
 		return nil, fmt.Sprintf("rule %s %s of %s", at(1), at(2), at(0))
 	case "vocabEntry":

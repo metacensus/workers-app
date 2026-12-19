@@ -32,6 +32,14 @@ const (
 	resRunID = "run:a"
 )
 
+// resWarnings are what the load of resZip reports: renaming the paper leaves
+// the sidecar's legacy ids of six value items unlike what the loader rebuilds.
+var resWarnings = []*pb.Warning{{
+	Key:   resRun + "/" + resPaper,
+	What:  "review items have no engine id this loader can rebuild, and are keyed by their legacy id",
+	Count: 6,
+}}
+
 // resZip is an archive of one run, the synthetic run with its paper renamed
 // to end in a PMID, as an engine names its papers.
 func resZip(t *testing.T) []byte { return resZipOf(t, resPaper) }
@@ -337,6 +345,13 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 		// No call is expected: a paper id without its PMID fails before any write.
 		{name: "error - a paper id ending in a year alone", in: in, archive: resZipOf(t, "Smith_2019"), wantErr: seed.ErrTypeInvalid},
 		{name: "error - a paper id ending in a zero-led number", in: in, archive: resZipOf(t, "Synth_2026_0001"), wantErr: seed.ErrTypeInvalid},
+		// Nor here: the folder is read whole before any write.
+		{name: "error - a table that does not parse", in: in, archive: resZipEdited(t, resPaper, func(name string, b []byte) []byte {
+			if strings.HasSuffix(name, "/batchs.jsonl") {
+				return []byte("{")
+			}
+			return b
+		}), wantErr: seed.ErrTypeInvalid},
 		{name: "error - unknown topic", in: &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "nope", TopicId: actTopicID}, wantErr: seed.ErrTypeUnknownKey},
 		{name: "error - no topic id", in: &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd"}, wantErr: seed.ErrTypeInvalid},
 		{name: "error - unknown archive", in: &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: "nope", Run: resRun, Topic: "dpyd", TopicId: actTopicID}, wantErr: seed.ErrTypeUnknownKey},
@@ -363,7 +378,7 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			requireProtoEqual(t, &pb.Loaded{Items: tt.want}, got)
+			requireProtoEqual(t, &pb.Loaded{Items: tt.want, Warnings: resWarnings}, got)
 		})
 	}
 }
@@ -723,7 +738,7 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			requireProtoEqual(t, &pb.Loaded{Items: tt.want}, got)
+			requireProtoEqual(t, &pb.Loaded{Items: tt.want, Warnings: resWarnings}, got)
 		})
 	}
 }

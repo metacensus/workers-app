@@ -210,8 +210,10 @@ service Seed {
   // result and review set the run does not hold, the run-wide set last,
   // which completes the run; and reads the run's results back, Seed.Invalid
   // unless each holds the folder's rows. A folder the API would refuse only
-  // partway, a body over its cap among it, is Seed.Invalid before the run is
-  // written. When the input names a files archive, each of the run's papers
+  // partway, a body over its cap among it, is Seed.Invalid before any write,
+  // as is one that is not a finished run's, whole. What the folder holds that
+  // the API takes only in part loads without it and comes back in the output's
+  // warnings. When the input names a files archive, each of the run's papers
   // must have its PDF there, or the run is Seed.Invalid before any write; after
   // each paper it finds the publication's version of record, or creates it,
   // and finds the version's file of those bytes, or uploads it signed; a run
@@ -379,6 +381,18 @@ message LoadPropsAndVotesInput {
 // them.
 message Loaded {
   repeated Ensured items = 1;
+  repeated Warning warnings = 2;
+}
+
+// Warning is one thing a run folder holds that its records cannot carry, and
+// how many times. One cause may count under several, so counts do not add up.
+message Warning {
+  // The dataset key of the run, or of the run's paper: "run-1" or
+  // "run-1/author_2019_31234567".
+  string key = 1;
+  // What happened.
+  string what = 2;
+  uint32 count = 3;
 }
 
 // Ensured is one record after its activity, or dropped from the load.

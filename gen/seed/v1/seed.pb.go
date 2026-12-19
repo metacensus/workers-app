@@ -1007,6 +1007,7 @@ func (x *LoadPropsAndVotesInput) GetTopics() *Loaded {
 type Loaded struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Items         []*Ensured             `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	Warnings      []*Warning             `protobuf:"bytes,2,rep,name=warnings,proto3" json:"warnings,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1048,6 +1049,78 @@ func (x *Loaded) GetItems() []*Ensured {
 	return nil
 }
 
+func (x *Loaded) GetWarnings() []*Warning {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
+}
+
+// Warning is one thing a run folder holds that its records cannot carry, and
+// how many times. One cause may count under several, so counts do not add up.
+type Warning struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The dataset key of the run, or of the run's paper: "run-1" or
+	// "run-1/author_2019_31234567".
+	Key string `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	// What happened.
+	What          string `protobuf:"bytes,2,opt,name=what,proto3" json:"what,omitempty"`
+	Count         uint32 `protobuf:"varint,3,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Warning) Reset() {
+	*x = Warning{}
+	mi := &file_seed_v1_seed_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Warning) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Warning) ProtoMessage() {}
+
+func (x *Warning) ProtoReflect() protoreflect.Message {
+	mi := &file_seed_v1_seed_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Warning.ProtoReflect.Descriptor instead.
+func (*Warning) Descriptor() ([]byte, []int) {
+	return file_seed_v1_seed_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *Warning) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *Warning) GetWhat() string {
+	if x != nil {
+		return x.What
+	}
+	return ""
+}
+
+func (x *Warning) GetCount() uint32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
 // Ensured is one record after its activity, or dropped from the load.
 type Ensured struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1062,7 +1135,7 @@ type Ensured struct {
 
 func (x *Ensured) Reset() {
 	*x = Ensured{}
-	mi := &file_seed_v1_seed_proto_msgTypes[14]
+	mi := &file_seed_v1_seed_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1074,7 +1147,7 @@ func (x *Ensured) String() string {
 func (*Ensured) ProtoMessage() {}
 
 func (x *Ensured) ProtoReflect() protoreflect.Message {
-	mi := &file_seed_v1_seed_proto_msgTypes[14]
+	mi := &file_seed_v1_seed_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1087,7 +1160,7 @@ func (x *Ensured) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ensured.ProtoReflect.Descriptor instead.
 func (*Ensured) Descriptor() ([]byte, []int) {
-	return file_seed_v1_seed_proto_rawDescGZIP(), []int{14}
+	return file_seed_v1_seed_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *Ensured) GetKey() string {
@@ -1123,7 +1196,7 @@ type EnsureInput struct {
 
 func (x *EnsureInput) Reset() {
 	*x = EnsureInput{}
-	mi := &file_seed_v1_seed_proto_msgTypes[15]
+	mi := &file_seed_v1_seed_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1135,7 +1208,7 @@ func (x *EnsureInput) String() string {
 func (*EnsureInput) ProtoMessage() {}
 
 func (x *EnsureInput) ProtoReflect() protoreflect.Message {
-	mi := &file_seed_v1_seed_proto_msgTypes[15]
+	mi := &file_seed_v1_seed_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1148,7 +1221,7 @@ func (x *EnsureInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnsureInput.ProtoReflect.Descriptor instead.
 func (*EnsureInput) Descriptor() ([]byte, []int) {
-	return file_seed_v1_seed_proto_rawDescGZIP(), []int{15}
+	return file_seed_v1_seed_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *EnsureInput) GetDataset() string {
@@ -1177,7 +1250,7 @@ type EnsurePublicationInput struct {
 
 func (x *EnsurePublicationInput) Reset() {
 	*x = EnsurePublicationInput{}
-	mi := &file_seed_v1_seed_proto_msgTypes[16]
+	mi := &file_seed_v1_seed_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1189,7 +1262,7 @@ func (x *EnsurePublicationInput) String() string {
 func (*EnsurePublicationInput) ProtoMessage() {}
 
 func (x *EnsurePublicationInput) ProtoReflect() protoreflect.Message {
-	mi := &file_seed_v1_seed_proto_msgTypes[16]
+	mi := &file_seed_v1_seed_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1202,7 +1275,7 @@ func (x *EnsurePublicationInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnsurePublicationInput.ProtoReflect.Descriptor instead.
 func (*EnsurePublicationInput) Descriptor() ([]byte, []int) {
-	return file_seed_v1_seed_proto_rawDescGZIP(), []int{16}
+	return file_seed_v1_seed_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *EnsurePublicationInput) GetDataset() string {
@@ -1238,7 +1311,7 @@ type EnsurePaperInput struct {
 
 func (x *EnsurePaperInput) Reset() {
 	*x = EnsurePaperInput{}
-	mi := &file_seed_v1_seed_proto_msgTypes[17]
+	mi := &file_seed_v1_seed_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1250,7 +1323,7 @@ func (x *EnsurePaperInput) String() string {
 func (*EnsurePaperInput) ProtoMessage() {}
 
 func (x *EnsurePaperInput) ProtoReflect() protoreflect.Message {
-	mi := &file_seed_v1_seed_proto_msgTypes[17]
+	mi := &file_seed_v1_seed_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1263,7 +1336,7 @@ func (x *EnsurePaperInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnsurePaperInput.ProtoReflect.Descriptor instead.
 func (*EnsurePaperInput) Descriptor() ([]byte, []int) {
-	return file_seed_v1_seed_proto_rawDescGZIP(), []int{17}
+	return file_seed_v1_seed_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *EnsurePaperInput) GetDataset() string {
@@ -1305,7 +1378,7 @@ type EnsurePropInput struct {
 
 func (x *EnsurePropInput) Reset() {
 	*x = EnsurePropInput{}
-	mi := &file_seed_v1_seed_proto_msgTypes[18]
+	mi := &file_seed_v1_seed_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1317,7 +1390,7 @@ func (x *EnsurePropInput) String() string {
 func (*EnsurePropInput) ProtoMessage() {}
 
 func (x *EnsurePropInput) ProtoReflect() protoreflect.Message {
-	mi := &file_seed_v1_seed_proto_msgTypes[18]
+	mi := &file_seed_v1_seed_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1330,7 +1403,7 @@ func (x *EnsurePropInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnsurePropInput.ProtoReflect.Descriptor instead.
 func (*EnsurePropInput) Descriptor() ([]byte, []int) {
-	return file_seed_v1_seed_proto_rawDescGZIP(), []int{18}
+	return file_seed_v1_seed_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *EnsurePropInput) GetDataset() string {
@@ -1366,7 +1439,7 @@ type SetVoteInput struct {
 
 func (x *SetVoteInput) Reset() {
 	*x = SetVoteInput{}
-	mi := &file_seed_v1_seed_proto_msgTypes[19]
+	mi := &file_seed_v1_seed_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1378,7 +1451,7 @@ func (x *SetVoteInput) String() string {
 func (*SetVoteInput) ProtoMessage() {}
 
 func (x *SetVoteInput) ProtoReflect() protoreflect.Message {
-	mi := &file_seed_v1_seed_proto_msgTypes[19]
+	mi := &file_seed_v1_seed_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1391,7 +1464,7 @@ func (x *SetVoteInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetVoteInput.ProtoReflect.Descriptor instead.
 func (*SetVoteInput) Descriptor() ([]byte, []int) {
-	return file_seed_v1_seed_proto_rawDescGZIP(), []int{19}
+	return file_seed_v1_seed_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SetVoteInput) GetDataset() string {
@@ -1434,7 +1507,7 @@ type LoadComparandaResultsInput struct {
 
 func (x *LoadComparandaResultsInput) Reset() {
 	*x = LoadComparandaResultsInput{}
-	mi := &file_seed_v1_seed_proto_msgTypes[20]
+	mi := &file_seed_v1_seed_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1446,7 +1519,7 @@ func (x *LoadComparandaResultsInput) String() string {
 func (*LoadComparandaResultsInput) ProtoMessage() {}
 
 func (x *LoadComparandaResultsInput) ProtoReflect() protoreflect.Message {
-	mi := &file_seed_v1_seed_proto_msgTypes[20]
+	mi := &file_seed_v1_seed_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1459,7 +1532,7 @@ func (x *LoadComparandaResultsInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoadComparandaResultsInput.ProtoReflect.Descriptor instead.
 func (*LoadComparandaResultsInput) Descriptor() ([]byte, []int) {
-	return file_seed_v1_seed_proto_rawDescGZIP(), []int{20}
+	return file_seed_v1_seed_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *LoadComparandaResultsInput) GetDataset() string {
@@ -1493,7 +1566,7 @@ type IndexComparandaResultsInput struct {
 
 func (x *IndexComparandaResultsInput) Reset() {
 	*x = IndexComparandaResultsInput{}
-	mi := &file_seed_v1_seed_proto_msgTypes[21]
+	mi := &file_seed_v1_seed_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1505,7 +1578,7 @@ func (x *IndexComparandaResultsInput) String() string {
 func (*IndexComparandaResultsInput) ProtoMessage() {}
 
 func (x *IndexComparandaResultsInput) ProtoReflect() protoreflect.Message {
-	mi := &file_seed_v1_seed_proto_msgTypes[21]
+	mi := &file_seed_v1_seed_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1518,7 +1591,7 @@ func (x *IndexComparandaResultsInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IndexComparandaResultsInput.ProtoReflect.Descriptor instead.
 func (*IndexComparandaResultsInput) Descriptor() ([]byte, []int) {
-	return file_seed_v1_seed_proto_rawDescGZIP(), []int{21}
+	return file_seed_v1_seed_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *IndexComparandaResultsInput) GetKey() string {
@@ -1538,7 +1611,7 @@ type ComparandaResultsIndex struct {
 
 func (x *ComparandaResultsIndex) Reset() {
 	*x = ComparandaResultsIndex{}
-	mi := &file_seed_v1_seed_proto_msgTypes[22]
+	mi := &file_seed_v1_seed_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1550,7 +1623,7 @@ func (x *ComparandaResultsIndex) String() string {
 func (*ComparandaResultsIndex) ProtoMessage() {}
 
 func (x *ComparandaResultsIndex) ProtoReflect() protoreflect.Message {
-	mi := &file_seed_v1_seed_proto_msgTypes[22]
+	mi := &file_seed_v1_seed_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1563,7 +1636,7 @@ func (x *ComparandaResultsIndex) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ComparandaResultsIndex.ProtoReflect.Descriptor instead.
 func (*ComparandaResultsIndex) Descriptor() ([]byte, []int) {
-	return file_seed_v1_seed_proto_rawDescGZIP(), []int{22}
+	return file_seed_v1_seed_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ComparandaResultsIndex) GetRuns() []string {
@@ -1593,7 +1666,7 @@ type EnsureComparandaRunInput struct {
 
 func (x *EnsureComparandaRunInput) Reset() {
 	*x = EnsureComparandaRunInput{}
-	mi := &file_seed_v1_seed_proto_msgTypes[23]
+	mi := &file_seed_v1_seed_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1605,7 +1678,7 @@ func (x *EnsureComparandaRunInput) String() string {
 func (*EnsureComparandaRunInput) ProtoMessage() {}
 
 func (x *EnsureComparandaRunInput) ProtoReflect() protoreflect.Message {
-	mi := &file_seed_v1_seed_proto_msgTypes[23]
+	mi := &file_seed_v1_seed_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1618,7 +1691,7 @@ func (x *EnsureComparandaRunInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnsureComparandaRunInput.ProtoReflect.Descriptor instead.
 func (*EnsureComparandaRunInput) Descriptor() ([]byte, []int) {
-	return file_seed_v1_seed_proto_rawDescGZIP(), []int{23}
+	return file_seed_v1_seed_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *EnsureComparandaRunInput) GetDataset() string {
@@ -1736,9 +1809,14 @@ const file_seed_v1_seed_proto_rawDesc = "" +
 	"\adataset\x18\x01 \x01(\tR\adataset\x12(\n" +
 	"\x05props\x18\x02 \x03(\v2\x12.seed.v1.PropEntryR\x05props\x12(\n" +
 	"\x05votes\x18\x03 \x03(\v2\x12.seed.v1.VoteEntryR\x05votes\x12'\n" +
-	"\x06topics\x18\x04 \x01(\v2\x0f.seed.v1.LoadedR\x06topics\"0\n" +
+	"\x06topics\x18\x04 \x01(\v2\x0f.seed.v1.LoadedR\x06topics\"^\n" +
 	"\x06Loaded\x12&\n" +
-	"\x05items\x18\x01 \x03(\v2\x10.seed.v1.EnsuredR\x05items\"W\n" +
+	"\x05items\x18\x01 \x03(\v2\x10.seed.v1.EnsuredR\x05items\x12,\n" +
+	"\bwarnings\x18\x02 \x03(\v2\x10.seed.v1.WarningR\bwarnings\"E\n" +
+	"\aWarning\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x12\n" +
+	"\x04what\x18\x02 \x01(\tR\x04what\x12\x14\n" +
+	"\x05count\x18\x03 \x01(\rR\x05count\"W\n" +
 	"\aEnsured\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12*\n" +
@@ -1835,7 +1913,7 @@ func file_seed_v1_seed_proto_rawDescGZIP() []byte {
 }
 
 var file_seed_v1_seed_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_seed_v1_seed_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_seed_v1_seed_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_seed_v1_seed_proto_goTypes = []any{
 	(Environment)(0),                       // 0: seed.v1.Environment
 	(Outcome)(0),                           // 1: seed.v1.Outcome
@@ -1853,22 +1931,23 @@ var file_seed_v1_seed_proto_goTypes = []any{
 	(*LoadPublicationsAndPapersInput)(nil), // 13: seed.v1.LoadPublicationsAndPapersInput
 	(*LoadPropsAndVotesInput)(nil),         // 14: seed.v1.LoadPropsAndVotesInput
 	(*Loaded)(nil),                         // 15: seed.v1.Loaded
-	(*Ensured)(nil),                        // 16: seed.v1.Ensured
-	(*EnsureInput)(nil),                    // 17: seed.v1.EnsureInput
-	(*EnsurePublicationInput)(nil),         // 18: seed.v1.EnsurePublicationInput
-	(*EnsurePaperInput)(nil),               // 19: seed.v1.EnsurePaperInput
-	(*EnsurePropInput)(nil),                // 20: seed.v1.EnsurePropInput
-	(*SetVoteInput)(nil),                   // 21: seed.v1.SetVoteInput
-	(*LoadComparandaResultsInput)(nil),     // 22: seed.v1.LoadComparandaResultsInput
-	(*IndexComparandaResultsInput)(nil),    // 23: seed.v1.IndexComparandaResultsInput
-	(*ComparandaResultsIndex)(nil),         // 24: seed.v1.ComparandaResultsIndex
-	(*EnsureComparandaRunInput)(nil),       // 25: seed.v1.EnsureComparandaRunInput
-	nil,                                    // 26: seed.v1.ComparandaResults.RunNamesEntry
+	(*Warning)(nil),                        // 16: seed.v1.Warning
+	(*Ensured)(nil),                        // 17: seed.v1.Ensured
+	(*EnsureInput)(nil),                    // 18: seed.v1.EnsureInput
+	(*EnsurePublicationInput)(nil),         // 19: seed.v1.EnsurePublicationInput
+	(*EnsurePaperInput)(nil),               // 20: seed.v1.EnsurePaperInput
+	(*EnsurePropInput)(nil),                // 21: seed.v1.EnsurePropInput
+	(*SetVoteInput)(nil),                   // 22: seed.v1.SetVoteInput
+	(*LoadComparandaResultsInput)(nil),     // 23: seed.v1.LoadComparandaResultsInput
+	(*IndexComparandaResultsInput)(nil),    // 24: seed.v1.IndexComparandaResultsInput
+	(*ComparandaResultsIndex)(nil),         // 25: seed.v1.ComparandaResultsIndex
+	(*EnsureComparandaRunInput)(nil),       // 26: seed.v1.EnsureComparandaRunInput
+	nil,                                    // 27: seed.v1.ComparandaResults.RunNamesEntry
 }
 var file_seed_v1_seed_proto_depIdxs = []int32{
 	0,  // 0: seed.v1.LoadDatasetInput.environment:type_name -> seed.v1.Environment
 	3,  // 1: seed.v1.LoadDatasetInput.results:type_name -> seed.v1.ComparandaResults
-	26, // 2: seed.v1.ComparandaResults.run_names:type_name -> seed.v1.ComparandaResults.RunNamesEntry
+	27, // 2: seed.v1.ComparandaResults.run_names:type_name -> seed.v1.ComparandaResults.RunNamesEntry
 	15, // 3: seed.v1.LoadDatasetOutput.users:type_name -> seed.v1.Loaded
 	15, // 4: seed.v1.LoadDatasetOutput.topics:type_name -> seed.v1.Loaded
 	15, // 5: seed.v1.LoadDatasetOutput.papers:type_name -> seed.v1.Loaded
@@ -1879,52 +1958,53 @@ var file_seed_v1_seed_proto_depIdxs = []int32{
 	8,  // 10: seed.v1.DatasetIndex.papers:type_name -> seed.v1.PaperEntry
 	9,  // 11: seed.v1.DatasetIndex.props:type_name -> seed.v1.PropEntry
 	10, // 12: seed.v1.DatasetIndex.votes:type_name -> seed.v1.VoteEntry
-	16, // 13: seed.v1.DatasetIndex.excluded:type_name -> seed.v1.Ensured
+	17, // 13: seed.v1.DatasetIndex.excluded:type_name -> seed.v1.Ensured
 	7,  // 14: seed.v1.LoadPublicationsAndPapersInput.publications:type_name -> seed.v1.PublicationEntry
 	8,  // 15: seed.v1.LoadPublicationsAndPapersInput.papers:type_name -> seed.v1.PaperEntry
 	15, // 16: seed.v1.LoadPublicationsAndPapersInput.topics:type_name -> seed.v1.Loaded
 	9,  // 17: seed.v1.LoadPropsAndVotesInput.props:type_name -> seed.v1.PropEntry
 	10, // 18: seed.v1.LoadPropsAndVotesInput.votes:type_name -> seed.v1.VoteEntry
 	15, // 19: seed.v1.LoadPropsAndVotesInput.topics:type_name -> seed.v1.Loaded
-	16, // 20: seed.v1.Loaded.items:type_name -> seed.v1.Ensured
-	1,  // 21: seed.v1.Ensured.outcome:type_name -> seed.v1.Outcome
-	3,  // 22: seed.v1.LoadComparandaResultsInput.results:type_name -> seed.v1.ComparandaResults
-	15, // 23: seed.v1.LoadComparandaResultsInput.topics:type_name -> seed.v1.Loaded
-	2,  // 24: seed.v1.Seed.LoadDataset:input_type -> seed.v1.LoadDatasetInput
-	11, // 25: seed.v1.Seed.LoadUsers:input_type -> seed.v1.LoadUsersInput
-	12, // 26: seed.v1.Seed.LoadTopics:input_type -> seed.v1.LoadTopicsInput
-	13, // 27: seed.v1.Seed.LoadPublicationsAndPapers:input_type -> seed.v1.LoadPublicationsAndPapersInput
-	14, // 28: seed.v1.Seed.LoadPropsAndVotes:input_type -> seed.v1.LoadPropsAndVotesInput
-	22, // 29: seed.v1.Seed.LoadComparandaResults:input_type -> seed.v1.LoadComparandaResultsInput
-	5,  // 30: seed.v1.Seed.IndexDataset:input_type -> seed.v1.IndexDatasetInput
-	17, // 31: seed.v1.Seed.EnsureUser:input_type -> seed.v1.EnsureInput
-	17, // 32: seed.v1.Seed.EnsureTopic:input_type -> seed.v1.EnsureInput
-	18, // 33: seed.v1.Seed.EnsurePublication:input_type -> seed.v1.EnsurePublicationInput
-	19, // 34: seed.v1.Seed.EnsurePaper:input_type -> seed.v1.EnsurePaperInput
-	20, // 35: seed.v1.Seed.EnsureProp:input_type -> seed.v1.EnsurePropInput
-	21, // 36: seed.v1.Seed.SetVote:input_type -> seed.v1.SetVoteInput
-	23, // 37: seed.v1.Seed.IndexComparandaResults:input_type -> seed.v1.IndexComparandaResultsInput
-	25, // 38: seed.v1.Seed.EnsureComparandaRun:input_type -> seed.v1.EnsureComparandaRunInput
-	4,  // 39: seed.v1.Seed.LoadDataset:output_type -> seed.v1.LoadDatasetOutput
-	15, // 40: seed.v1.Seed.LoadUsers:output_type -> seed.v1.Loaded
-	15, // 41: seed.v1.Seed.LoadTopics:output_type -> seed.v1.Loaded
-	15, // 42: seed.v1.Seed.LoadPublicationsAndPapers:output_type -> seed.v1.Loaded
-	15, // 43: seed.v1.Seed.LoadPropsAndVotes:output_type -> seed.v1.Loaded
-	15, // 44: seed.v1.Seed.LoadComparandaResults:output_type -> seed.v1.Loaded
-	6,  // 45: seed.v1.Seed.IndexDataset:output_type -> seed.v1.DatasetIndex
-	16, // 46: seed.v1.Seed.EnsureUser:output_type -> seed.v1.Ensured
-	16, // 47: seed.v1.Seed.EnsureTopic:output_type -> seed.v1.Ensured
-	16, // 48: seed.v1.Seed.EnsurePublication:output_type -> seed.v1.Ensured
-	16, // 49: seed.v1.Seed.EnsurePaper:output_type -> seed.v1.Ensured
-	16, // 50: seed.v1.Seed.EnsureProp:output_type -> seed.v1.Ensured
-	16, // 51: seed.v1.Seed.SetVote:output_type -> seed.v1.Ensured
-	24, // 52: seed.v1.Seed.IndexComparandaResults:output_type -> seed.v1.ComparandaResultsIndex
-	15, // 53: seed.v1.Seed.EnsureComparandaRun:output_type -> seed.v1.Loaded
-	39, // [39:54] is the sub-list for method output_type
-	24, // [24:39] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	17, // 20: seed.v1.Loaded.items:type_name -> seed.v1.Ensured
+	16, // 21: seed.v1.Loaded.warnings:type_name -> seed.v1.Warning
+	1,  // 22: seed.v1.Ensured.outcome:type_name -> seed.v1.Outcome
+	3,  // 23: seed.v1.LoadComparandaResultsInput.results:type_name -> seed.v1.ComparandaResults
+	15, // 24: seed.v1.LoadComparandaResultsInput.topics:type_name -> seed.v1.Loaded
+	2,  // 25: seed.v1.Seed.LoadDataset:input_type -> seed.v1.LoadDatasetInput
+	11, // 26: seed.v1.Seed.LoadUsers:input_type -> seed.v1.LoadUsersInput
+	12, // 27: seed.v1.Seed.LoadTopics:input_type -> seed.v1.LoadTopicsInput
+	13, // 28: seed.v1.Seed.LoadPublicationsAndPapers:input_type -> seed.v1.LoadPublicationsAndPapersInput
+	14, // 29: seed.v1.Seed.LoadPropsAndVotes:input_type -> seed.v1.LoadPropsAndVotesInput
+	23, // 30: seed.v1.Seed.LoadComparandaResults:input_type -> seed.v1.LoadComparandaResultsInput
+	5,  // 31: seed.v1.Seed.IndexDataset:input_type -> seed.v1.IndexDatasetInput
+	18, // 32: seed.v1.Seed.EnsureUser:input_type -> seed.v1.EnsureInput
+	18, // 33: seed.v1.Seed.EnsureTopic:input_type -> seed.v1.EnsureInput
+	19, // 34: seed.v1.Seed.EnsurePublication:input_type -> seed.v1.EnsurePublicationInput
+	20, // 35: seed.v1.Seed.EnsurePaper:input_type -> seed.v1.EnsurePaperInput
+	21, // 36: seed.v1.Seed.EnsureProp:input_type -> seed.v1.EnsurePropInput
+	22, // 37: seed.v1.Seed.SetVote:input_type -> seed.v1.SetVoteInput
+	24, // 38: seed.v1.Seed.IndexComparandaResults:input_type -> seed.v1.IndexComparandaResultsInput
+	26, // 39: seed.v1.Seed.EnsureComparandaRun:input_type -> seed.v1.EnsureComparandaRunInput
+	4,  // 40: seed.v1.Seed.LoadDataset:output_type -> seed.v1.LoadDatasetOutput
+	15, // 41: seed.v1.Seed.LoadUsers:output_type -> seed.v1.Loaded
+	15, // 42: seed.v1.Seed.LoadTopics:output_type -> seed.v1.Loaded
+	15, // 43: seed.v1.Seed.LoadPublicationsAndPapers:output_type -> seed.v1.Loaded
+	15, // 44: seed.v1.Seed.LoadPropsAndVotes:output_type -> seed.v1.Loaded
+	15, // 45: seed.v1.Seed.LoadComparandaResults:output_type -> seed.v1.Loaded
+	6,  // 46: seed.v1.Seed.IndexDataset:output_type -> seed.v1.DatasetIndex
+	17, // 47: seed.v1.Seed.EnsureUser:output_type -> seed.v1.Ensured
+	17, // 48: seed.v1.Seed.EnsureTopic:output_type -> seed.v1.Ensured
+	17, // 49: seed.v1.Seed.EnsurePublication:output_type -> seed.v1.Ensured
+	17, // 50: seed.v1.Seed.EnsurePaper:output_type -> seed.v1.Ensured
+	17, // 51: seed.v1.Seed.EnsureProp:output_type -> seed.v1.Ensured
+	17, // 52: seed.v1.Seed.SetVote:output_type -> seed.v1.Ensured
+	25, // 53: seed.v1.Seed.IndexComparandaResults:output_type -> seed.v1.ComparandaResultsIndex
+	15, // 54: seed.v1.Seed.EnsureComparandaRun:output_type -> seed.v1.Loaded
+	40, // [40:55] is the sub-list for method output_type
+	25, // [25:40] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_seed_v1_seed_proto_init() }
@@ -1938,7 +2018,7 @@ func file_seed_v1_seed_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_seed_v1_seed_proto_rawDesc), len(file_seed_v1_seed_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   25,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

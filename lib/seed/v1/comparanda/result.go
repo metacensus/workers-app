@@ -3,8 +3,10 @@ package comparanda
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"path"
+	"strings"
 
 	v1 "github.com/metacensus/library-api/go/metacensus/v1"
 )
@@ -16,35 +18,68 @@ type row struct {
 	values map[string]any
 }
 
+// paperLosses is what one paper's folder holds that its result and review
+// items cannot carry, counted.
+type paperLosses struct {
+	atoms     map[string]bool // atoms of a kind the contract has no evidence for
+	noAtom    int
+	noPassage int
+	noTable   int
+	columns   map[string]int // values in each column no entity declares
+}
+
+// warnings adds the losses to ws as the paper's.
+func (l *paperLosses) warnings(ws *[]Warning, paper string) {
+	warn(ws, paper, "atoms are of a kind the contract has no evidence for, and are not carried", len(l.atoms))
+	warn(ws, paper, "cells cite an atom the formal record does not hold, and carry no evidence for it", l.noAtom)
+	warn(ws, paper, "cells have a source that names no passage, such as a value a rule set; the value loads without evidence", l.noPassage)
+	warn(ws, paper, "declared entities have no table file, so no rows of theirs load", l.noTable)
+	var names []string
+	n := 0
+	for _, c := range sortedKeys(l.columns) {
+		names, n = append(names, c), n+l.columns[c]
+	}
+	if len(names) > 10 {
+		names = append(names[:10], fmt.Sprintf("and %d more", len(names)-10))
+	}
+	warn(ws, paper, "values are in columns no entity declares, and are not loaded: "+strings.Join(names, ", "), n)
+}
+
 // readResult reads one paper's entity tables and its formal sidecar into
 // its Result.
-func readResult(fsys fs.FS, pdir, paper, paperID string, l *loaded, trace map[string]any) (*v1.ResultCreateRequest, []*row, error) {
+func readResult(fsys fs.FS, pdir, paper, paperID string, l *loaded, trace map[string]any) (*v1.ResultCreateRequest, []*row, *paperLosses, error) {
 	res := &v1.ResultCreateRequest{PaperId: paperID, SchemaVersion: l.file.Version}
+	lost := &paperLosses{atoms: map[string]bool{}, columns: map[string]int{}}
 	evidence := map[string]*v1.ResultEvidence{}
-	atoms := mapOf(trace["atoms"])
-	for ref, raw := range atoms {
+	for ref, raw := range mapOf(trace["atoms"]) {
 		a := mapOf(raw)
 		if ap := str(a["paper"]); ap != "" && ap != paper {
 			continue
 		}
 		if ev := evidenceOf(ref, a); ev != nil {
 			evidence[ref] = ev
+		} else {
+			lost.atoms[ref] = true
 		}
 	}
-	// A field a scope constant fills cites the constant's atom.
 	constants := mapOf(trace["scope_constants"])
 	scoped := mapOf(trace["scope_constant_bindings"])
+	readings := mapOf(trace["readings"])
 
 	var rows []*row
 	for _, e := range l.file.Entities {
 		lines, err := readJSONL(fsys, path.Join(pdir, e.table()+".jsonl"))
 		if errors.Is(err, fs.ErrNotExist) {
+			lost.noTable++
 			continue
 		}
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		for _, values := range lines {
+			for _, c := range e.undeclared(values) {
+				lost.columns[e.Name+"."+c]++
+			}
 			r := &row{entity: e, key: str(values[e.idColumn()]), values: values}
 			out := &v1.ResultRow{Entity: e.Name, Key: r.key}
 			if e.Parent != "" {
@@ -78,22 +113,24 @@ func readResult(fsys fs.FS, pdir, paper, paperID string, l *loaded, trace map[st
 					}
 					cell.Values = append(cell.Values, valueOf(item, l.vocabularyOf(f), str(pt)))
 				}
-				key := ""
+				var cited []string
 				switch {
 				case source != nil && !f.derived():
-					var ev *v1.ResultEvidence
-					key, ev = citationOf(source)
+					key, ev := citationOf(source)
 					if ev != nil && evidence[key] == nil {
 						evidence[key] = ev
 					}
+					if cited = nonEmpty(key); cited == nil {
+						lost.noPassage++
+					}
 				case source == nil:
-					if c := str(mapOf(scoped[r.key])[f.Name]); c != "" {
-						key = str(mapOf(constants[c])["atom"])
+					if bound := str(mapOf(scoped[r.key])[f.Name]); bound != "" {
+						if cited = scopeAtoms(mapOf(constants[bound]), readings); len(cited) == 0 {
+							lost.noAtom++
+						}
 					}
 				}
-				if key != "" && evidence[key] != nil {
-					cell.EvidenceKeys = []string{key}
-				}
+				cell.EvidenceKeys = lost.carried(cited, evidence)
 				out.Cells = append(out.Cells, cell)
 			}
 			rows = append(rows, r)
@@ -103,7 +140,36 @@ func readResult(fsys fs.FS, pdir, paper, paperID string, l *loaded, trace map[st
 	for _, key := range sortedKeys(evidence) {
 		res.Evidence = append(res.Evidence, evidence[key])
 	}
-	return res, rows, nil
+	return res, rows, lost, nil
+}
+
+// scopeAtoms are the atoms a scope constant rests on: its own, or those of
+// the reading it names.
+func scopeAtoms(constant, readings map[string]any) []string {
+	if reading, ok := constant["reading"]; ok {
+		return strs(mapOf(readings[str(reading)])["atoms"])
+	}
+	return nonEmpty(str(constant["atom"]))
+}
+
+// carried are the keys of cited the result holds evidence for. A cell citing
+// one it does not, other than an atom already counted as of a kind the
+// contract lacks, is counted once.
+func (l *paperLosses) carried(cited []string, evidence map[string]*v1.ResultEvidence) []string {
+	var held []string
+	missing := false
+	for _, k := range cited {
+		switch {
+		case evidence[k] != nil:
+			held = append(held, k)
+		case !l.atoms[k]:
+			missing = true
+		}
+	}
+	if missing {
+		l.noAtom++
+	}
+	return held
 }
 
 // citationOf is the evidence key a row's source names, and the evidence

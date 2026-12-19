@@ -48,6 +48,7 @@
     - [seed.v1.PublicationEntry](#seed-v1-publicationentry)
     - [seed.v1.SetVoteInput](#seed-v1-setvoteinput)
     - [seed.v1.VoteEntry](#seed-v1-voteentry)
+    - [seed.v1.Warning](#seed-v1-warning)
 
 <a name="seed-v1"></a>
 # seed.v1
@@ -244,6 +245,12 @@ go_name: Users</pre></td>
 <td><pre>
 json_name: items
 go_name: Items</pre></td>
+</tr><tr>
+<td>warnings</td>
+<td><a href="#seed-v1-warning">seed.v1.Warning</a></td>
+<td><pre>
+json_name: warnings
+go_name: Warnings</pre></td>
 </tr>
 </table>
 
@@ -300,6 +307,12 @@ go_name: Topics</pre></td>
 <td><pre>
 json_name: items
 go_name: Items</pre></td>
+</tr><tr>
+<td>warnings</td>
+<td><a href="#seed-v1-warning">seed.v1.Warning</a></td>
+<td><pre>
+json_name: warnings
+go_name: Warnings</pre></td>
 </tr>
 </table>
 
@@ -371,6 +384,12 @@ go_name: Topics</pre></td>
 <td><pre>
 json_name: items
 go_name: Items</pre></td>
+</tr><tr>
+<td>warnings</td>
+<td><a href="#seed-v1-warning">seed.v1.Warning</a></td>
+<td><pre>
+json_name: warnings
+go_name: Warnings</pre></td>
 </tr>
 </table>
 
@@ -439,6 +458,12 @@ go_name: Votes</pre></td>
 <td><pre>
 json_name: items
 go_name: Items</pre></td>
+</tr><tr>
+<td>warnings</td>
+<td><a href="#seed-v1-warning">seed.v1.Warning</a></td>
+<td><pre>
+json_name: warnings
+go_name: Warnings</pre></td>
 </tr>
 </table>
 
@@ -504,6 +529,12 @@ go_name: Topics</pre></td>
 <td><pre>
 json_name: items
 go_name: Items</pre></td>
+</tr><tr>
+<td>warnings</td>
+<td><a href="#seed-v1-warning">seed.v1.Warning</a></td>
+<td><pre>
+json_name: warnings
+go_name: Warnings</pre></td>
 </tr>
 </table>
 
@@ -1181,8 +1212,10 @@ creates each vocabulary,
 result and review set the run does not hold, the run-wide set last,
 which completes the run; and reads the run's results back, Seed.Invalid
 unless each holds the folder's rows. A folder the API would refuse only
-partway, a body over its cap among it, is Seed.Invalid before the run is
-written. When the input names a files archive, each of the run's papers
+partway, a body over its cap among it, is Seed.Invalid before any write,
+as is one that is not a finished run's, whole. What the folder holds that
+the API takes only in part loads without it and comes back in the output's
+warnings. When the input names a files archive, each of the run's papers
 must have its PDF there, or the run is Seed.Invalid before any write; after
 each paper it finds the publication's version of record, or creates it,
 and finds the version's file of those bytes, or uploads it signed; a run
@@ -1266,6 +1299,12 @@ go_name: TopicId</pre></td>
 <td><pre>
 json_name: items
 go_name: Items</pre></td>
+</tr><tr>
+<td>warnings</td>
+<td><a href="#seed-v1-warning">seed.v1.Warning</a></td>
+<td><pre>
+json_name: warnings
+go_name: Warnings</pre></td>
 </tr>
 </table>
 
@@ -2067,6 +2106,12 @@ them.
 <td><pre>
 json_name: items
 go_name: Items</pre></td>
+</tr><tr>
+<td>warnings</td>
+<td><a href="#seed-v1-warning">seed.v1.Warning</a></td>
+<td><pre>
+json_name: warnings
+go_name: Warnings</pre></td>
 </tr>
 </table>
 
@@ -2260,6 +2305,48 @@ go_name: Prop</pre></td>
 <td><pre>
 json_name: topic
 go_name: Topic</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-warning"></a>
+### seed.v1.Warning
+
+<pre>
+Warning is one thing a run folder holds that its records cannot carry, and
+how many times. One cause may count under several, so counts do not add up.
+</pre>
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>count</td>
+<td>uint32</td>
+<td><pre>
+json_name: count
+go_name: Count</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+The dataset key of the run, or of the run's paper: "run-1" or
+"run-1/author_2019_31234567".<br>
+
+json_name: key
+go_name: Key</pre></td>
+</tr><tr>
+<td>what</td>
+<td>string</td>
+<td><pre>
+What happened.<br>
+
+json_name: what
+go_name: What</pre></td>
 </tr>
 </table>
 

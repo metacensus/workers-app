@@ -3368,8 +3368,10 @@ type SeedActivities interface {
 	// result and review set the run does not hold, the run-wide set last,
 	// which completes the run; and reads the run's results back, Seed.Invalid
 	// unless each holds the folder's rows. A folder the API would refuse only
-	// partway, a body over its cap among it, is Seed.Invalid before the run is
-	// written. When the input names a files archive, each of the run's papers
+	// partway, a body over its cap among it, is Seed.Invalid before any write,
+	// as is one that is not a finished run's, whole. What the folder holds that
+	// the API takes only in part loads without it and comes back in the output's
+	// warnings. When the input names a files archive, each of the run's papers
 	// must have its PDF there, or the run is Seed.Invalid before any write; after
 	// each paper it finds the publication's version of record, or creates it,
 	// and finds the version's file of those bytes, or uploads it signed; a run
@@ -3473,8 +3475,10 @@ func (f *EnsureComparandaRunFuture) Select(sel workflow.Selector, fn func(*Ensur
 // result and review set the run does not hold, the run-wide set last,
 // which completes the run; and reads the run's results back, Seed.Invalid
 // unless each holds the folder's rows. A folder the API would refuse only
-// partway, a body over its cap among it, is Seed.Invalid before the run is
-// written. When the input names a files archive, each of the run's papers
+// partway, a body over its cap among it, is Seed.Invalid before any write,
+// as is one that is not a finished run's, whole. What the folder holds that
+// the API takes only in part loads without it and comes back in the output's
+// warnings. When the input names a files archive, each of the run's papers
 // must have its PDF there, or the run is Seed.Invalid before any write; after
 // each paper it finds the publication's version of record, or creates it,
 // and finds the version's file of those bytes, or uploads it signed; a run
@@ -3495,8 +3499,10 @@ func EnsureComparandaRun(ctx workflow.Context, req *EnsureComparandaRunInput, op
 // result and review set the run does not hold, the run-wide set last,
 // which completes the run; and reads the run's results back, Seed.Invalid
 // unless each holds the folder's rows. A folder the API would refuse only
-// partway, a body over its cap among it, is Seed.Invalid before the run is
-// written. When the input names a files archive, each of the run's papers
+// partway, a body over its cap among it, is Seed.Invalid before any write,
+// as is one that is not a finished run's, whole. What the folder holds that
+// the API takes only in part loads without it and comes back in the output's
+// warnings. When the input names a files archive, each of the run's papers
 // must have its PDF there, or the run is Seed.Invalid before any write; after
 // each paper it finds the publication's version of record, or creates it,
 // and finds the version's file of those bytes, or uploads it signed; a run
@@ -3534,8 +3540,10 @@ func EnsureComparandaRunAsync(ctx workflow.Context, req *EnsureComparandaRunInpu
 // result and review set the run does not hold, the run-wide set last,
 // which completes the run; and reads the run's results back, Seed.Invalid
 // unless each holds the folder's rows. A folder the API would refuse only
-// partway, a body over its cap among it, is Seed.Invalid before the run is
-// written. When the input names a files archive, each of the run's papers
+// partway, a body over its cap among it, is Seed.Invalid before any write,
+// as is one that is not a finished run's, whole. What the folder holds that
+// the API takes only in part loads without it and comes back in the output's
+// warnings. When the input names a files archive, each of the run's papers
 // must have its PDF there, or the run is Seed.Invalid before any write; after
 // each paper it finds the publication's version of record, or creates it,
 // and finds the version's file of those bytes, or uploads it signed; a run
@@ -3556,8 +3564,10 @@ func EnsureComparandaRunLocal(ctx workflow.Context, req *EnsureComparandaRunInpu
 // result and review set the run does not hold, the run-wide set last,
 // which completes the run; and reads the run's results back, Seed.Invalid
 // unless each holds the folder's rows. A folder the API would refuse only
-// partway, a body over its cap among it, is Seed.Invalid before the run is
-// written. When the input names a files archive, each of the run's papers
+// partway, a body over its cap among it, is Seed.Invalid before any write,
+// as is one that is not a finished run's, whole. What the folder holds that
+// the API takes only in part loads without it and comes back in the output's
+// warnings. When the input names a files archive, each of the run's papers
 // must have its PDF there, or the run is Seed.Invalid before any write; after
 // each paper it finds the publication's version of record, or creates it,
 // and finds the version's file of those bytes, or uploads it signed; a run
