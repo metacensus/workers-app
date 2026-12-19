@@ -1,0 +1,129 @@
+package comparanda
+
+import (
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	v1 "github.com/metacensus/library-api/go/metacensus/v1"
+)
+
+func TestRead_Derivations(t *testing.T) {
+	rule := func(id, version any, atoms ...any) map[string]any {
+		return map[string]any{"rule_id": id, "rule_version": version, "atom_ids": atoms, "reading_ids": []any{}, "strength": "x"}
+	}
+	made := func(field string, d map[string]any) map[string]any {
+		return map[string]any{rowKey: map[string]any{field: d}}
+	}
+	tests := []struct {
+		name     string
+		field    string
+		edit     func(trace map[string]any)
+		row      func(row map[string]any) // edits the table's row, where set
+		want     []*v1.ResultCell_Derivation
+		evidence []string // the cell's own
+		warnings []Warning
+	}{
+		{name: "success - a value no rule is named for", field: "label", edit: func(map[string]any) {}, evidence: []string{"counts"}},
+		{
+			name: "success - a computed value", field: "net_count",
+			edit: func(trace map[string]any) {
+				trace["derivations"] = made("net_count", rule("net", "v1", "counts", "label"))
+			},
+			want: []*v1.ResultCell_Derivation{{Rule: "net", Version: "v1", EvidenceKeys: []string{"counts", "label"}}},
+		},
+		{
+			name: "success - a value one rule made and another reworded, in that order", field: "family",
+			edit: func(trace map[string]any) {
+				trace["normalization_derivations"] = made("family", rule("reword", "v2", "label"))
+				trace["derivations"] = made("family", rule("make", "v1", "counts"))
+			},
+			want: []*v1.ResultCell_Derivation{{Rule: "make", Version: "v1", EvidenceKeys: []string{"counts"}}, {Rule: "reword", Version: "v2", EvidenceKeys: []string{"label"}}},
+		},
+		{
+			name: "success - a stated value a rule confirmed keeps its own evidence", field: "tested",
+			edit:     func(trace map[string]any) { trace["derivations"] = made("tested", rule("confirm", "v1", "label")) },
+			want:     []*v1.ResultCell_Derivation{{Rule: "confirm", Version: "v1", EvidenceKeys: []string{"label"}}},
+			evidence: []string{"counts"},
+		},
+		{
+			name: "success - a value a constant fills cites through its rule", field: "sampling_note",
+			edit: func(trace map[string]any) {
+				trace["derivations"] = made("sampling_note", rule("constant", "v1", "counts"))
+			},
+			want: []*v1.ResultCell_Derivation{{Rule: "constant", Version: "v1", EvidenceKeys: []string{"counts"}}},
+		},
+		{
+			name: "success - a rule tried and not applied is not named", field: "net_count",
+			edit: func(trace map[string]any) {
+				trace["derivations"] = nil
+				mapOf(mapOf(trace["routes"])[rowKey])["net_count"] = []any{rule("tried", "v1", "counts")}
+			},
+		},
+		{
+			name: "success - a version the record leaves out is left out", field: "net_count",
+			edit: func(trace map[string]any) { trace["derivations"] = made("net_count", rule("net", nil, "counts")) },
+			want: []*v1.ResultCell_Derivation{{Rule: "net", EvidenceKeys: []string{"counts"}}},
+		},
+		{
+			name: "error - a rule with no id is counted, and the value loads", field: "net_count",
+			edit:     func(trace map[string]any) { trace["derivations"] = made("net_count", rule(nil, "v1", "counts")) },
+			warnings: warned("rules behind a value have no id, and are not carried", 1),
+		},
+		{
+			name: "error - a rule that also rests on another field is carried, and counted", field: "net_count",
+			edit: func(trace map[string]any) {
+				d := rule("net", "v1", "counts")
+				d["same_row_premises"] = map[string]any{"tested": "3"}
+				trace["derivations"] = made("net_count", d)
+			},
+			want:     []*v1.ResultCell_Derivation{{Rule: "net", Version: "v1", EvidenceKeys: []string{"counts"}}},
+			warnings: warned("rules behind a value also rest on another field of its row, which the contract has no place for", 1),
+		},
+		{
+			name: "success - a value a migration set loads with no evidence and no rule", field: "tested",
+			row: func(row map[string]any) {
+				mapOf(row["src"])["tested"] = map[string]any{"kind": "rule", "rule_id": "migrate"}
+			},
+			edit:     func(map[string]any) {},
+			warnings: warned("cells have a source that names no passage, such as a value a rule set; the value loads without evidence", 1),
+		},
+		{
+			name: "error - evidence the result lacks is counted, and the rest cited", field: "net_count",
+			edit: func(trace map[string]any) {
+				trace["derivations"] = made("net_count", rule("net", "v1", "ghost", "counts"))
+			},
+			want:     []*v1.ResultCell_Derivation{{Rule: "net", Version: "v1", EvidenceKeys: []string{"counts"}}},
+			warnings: warned("rules behind a value cite an atom the formal record does not hold, and carry no evidence for it", 1),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fsys := exported(t)
+			editJSON(t, fsys, sidecar, tt.edit)
+			if tt.row != nil {
+				editJSON(t, fsys, table, tt.row)
+			}
+			p := read(t, fsys)
+			found := false
+			for _, cell := range p.Papers[0].Result.GetRows()[0].GetCells() {
+				if cell.GetField() != tt.field {
+					continue
+				}
+				found = true
+				same(t, "its derivations", cell.GetDerivations(), tt.want)
+				if len(cell.GetValues()) == 0 {
+					t.Errorf("%s lost its value", tt.field)
+				}
+				if diff := cmp.Diff(tt.evidence, cell.GetEvidenceKeys()); diff != "" {
+					t.Errorf("the cell's own evidence (-want +got):\n%s", diff)
+				}
+			}
+			if !found {
+				t.Errorf("no cell of %s", tt.field)
+			}
+			if diff := cmp.Diff(tt.warnings, p.Warnings); diff != "" {
+				t.Errorf("warnings (-want +got):\n%s", diff)
+			}
+		})
+	}
+}

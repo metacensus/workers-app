@@ -29,6 +29,24 @@
     }
   },
   "conflicts": [],
+  "derivations": {
+    "synthetic-workshop/batch/b3da6f9b1269": {
+      "net_count": {
+        "atom_ids": [
+          "counts"
+        ],
+        "reading_ids": [
+          "disjoint",
+          "enrollment"
+        ],
+        "rule_id": "count_difference",
+        "rule_version": "2",
+        "same_row_premises": {},
+        "strength": "deductive",
+        "union_ids": []
+      }
+    }
+  },
   "formal_ir_version": "f4-ir-v1",
   "mandatory_items": [],
   "paper": "synthetic-workshop",

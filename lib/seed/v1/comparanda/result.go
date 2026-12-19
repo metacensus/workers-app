@@ -21,17 +21,23 @@ type row struct {
 // paperLosses is what one paper's folder holds that its result and review
 // items cannot carry, counted.
 type paperLosses struct {
-	atoms     map[string]bool // atoms of a kind the contract has no evidence for
-	noAtom    int
-	noPassage int
-	noTable   int
-	columns   map[string]int // values in each column no entity declares
+	atoms       map[string]bool // atoms of a kind the contract has no evidence for
+	noAtom      int
+	noPassage   int
+	noTable     int
+	noRule      int
+	ruleNoAtom  int
+	ruleOnField int
+	columns     map[string]int // values in each column no entity declares
 }
 
 // warnings adds the losses to ws as the paper's.
 func (l *paperLosses) warnings(ws *[]Warning, paper string) {
 	warn(ws, paper, "atoms are of a kind the contract has no evidence for, and are not carried", len(l.atoms))
 	warn(ws, paper, "cells cite an atom the formal record does not hold, and carry no evidence for it", l.noAtom)
+	warn(ws, paper, "rules behind a value have no id, and are not carried", l.noRule)
+	warn(ws, paper, "rules behind a value cite an atom the formal record does not hold, and carry no evidence for it", l.ruleNoAtom)
+	warn(ws, paper, "rules behind a value also rest on another field of its row, which the contract has no place for", l.ruleOnField)
 	warn(ws, paper, "cells have a source that names no passage, such as a value a rule set; the value loads without evidence", l.noPassage)
 	warn(ws, paper, "declared entities have no table file, so no rows of theirs load", l.noTable)
 	var names []string
@@ -145,8 +151,19 @@ func readResult(fsys fs.FS, pdir, paper, paperID string, l *loaded, trace map[st
 	if lost.noTable == len(l.file.Entities) {
 		return nil, nil, nil, fmt.Errorf("%s holds no table file of any entity the schema declares", pdir)
 	}
+	held := map[string]bool{}
 	for _, key := range sortedKeys(evidence) {
 		res.Evidence = append(res.Evidence, evidence[key])
+		held[key] = true
+	}
+	for i, r := range rows {
+		src := mapOf(r.values["src"])
+		for _, cell := range res.Rows[i].GetCells() {
+			cell.Derivations = lost.derivationsOf(trace, r.key, cell.GetField(), held)
+			if len(cell.Derivations) > 0 && mapOf(src[cell.GetField()]) == nil {
+				cell.EvidenceKeys = nil // a rule made the value, and cites its evidence
+			}
+		}
 	}
 	return res, rows, lost, nil
 }
