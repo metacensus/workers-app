@@ -420,7 +420,8 @@ const (
 
 // whole is an error for a plan the server would refuse only at its end, once
 // records it cannot take back are written: a vocabulary a frame names and the
-// plan lacks, which makes the run-wide set incomplete, or a body over its cap.
+// plan lacks, which makes the run-wide set incomplete, an item covering what
+// coversHeld refuses, or a body over its cap.
 func (p *Plan) whole() error {
 	held := map[string]bool{}
 	for _, v := range p.Vocabularies {
@@ -434,6 +435,9 @@ func (p *Plan) whole() error {
 				}
 			}
 		}
+	}
+	if err := p.coversHeld(); err != nil {
+		return err
 	}
 	bodies := []proto.Message{p.RunWide}
 	for _, v := range p.Vocabularies {
@@ -465,6 +469,45 @@ func (p *Plan) whole() error {
 		return fmt.Errorf("%d requests are over the API's cap on a request body: %s", len(over), strings.Join(over, ", "))
 	}
 	return nil
+}
+
+// coversHeld is an error for a review item covering a row its paper's result,
+// or for the run-wide set any result, does not hold, or a field the row's
+// entity does not declare.
+func (p *Plan) coversHeld() error {
+	type entity struct{ version, name string }
+	fields := map[entity]map[string]bool{}
+	for _, f := range p.Run.GetFrames() {
+		for _, e := range f.GetEntities() {
+			key := entity{f.GetVersion(), e.GetName()}
+			fields[key] = map[string]bool{}
+			for _, field := range e.GetFields() {
+				fields[key][field.GetName()] = true
+			}
+		}
+	}
+	check := func(set *v1.ReviewSetCreateRequest, declared map[string]map[string]bool) error {
+		for _, item := range set.GetReviewItems() {
+			for _, c := range item.GetCovers() {
+				if !declared[c.GetRowKey()][c.GetField()] {
+					return fmt.Errorf("a %s review item covers a row or field its results do not hold", item.GetKind())
+				}
+			}
+		}
+		return nil
+	}
+	all := map[string]map[string]bool{} // row key -> its entity's fields
+	for _, r := range p.Papers {
+		own := map[string]map[string]bool{}
+		for _, row := range r.Result.GetRows() {
+			own[row.GetKey()] = fields[entity{r.Result.GetSchemaVersion(), row.GetEntity()}]
+			all[row.GetKey()] = own[row.GetKey()]
+		}
+		if err := check(r.ReviewSet, own); err != nil {
+			return err
+		}
+	}
+	return check(p.RunWide, all)
 }
 
 // replaceNUL writes each NUL character of the evidence's text as U+FFFD, as

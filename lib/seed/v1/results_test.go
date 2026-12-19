@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path"
@@ -36,7 +37,11 @@ const (
 func resZip(t *testing.T) []byte { return resZipOf(t, resPaper) }
 
 // resZipOf is resZip with its paper named paper.
-func resZipOf(t *testing.T, paper string) []byte {
+func resZipOf(t *testing.T, paper string) []byte { return resZipEdited(t, paper, nil) }
+
+// resZipEdited is resZipOf with edit applied to each file's bytes, by its
+// path in the run, when it is not nil.
+func resZipEdited(t *testing.T, paper string, edit func(name string, b []byte) []byte) []byte {
 	t.Helper()
 	src := os.DirFS("comparanda/testdata/synthetic-run")
 	out := map[string][]byte{}
@@ -45,7 +50,12 @@ func resZipOf(t *testing.T, paper string) []byte {
 			return err
 		}
 		b, err := fs.ReadFile(src, p)
-		out[strings.ReplaceAll(p, "synthetic-workshop", paper)] = bytes.ReplaceAll(b, []byte("synthetic-workshop"), []byte(paper))
+		b = bytes.ReplaceAll(b, []byte("synthetic-workshop"), []byte(paper))
+		name := strings.ReplaceAll(p, "synthetic-workshop", paper)
+		if edit != nil {
+			b = edit(name, b)
+		}
+		out[name] = b
 		return err
 	})
 	if err != nil {
@@ -444,6 +454,66 @@ func TestActivities_EnsureComparandaRun_CreatesNameTheirTopicAndRun(t *testing.T
 	}
 	if len(got) > 0 {
 		t.Fatalf("creates missing ids: %v", got)
+	}
+}
+
+// TestActivities_EnsureComparandaRun_ConflictAboutNoCell holds a run whose
+// sidecar has a conflict about no cell of its paper's result through to
+// completion.
+func TestActivities_EnsureComparandaRun_ConflictAboutNoCell(t *testing.T) {
+	b := resZipEdited(t, resPaper, func(name string, b []byte) []byte {
+		if !strings.HasSuffix(name, "formal.json") {
+			return b
+		}
+		var trace map[string]any
+		if err := json.Unmarshal(b, &trace); err != nil {
+			t.Fatal(err)
+		}
+		trace["conflicts"] = []any{map[string]any{
+			"conflict_id": "c1", "kind": "b", "claim_id": []any{"no-such-row", "material"},
+			"route_ids": []any{"route:a"}, "review_item_ids": []any{"atom:label"}, "mandatory_review_item_id": "conflict:c1",
+		}}
+		out, err := json.Marshal(trace)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	})
+	m := seedv1.NewMockClient(t)
+	actLogin(t, m, "dana", actToken("dana"))
+	tok := actToken("dana")
+	m.EXPECT().CreatePublication(mock.Anything, tok, mock.Anything).Return(&v1.Publication{Id: actPubID, Recorded: timestamppb.New(actNow.Add(-time.Hour))}, nil).Once()
+	m.EXPECT().ListPapers(mock.Anything, tok, mock.Anything).Return(&v1.PaperList{Items: []*v1.PaperSigned{actPaperSigned(actPaperID, actPubID)}}, nil).Once()
+	m.EXPECT().ListRuns(mock.Anything, tok, mock.Anything).Return(&v1.RunList{}, nil).Once()
+	m.EXPECT().CreateRun(mock.Anything, tok, mock.Anything).Return(&v1.Run{Id: resRunID}, nil).Once()
+	m.EXPECT().ListVocabularies(mock.Anything, tok, mock.Anything).Return(&v1.VocabularyList{}, nil).Once()
+	m.EXPECT().CreateVocabulary(mock.Anything, tok, mock.Anything).Return(&v1.Vocabulary{Id: "vocabulary:a"}, nil).Once()
+	held := map[string]bool{}
+	m.EXPECT().ListResults(mock.Anything, tok, mock.Anything).Return(&v1.ResultList{}, nil).Once()
+	m.EXPECT().CreateResult(mock.Anything, tok, mock.Anything).RunAndReturn(func(_ context.Context, _ string, r *v1.ResultCreateRequest) (*v1.Result, error) {
+		for _, row := range r.GetRows() {
+			held[row.GetKey()] = true
+		}
+		return &v1.Result{Id: "result:a"}, nil
+	}).Once()
+	m.EXPECT().ListReviewSets(mock.Anything, tok, mock.Anything).Return(&v1.ReviewSetList{}, nil).Once()
+	m.EXPECT().CreateReviewSet(mock.Anything, tok, mock.MatchedBy(func(r *v1.ReviewSetCreateRequest) bool {
+		for _, it := range r.GetReviewItems() {
+			for _, c := range it.GetCovers() {
+				if !held[c.GetRowKey()] {
+					return false
+				}
+			}
+		}
+		return true
+	})).Return(&v1.ReviewSet{Id: "review-set:a"}, nil).Twice()
+	m.EXPECT().ListResults(mock.Anything, tok, mock.Anything).RunAndReturn(func(context.Context, string, *v1.ResultListRequest) (*v1.ResultList, error) {
+		return &v1.ResultList{Items: []*v1.ResultSummary{{Id: "result:a", PaperId: actPaperID, Rows: uint32(len(held))}}}, nil
+	}).Once()
+	a := resActivities(t, m, resArchives{b})
+	in := &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID}
+	if _, err := a.EnsureComparandaRun(context.Background(), in); err != nil {
+		t.Fatalf("a run holding a conflict about no cell: %v", err)
 	}
 }
 

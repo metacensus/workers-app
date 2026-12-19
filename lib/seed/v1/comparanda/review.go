@@ -1,6 +1,7 @@
 package comparanda
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -45,6 +46,8 @@ func newReviewItems(m manifest, terms map[string]*v1.VocabularyCreateRequest) *r
 // every viable route of its claims, and of its conflicts. An item is
 // mandatory when the sidecar lists it or a conflict names it as its
 // mandatory item. selected holds the keys the paper's certificate chose.
+// A claim that is no row of the paper and field its entity declares is
+// skipped and counted.
 func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, selected map[string]bool) {
 	keys := r.engineKeys(trace, rows)
 	weights := mapOf(trace["review_item_weights"])
@@ -53,6 +56,15 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 		mandatory[id] = true
 	}
 	readings, atoms := mapOf(trace["readings"]), mapOf(trace["atoms"])
+
+	declared := map[string]map[string]bool{} // row key -> the fields its entity declares
+	for _, rw := range rows {
+		declared[rw.key] = map[string]bool{}
+		for _, f := range rw.entity.Fields {
+			declared[rw.key][f.Name] = true
+		}
+	}
+	elsewhere := map[string]int{} // kind -> claims that are no cell
 
 	get := func(legacy string) *pending {
 		key, ok := keys[legacy]
@@ -100,6 +112,10 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 				if viable, ok := route["viable"].(bool); ok && !viable {
 					continue
 				}
+				if !declared[rowKey][field] {
+					elsewhere["route"]++
+					continue
+				}
 				for _, legacy := range strs(route["review_item_ids"]) {
 					get(legacy).covers[[2]string{rowKey, field}] = true
 				}
@@ -110,6 +126,10 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 	for _, c := range conflicts {
 		conflict := mapOf(c)
 		claim := strs(conflict["claim_id"])
+		if len(claim) != 2 || !declared[claim[0]][claim[1]] {
+			elsewhere[cmp.Or(str(conflict["kind"]), "unknown")]++
+			continue
+		}
 		ids := strs(conflict["review_item_ids"])
 		m := str(conflict["mandatory_review_item_id"])
 		if m != "" {
@@ -121,10 +141,15 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 				p.item.Tier = str(conflict["tier"])
 			}
 			p.item.Mandatory = p.item.Mandatory || (m != "" && legacy == m)
-			if len(claim) == 2 {
-				p.covers[[2]string{claim[0], claim[1]}] = true
-			}
+			p.covers[[2]string{claim[0], claim[1]}] = true
 		}
+	}
+	if len(elsewhere) > 0 {
+		var kinds []string
+		for _, kind := range sortedKeys(elsewhere) {
+			kinds = append(kinds, fmt.Sprintf("%s %d", kind, elsewhere[kind]))
+		}
+		r.warnings = append(r.warnings, fmt.Sprintf("%s: claims about no cell of its result are not loaded: %s", paper, strings.Join(kinds, ", ")))
 	}
 }
 
