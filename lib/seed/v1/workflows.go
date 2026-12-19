@@ -172,6 +172,7 @@ func (l *loadComparandaResults) Execute(ctx workflow.Context) (*pb.Loaded, error
 			return nil, err
 		}
 		loaded.Items = append(loaded.Items, got.GetItems()...)
+		loaded.Warnings = append(loaded.Warnings, got.GetWarnings()...)
 	}
 	return loaded, nil
 }

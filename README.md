@@ -41,7 +41,7 @@ temporal workflow execute --namespace app-staging --task-queue seed \
 
 To load Comparanda's results too, add `"results":{"key":"<release>/<archive>.zip","topic":"<dataset topic key>"}` to the input. A run's records are written once, so to record a folder afresh, name its run anew: `"runNames":{"<folder>":"<new run name>"}` in `results`; a folder it does not name keeps its manifest's name. To upload the papers' PDFs, add `"files":"<release>/<files>.zip"` to `results`, the zip holding `<run folder>/<engine paper id>.pdf` for each paper of each run.
 
-The result is the outcome of every record. The workflow ids are constants, so a second start while a load runs is refused.
+The result is the outcome of every record, and, for a run folder, what it holds that the API takes only in part, counted. The workflow ids are constants, so a second start while a load runs is refused.
 
 ## Run it locally
 

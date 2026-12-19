@@ -1,9 +1,9 @@
 // Package comparanda reads a finished Comparanda run's folder into the
 // requests that record it through library-api's run routes: its Run, each
 // Vocabulary, each paper's Result and ReviewSet, and last the run-wide
-// ReviewSet. A folder is the engine's own, its state under state/ or a
-// finished curated branch under branches/, or an export of one branch, which
-// holds that branch's summary.json, schema/ and tables/ at its root.
+// ReviewSet. A folder is the engine's own, with its finished curated branch
+// under branches/, or an export of one branch, which holds that branch's
+// summary.json, schema/ and tables/ at its root.
 package comparanda
 
 import (
@@ -40,7 +40,30 @@ type Plan struct {
 	// RunWide is posted last: it completes the run.
 	RunWide *v1.ReviewSetCreateRequest
 	// Warnings are what the folder holds that the contract takes only in part.
-	Warnings []string
+	Warnings []Warning
+}
+
+// Warning is something the folder holds that the contract takes only in
+// part, counted: for the run when Paper is empty, else for that engine paper.
+type Warning struct {
+	Paper string
+	What  string
+	Count int
+}
+
+// warn adds count of what to ws, to the count of an earlier warning of the
+// same paper and words, and nothing for none.
+func warn(ws *[]Warning, paper, what string, count int) {
+	if count <= 0 {
+		return
+	}
+	for i := range *ws {
+		if w := &(*ws)[i]; w.Paper == paper && w.What == what {
+			w.Count += count
+			return
+		}
+	}
+	*ws = append(*ws, Warning{Paper: paper, What: what, Count: count})
 }
 
 // PaperRecords are one extracted paper's result and review set.
@@ -51,6 +74,8 @@ type PaperRecords struct {
 
 // The run folder's manifest.json, as far as a record reads it.
 type manifest struct {
+	Format  string `json:"format"`
+	Status  string `json:"status"`
 	RunID   string `json:"run_id"`
 	RunName string `json:"run_name"`
 	Code    struct {
@@ -83,6 +108,27 @@ type manifest struct {
 	} `json:"failed_papers"`
 }
 
+const (
+	manifestFormat = "comparanda-method-manifest/1"
+	finished       = "finished"
+)
+
+// readManifest reads the folder's manifest.json, which must be of the format
+// this reads and of a finished run: any other would state something false.
+func readManifest(fsys fs.FS) (*manifest, error) {
+	var m manifest
+	if err := readJSON(fsys, "manifest.json", &m); err != nil {
+		return nil, err
+	}
+	if m.Format != manifestFormat {
+		return nil, fmt.Errorf("manifest.json has format %q, not %q", m.Format, manifestFormat)
+	}
+	if m.Status != finished {
+		return nil, fmt.Errorf("manifest.json has status %q, not %q", m.Status, finished)
+	}
+	return &m, nil
+}
+
 // A schema.yaml: its entities and their fields.
 type schemaFile struct {
 	Version  string      `yaml:"version"`
@@ -105,6 +151,25 @@ func (e entityDef) table() string {
 }
 
 func (e entityDef) idColumn() string { return e.Name + "_id" }
+
+// undeclared are the columns of a row of e's table that nothing declares:
+// not its fields, its ids, its paper or its sources.
+func (e entityDef) undeclared(values map[string]any) []string {
+	known := map[string]bool{e.idColumn(): true, "paper": true, "src": true}
+	if e.Parent != "" {
+		known[e.Parent+"_id"] = true
+	}
+	for _, f := range e.Fields {
+		known[f.Name] = true
+	}
+	var out []string
+	for _, c := range sortedKeys(values) {
+		if !known[c] {
+			out = append(out, c)
+		}
+	}
+	return out
+}
 
 type fieldDef struct {
 	Name           string   `yaml:"name"`
@@ -215,21 +280,22 @@ func missingReasons(f fieldDef) []string {
 // PaperIDs are the run's papers, as its engine names them: every paper it was
 // given, then any it holds tables for.
 func PaperIDs(fsys fs.FS) ([]string, error) {
-	var m manifest
-	if err := readJSON(fsys, "manifest.json", &m); err != nil {
-		return nil, err
-	}
-	stateDir, _, err := chooseState(fsys, ".", &m)
+	m, err := readManifest(fsys)
 	if err != nil {
 		return nil, err
 	}
-	listed, _ := listPapers(fsys, &m, path.Join(stateDir, "tables"))
-	return listed, nil
+	stateDir, _, err := chooseState(fsys, ".", m)
+	if err != nil {
+		return nil, err
+	}
+	listed, _, err := listPapers(fsys, m, path.Join(stateDir, "tables"))
+	return listed, err
 }
 
 // listPapers are the papers the manifest lists, then any others tablesDir
-// holds tables for, and which of them it holds tables for.
-func listPapers(fsys fs.FS, m *manifest, tablesDir string) ([]string, map[string]bool) {
+// holds tables for, and which of them it holds tables for. A paper the run
+// extracted whose tables are gone is an error: it would be recorded as failed.
+func listPapers(fsys fs.FS, m *manifest, tablesDir string) ([]string, map[string]bool, error) {
 	extracted := map[string]bool{}
 	if entries, err := fs.ReadDir(fsys, tablesDir); err == nil {
 		for _, e := range entries {
@@ -238,27 +304,34 @@ func listPapers(fsys fs.FS, m *manifest, tablesDir string) ([]string, map[string
 			}
 		}
 	}
+	for _, paper := range sortedKeys(m.PapersStatus) {
+		_, failed := m.FailedPapers[paper]
+		if m.PapersStatus[paper]["extract"] == "passed" && !failed && !extracted[paper] {
+			return nil, nil, fmt.Errorf("the run extracted %q, and %s holds no tables of it", paper, tablesDir)
+		}
+	}
 	listed := slices.Clone(m.Papers)
 	for _, paper := range sortedKeys(extracted) {
 		if !slices.Contains(listed, paper) {
 			listed = append(listed, paper)
 		}
 	}
-	return listed, extracted
+	return listed, extracted, nil
 }
 
 // Read reads the run folder at the root of fsys into the requests that
 // record it in the topic. papers maps each of the run's paper ids, as
-// PaperIDs lists them, to the topic's. A plan the API would refuse only at
-// its end, once records it cannot take back are written, is an error.
+// PaperIDs lists them, to the topic's. A folder readManifest, chooseState or
+// listPapers refuses is an error, as is a plan the API would refuse only at
+// its end, once records it cannot take back are written.
 func Read(fsys fs.FS, topicID string, papers map[string]string) (*Plan, error) {
 	const dir = "."
-	var m manifest
-	if err := readJSON(fsys, path.Join(dir, "manifest.json"), &m); err != nil {
+	m, err := readManifest(fsys)
+	if err != nil {
 		return nil, err
 	}
 	p := &Plan{}
-	stateDir, version, err := chooseState(fsys, dir, &m)
+	stateDir, version, err := chooseState(fsys, dir, m)
 	if err != nil {
 		return nil, err
 	}
@@ -287,7 +360,10 @@ func Read(fsys fs.FS, topicID string, papers map[string]string) (*Plan, error) {
 	}
 
 	tablesDir := path.Join(stateDir, "tables")
-	listed, extracted := listPapers(fsys, &m, tablesDir)
+	listed, extracted, err := listPapers(fsys, m, tablesDir)
+	if err != nil {
+		return nil, err
+	}
 	for _, paper := range listed {
 		if _, ok := papers[paper]; !ok {
 			return nil, fmt.Errorf("the run's paper %q has no paper of the topic", paper)
@@ -323,11 +399,11 @@ func Read(fsys fs.FS, topicID string, papers map[string]string) (*Plan, error) {
 			}
 		} else {
 			rp.Outcome = v1.RunPaper_Failed
-			rp.Reason = failedReason(&m, paper)
+			rp.Reason = failedReason(m, paper)
 		}
 		run.Papers = append(run.Papers, rp)
 	}
-	if run.Pins, err = runPins(fsys, dir, stateDir, versions, &m); err != nil {
+	if run.Pins, err = runPins(fsys, dir, stateDir, versions, m); err != nil {
 		return nil, err
 	}
 	p.Run = run
@@ -356,34 +432,17 @@ func Read(fsys fs.FS, topicID string, papers map[string]string) (*Plan, error) {
 	}
 
 	// Results and review sets, paper by paper, then the run-wide set.
-	rs := newReviewItems(m, terms)
+	rs := newReviewItems(*m, terms)
+	var lost []*paperLosses
 	for _, paper := range listed {
 		if !extracted[paper] {
 			continue
 		}
-		pdir := path.Join(tablesDir, paper)
-		var trace map[string]any
-		if err := readJSON(fsys, path.Join(pdir, "formal.json"), &trace); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
-		}
-		res, rows, err := readResult(fsys, pdir, paper, papers[paper], current, trace)
+		l, err := p.readPaper(fsys, dir, path.Join(tablesDir, paper), paper, papers[paper], current, rs)
 		if err != nil {
 			return nil, err
 		}
-		if n := replaceNUL(res.GetEvidence()); n > 0 {
-			p.Warnings = append(p.Warnings, fmt.Sprintf("%s: %d evidence passages hold a NUL character, which the API's store cannot hold; each is written as U+FFFD", paper, n))
-		}
-		if trace != nil {
-			selected, certified, err := certificateSelection(fsys, dir, pdir, paper, trace)
-			if err != nil {
-				return nil, err
-			}
-			if !certified {
-				p.Warnings = append(p.Warnings, paper+": no certificate, so selected is false on its review items because none was computed")
-			}
-			rs.addPaper(paper, trace, rows, selected)
-		}
-		p.Papers = append(p.Papers, PaperRecords{Result: res})
+		lost = append(lost, l)
 	}
 	logged, err := readReviewLog(fsys, path.Join(dir, "logs", "review.jsonl"))
 	if err != nil {
@@ -402,15 +461,52 @@ func Read(fsys fs.FS, topicID string, papers map[string]string) (*Plan, error) {
 		for _, e := range p.Papers[i].Result.GetEvidence() {
 			held[e.GetKey()] = true
 		}
-		items := rs.itemsOf(paper)
+		items, dropped := rs.itemsOf(paper), 0
 		for _, item := range items {
-			item.EvidenceKeys = slices.DeleteFunc(item.EvidenceKeys, func(k string) bool { return !held[k] })
+			item.EvidenceKeys = slices.DeleteFunc(item.EvidenceKeys, func(k string) bool {
+				gone := !held[k]
+				if gone && !lost[i].atoms[k] { // those are counted already
+					dropped++
+				}
+				return gone
+			})
 		}
+		warn(&p.Warnings, paper, "review items cite evidence the result does not hold, and drop those citations", dropped)
 		p.Papers[i].ReviewSet = &v1.ReviewSetCreateRequest{TopicId: topicID, PaperId: papers[paper], ReviewItems: items}
 	}
 	p.RunWide = &v1.ReviewSetCreateRequest{TopicId: topicID, ReviewItems: rs.itemsOf("")}
 	p.Warnings = append(p.Warnings, rs.warnings...)
 	return p, p.whole()
+}
+
+// readPaper adds one extracted paper's result to the plan and its review
+// items to rs, and is what the paper's folder holds that they cannot carry.
+func (p *Plan) readPaper(fsys fs.FS, dir, pdir, paper, paperID string, current *loaded, rs *reviewItems) (*paperLosses, error) {
+	var trace map[string]any
+	if err := readJSON(fsys, path.Join(pdir, "formal.json"), &trace); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	res, rows, lost, err := readResult(fsys, pdir, paper, paperID, current, trace)
+	if err != nil {
+		return nil, err
+	}
+	warn(&p.Warnings, paper, "evidence passages hold a NUL character, which the API's store cannot hold; each is written as U+FFFD", replaceNUL(res.GetEvidence()))
+	if trace == nil {
+		lost.noAtom = 0 // the missing record is the loss
+		warn(&p.Warnings, paper, "the paper has no formal record, so its cells cite no atom and it has no review items", 1)
+	} else {
+		selected, certified, err := certificateSelection(fsys, dir, pdir, paper, trace)
+		if err != nil {
+			return nil, err
+		}
+		if !certified {
+			warn(&p.Warnings, paper, "no certificate, so selected is false on its review items because none was computed", 1)
+		}
+		rs.addPaper(paper, trace, rows, selected)
+	}
+	lost.warnings(&p.Warnings, paper)
+	p.Papers = append(p.Papers, PaperRecords{Result: res})
+	return lost, nil
 }
 
 // The API's caps on a request body: service-api-standard takes a run's
@@ -423,8 +519,8 @@ const (
 
 // whole is an error for a plan the server would refuse only at its end, once
 // records it cannot take back are written: a vocabulary a frame names and the
-// plan lacks, which makes the run-wide set incomplete, an item covering what
-// coversHeld refuses, or a body over its cap.
+// plan lacks, which makes the run-wide set incomplete, a row or an item that
+// parentsHeld or coversHeld refuses, or a body over its cap.
 func (p *Plan) whole() error {
 	held := map[string]bool{}
 	for _, v := range p.Vocabularies {
@@ -438,6 +534,9 @@ func (p *Plan) whole() error {
 				}
 			}
 		}
+	}
+	if err := p.parentsHeld(); err != nil {
+		return err
 	}
 	if err := p.coversHeld(); err != nil {
 		return err
@@ -470,6 +569,30 @@ func (p *Plan) whole() error {
 	}
 	if len(over) > 0 {
 		return fmt.Errorf("%d requests are over the API's cap on a request body: %s", len(over), strings.Join(over, ", "))
+	}
+	return nil
+}
+
+// parentsHeld is an error for a result row whose parent is not an earlier row
+// of its result, of the entity its own names as its parent.
+func (p *Plan) parentsHeld() error {
+	type entity struct{ version, name string }
+	parents := map[entity]string{}
+	for _, f := range p.Run.GetFrames() {
+		for _, e := range f.GetEntities() {
+			parents[entity{f.GetVersion(), e.GetName()}] = e.GetParent()
+		}
+	}
+	for _, r := range p.Papers {
+		seen := map[string]string{} // row key -> its entity
+		for _, row := range r.Result.GetRows() {
+			want := parents[entity{r.Result.GetSchemaVersion(), row.GetEntity()}]
+			got, held := seen[row.GetParentKey()]
+			if got != want || (row.GetParentKey() != "" && !held) {
+				return fmt.Errorf("row %q of entity %q follows no parent row of entity %q", row.GetKey(), row.GetEntity(), want)
+			}
+			seen[row.GetKey()] = row.GetEntity()
+		}
 	}
 	return nil
 }
@@ -529,9 +652,10 @@ func replaceNUL(evidence []*v1.ResultEvidence) int {
 }
 
 // chooseState is the folder holding the run's final state and its schema
-// version: the curated branch once it saved its summary, else state/. A run
-// folder exported as one branch's state holds that branch's summary.json,
-// schema/ and tables/ at its root.
+// version: the curated branch's saved state, which a finished run always
+// holds. A run folder exported as one branch's state holds that branch's
+// summary.json, schema/ and tables/ at its root. A folder with neither is an
+// error.
 func chooseState(fsys fs.FS, dir string, m *manifest) (string, string, error) {
 	pick := func(rel, branch string) (string, string, error) {
 		stateDir := path.Join(dir, rel)
@@ -557,16 +681,19 @@ func chooseState(fsys fs.FS, dir string, m *manifest) (string, string, error) {
 		SchemaVersion string `json:"schema_version"`
 	}
 	if _, err := fs.Stat(fsys, path.Join(dir, "schema")); err == nil {
-		if err := readJSON(fsys, path.Join(dir, "summary.json"), &exported); err == nil {
-			if exported.SchemaVersion != "" {
-				return dir, exported.SchemaVersion, nil
-			}
-			return pick(".", exported.Branch)
-		} else if !errors.Is(err, fs.ErrNotExist) {
+		err := readJSON(fsys, path.Join(dir, "summary.json"), &exported)
+		switch {
+		case err == nil && exported.Branch != curatorBranch:
+			return "", "", fmt.Errorf("summary.json is of branch %q, not %q", exported.Branch, curatorBranch)
+		case err == nil && exported.SchemaVersion != "":
+			return dir, exported.SchemaVersion, nil
+		case err == nil:
+			return pick(".", curatorBranch)
+		case !errors.Is(err, fs.ErrNotExist):
 			return "", "", err
 		}
 	}
-	return pick("state", "start")
+	return "", "", fmt.Errorf("the run is finished but holds no summary.json of its %s branch, under %s or at the root of an export", curatorBranch, branch)
 }
 
 // schemaVersions are the state's schema versions in the order the run
