@@ -125,23 +125,41 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 	conflicts, _ := trace["conflicts"].([]any)
 	for _, c := range conflicts {
 		conflict := mapOf(c)
-		claim := strs(conflict["claim_id"])
-		if len(claim) != 2 || !declared[claim[0]][claim[1]] {
+		var cells [][2]string // its claim, and every other it bears on
+		witnesses, _ := conflict["witness_claim_ids"].([]any)
+		for _, w := range append([]any{conflict["claim_id"]}, witnesses...) {
+			if claim := strs(w); len(claim) == 2 && declared[claim[0]][claim[1]] {
+				cells = append(cells, [2]string{claim[0], claim[1]})
+			}
+		}
+		if len(cells) == 0 {
 			elsewhere[cmp.Or(str(conflict["kind"]), "unknown")]++
 			continue
 		}
 		ids := strs(conflict["review_item_ids"])
 		m := str(conflict["mandatory_review_item_id"])
+		own := ""
 		if m != "" {
 			ids = append(ids, m)
+		} else if own = str(conflict["conflict_id"]); own != "" && !slices.Contains(ids, own) {
+			ids = append(ids, own)
 		}
 		for _, legacy := range ids {
 			p := get(legacy)
-			if p.item.Kind == "conflict" {
+			// A conflict that names the item as mandatory settles its tier.
+			if p.item.Kind == "conflict" && (legacy != own || p.item.Tier == "") {
 				p.item.Tier = str(conflict["tier"])
 			}
+			if legacy == own && p.item.Kind == "conflict" {
+				p.item.EvidenceKeys = mergeKeys(p.item.EvidenceKeys, premiseAtoms(conflict, atoms))
+				if p.item.Summary == legacy+" conflict" {
+					p.item.Summary = str(conflict["kind"]) + " conflict"
+				}
+			}
 			p.item.Mandatory = p.item.Mandatory || (m != "" && legacy == m)
-			p.covers[[2]string{claim[0], claim[1]}] = true
+			for _, c := range cells {
+				p.covers[c] = true
+			}
 		}
 	}
 	if len(elsewhere) > 0 {
@@ -210,6 +228,13 @@ func (r *reviewItems) engineKeys(trace map[string]any, rows []*row) map[string][
 		conflict := mapOf(c)
 		if m := str(conflict["mandatory_review_item_id"]); m != "" {
 			keys[m] = []any{"conflict", conflict["kind"], conflict["route_ids"]}
+			continue
+		}
+		id := str(conflict["conflict_id"])
+		for _, parts := range conflictParts(conflict, mapOf(trace["readings"])) {
+			if stableID("conflict", conflict["kind"], parts) == id {
+				keys[id] = []any{"conflict", conflict["kind"], parts}
+			}
 		}
 	}
 	for legacy, key := range mapOf(trace["review_item_keys"]) {
@@ -218,6 +243,39 @@ func (r *reviewItems) engineKeys(trace map[string]any, rows []*row) map[string][
 		}
 	}
 	return keys
+}
+
+// conflictParts are what the engine may have identified a conflict by beside
+// its kind: its routes, its claim with one atom, or the readings it is
+// between after their kind. The one that hashes to its id is the engine's.
+func conflictParts(conflict, readings map[string]any) [][]any {
+	routes, _ := conflict["route_ids"].([]any)
+	parts := [][]any{append([]any{}, routes...)}
+	claim, _ := conflict["claim_id"].([]any)
+	for _, atom := range strs(mapOf(conflict["conflicting_premises"])["atom_ids"]) {
+		parts = append(parts, append(slices.Clone(claim), atom))
+	}
+	if between, _ := conflict["guard_reading_ids"].([]any); len(between) > 0 {
+		kind := mapOf(readings[str(between[0])])["kind"]
+		parts = append(parts, append([]any{kind}, between...))
+	}
+	return parts
+}
+
+// premiseAtoms are the atoms a conflict's premises name that the sidecar
+// declares.
+func premiseAtoms(conflict, atoms map[string]any) []string {
+	var out []string
+	for _, a := range strs(mapOf(conflict["conflicting_premises"])["atom_ids"]) {
+		if _, ok := atoms[a]; ok {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func mergeKeys(a, b []string) []string {
+	return slices.Compact(slices.Sorted(slices.Values(slices.Concat(a, b))))
 }
 
 // describe is an item's evidence keys and its summary for a person.
@@ -296,10 +354,11 @@ func (r *reviewItems) itemsOf(paper string) []*v1.ReviewItem {
 }
 
 // certificateSelection is the set of item keys a paper's certificate chose
-// for the smallest set of judgments, as canonical JSON; empty where the run
-// holds no certificate for the paper.
-func certificateSelection(fsys fs.FS, dir, pdir, paper string, trace map[string]any) (map[string]bool, error) {
+// for the smallest set of judgments, as canonical JSON, and whether the run
+// holds a certificate for the paper; where it does not the set is empty.
+func certificateSelection(fsys fs.FS, dir, pdir, paper string, trace map[string]any) (map[string]bool, bool, error) {
 	selected := map[string]bool{}
+	certified := trace["selection"] != nil
 	add := func(selection any) {
 		items, _ := mapOf(selection)["selected_items"].([]any)
 		for _, item := range items {
@@ -314,11 +373,12 @@ func certificateSelection(fsys fs.FS, dir, pdir, paper string, trace map[string]
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
+		certified = true
 		add(cert["selection"])
 	}
-	return selected, nil
+	return selected, certified, nil
 }
 
 // loggedItem is a line of logs/review.jsonl and the paper it names.
