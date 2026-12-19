@@ -188,8 +188,8 @@ func exported(t *testing.T) fs.FS {
 		t.Fatal(err)
 	}
 	for name, content := range map[string]string{
-		"manifest.json":      string(manifest),
-		"formal-replay.json": `{}`,
+		"manifest.json":                             string(manifest),
+		"formal-replay.json":                        `{}`,
 		"extractions/synthetic-workshop/extract.py": "\n",
 		"extractions/synthetic-workshop/check.json": `{"ok": true}`,
 		"judge/synthetic-workshop.jsonl":            "",
@@ -357,6 +357,11 @@ func TestRead_ConflictsAboutNoCellLoadNothing(t *testing.T) {
 				conflictOf("b", []any{rowKey, "nope"}),
 			},
 			want: warned(none+"b 2, x 1", 3),
+		},
+		{
+			name:      "error - a conflict with neither an id nor a mandatory item",
+			conflicts: []any{bareConflict("", "minor", cell)},
+			want:      warned("conflicts have neither an id nor a mandatory item, and load no item of their own: a 1", 1),
 		},
 		{
 			name: "error - routes about no cell are skipped and counted",
@@ -533,9 +538,187 @@ func TestRead_Refusals(t *testing.T) {
 }
 
 func TestReplaceNUL(t *testing.T) {
-	evidence := []*v1.ResultEvidence{{Key: "a", Text: "x\x00y"}, {Key: "b", Text: "clean"}}
-	if n := replaceNUL(evidence); n != 1 || evidence[0].GetText() != "x�y" || evidence[1].GetText() != "clean" {
-		t.Errorf("replaceNUL = %d, %q", n, evidence[0].GetText())
+	quantity := func(s string) *v1.ValueQuantity {
+		return &v1.ValueQuantity{AsPrinted: s, Lower: &v1.ValueBound{AsPrinted: s}}
+	}
+	tests := []struct {
+		name    string
+		m, want proto.Message
+		held    bool
+	}{
+		{name: "success - none is left as it is", m: &v1.ResultEvidence{Key: "a", Text: "x"}, want: &v1.ResultEvidence{Key: "a", Text: "x"}},
+		{name: "success - evidence", m: &v1.ResultEvidence{Text: "x\x00y", At: "\x00"}, want: &v1.ResultEvidence{Text: "x\uFFFDy", At: "\uFFFD"}, held: true},
+		{
+			name: "success - each string a cell holds",
+			m: &v1.ResultCell{EvidenceKeys: []string{"a\x00", "b"}, Values: []*v1.Value{
+				{Text: "x\x00"}, {Term: &v1.ValueTerm{Printed: "\x00x"}}, {Quantity: quantity("1\x00")}, {Text: "clean"},
+			}},
+			want: &v1.ResultCell{EvidenceKeys: []string{"a\uFFFD", "b"}, Values: []*v1.Value{
+				{Text: "x\uFFFD"}, {Term: &v1.ValueTerm{Printed: "\uFFFDx"}}, {Quantity: quantity("1\uFFFD")}, {Text: "clean"},
+			}},
+			held: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if held := replaceNUL(tt.m.ProtoReflect()); held != tt.held {
+				t.Errorf("replaceNUL = %v, want %v", held, tt.held)
+			}
+			same(t, "the message", tt.m, tt.want)
+		})
+	}
+}
+
+// table and visits are the tables of the fixture's entity and of the one
+// addVisits declares under it.
+const (
+	table  = "tables/synthetic-workshop/batchs.jsonl"
+	visits = "tables/synthetic-workshop/visits.jsonl"
+)
+
+// addVisits declares an entity under the exported fixture's own, and gives
+// it one row.
+func addVisits(fsys fstest.MapFS) {
+	const schema = "schema/s001/schema.yaml"
+	fsys[schema] = &fstest.MapFile{Data: []byte(strings.Replace(string(fsys[schema].Data), "schema: synthetic",
+		"- name: visit\n  parent: batch\n  key: [when]\n  fields:\n  - name: when\n    type: string\nschema: synthetic", 1))}
+	fsys[visits] = &fstest.MapFile{Data: []byte(`{"visit_id": "v1", "batch_id": "` + rowKey + `", "when": "x"}` + "\n")}
+}
+
+func TestRead_RefusesWhatTheAPIWouldRefuseLate(t *testing.T) {
+	missing := func(reason string) func(*testing.T, fstest.MapFS) {
+		return func(t *testing.T, fsys fstest.MapFS) {
+			editJSON(t, fsys, table, func(row map[string]any) { row["sampling_note"] = map[string]any{"missing": reason} })
+		}
+	}
+	tests := []struct {
+		name    string
+		setup   func(t *testing.T, fsys fstest.MapFS)
+		wantErr string
+	}{
+		{name: "success - a missing value with one of its field's reasons", setup: missing("not_reported")},
+		{name: "error - a missing value with another reason", setup: missing("other"), wantErr: `reason "other"`},
+		{name: "error - a missing value with no reason", setup: missing(""), wantErr: `reason ""`},
+		{
+			name: "error - a list's missing value with another reason",
+			setup: func(t *testing.T, fsys fstest.MapFS) {
+				addNotes(t, fsys, []any{"x", map[string]any{"missing": "other"}})
+			},
+			wantErr: `"notes" as missing for the reason "other"`,
+		},
+		{
+			name: "error - a row given twice",
+			setup: func(_ *testing.T, fsys fstest.MapFS) {
+				fsys[table] = &fstest.MapFile{Data: slices.Repeat(fsys[table].Data, 2)}
+			},
+			wantErr: "twice",
+		},
+		{name: "success - a row under its parent", setup: func(_ *testing.T, fsys fstest.MapFS) { addVisits(fsys) }},
+		{
+			name: "error - rows whose parent has no table file",
+			setup: func(_ *testing.T, fsys fstest.MapFS) {
+				addVisits(fsys)
+				delete(fsys, table)
+			},
+			wantErr: `no table file of its parent "batch"`,
+		},
+		{
+			name: "error - no entity has a table file",
+			setup: func(_ *testing.T, fsys fstest.MapFS) {
+				addVisits(fsys)
+				delete(fsys, table)
+				delete(fsys, visits)
+			},
+			wantErr: "no table file of any entity",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fsys := exported(t).(fstest.MapFS)
+			tt.setup(t, fsys)
+			_, err := Read(fsys, topic, map[string]string{"synthetic-workshop": paper})
+			if (err != nil) != (tt.wantErr != "") || err != nil && !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf("Read = %v, want an error naming %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestRead_ACellsNULIsReplacedAndCounted(t *testing.T) {
+	fsys := exported(t)
+	editJSON(t, fsys, table, func(row map[string]any) { row["sampling_note"] = "a\x00b\x00" })
+	p := read(t, fsys)
+	for _, cell := range p.Papers[0].Result.GetRows()[0].GetCells() {
+		if cell.GetField() == "sampling_note" && cell.GetValues()[0].GetText() != "a\uFFFDb\uFFFD" {
+			t.Errorf("the cell holds %q", cell.GetValues()[0].GetText())
+		}
+	}
+	if diff := cmp.Diff(warned("cells hold a NUL character, which the API's store cannot hold; each is written as U+FFFD", 1), p.Warnings); diff != "" {
+		t.Errorf("warnings (-want +got):\n%s", diff)
+	}
+}
+
+// TestPlan_WholeMeasuresABodyWithItsIDs: a folder is read once before its
+// ids are known, and what it refuses then is what it refuses with them.
+func TestPlan_WholeMeasuresABodyWithItsIDs(t *testing.T) {
+	size := func(m proto.Message) int {
+		b, err := contract.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(b)
+	}
+	const uuid = "0192a642-817d-7a3e-a282-d7a282ebd483"
+	tests := []struct {
+		name  string
+		limit int
+		body  func(p *Plan) proto.Message
+		pad   func(p *Plan, s string)
+		fill  func(p *Plan) // the ids the loader fills in
+	}{
+		{
+			name: "the run", limit: runMaxBody,
+			body: func(p *Plan) proto.Message { return p.Run },
+			pad:  func(p *Plan, s string) { p.Run.Engine.Version += s },
+			fill: func(p *Plan) { p.Run.Papers[0].PublicationFileId = "file:" + uuid },
+		},
+		{
+			name: "a vocabulary", limit: recordMaxBody,
+			body: func(p *Plan) proto.Message { return p.Vocabularies[0] },
+			pad:  func(p *Plan, s string) { p.Vocabularies[0].Authority += s },
+			fill: func(p *Plan) { p.Vocabularies[0].TopicId, p.Vocabularies[0].RunId = topic, "run:"+uuid },
+		},
+		{
+			name: "a result", limit: recordMaxBody,
+			body: func(p *Plan) proto.Message { return p.Papers[0].Result },
+			pad:  func(p *Plan, s string) { p.Papers[0].Result.Evidence[0].Text += s },
+			fill: func(p *Plan) { p.Papers[0].Result.TopicId, p.Papers[0].Result.RunId = topic, "run:"+uuid },
+		},
+		{
+			name: "a review set", limit: recordMaxBody,
+			body: func(p *Plan) proto.Message { return p.Papers[0].ReviewSet },
+			pad:  func(p *Plan, s string) { p.Papers[0].ReviewSet.ReviewItems[0].Summary += s },
+			fill: func(p *Plan) { p.Papers[0].ReviewSet.RunId = "run:" + uuid },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := read(t, fixture)
+			if err := p.whole(); err != nil {
+				t.Fatal(err)
+			}
+			tt.pad(p, strings.Repeat("x", tt.limit-size(tt.body(p))))
+			if n := size(tt.body(p)); n != tt.limit {
+				t.Fatalf("the body is %d bytes, want its cap of %d", n, tt.limit)
+			}
+			if err := p.whole(); err == nil || !strings.Contains(err.Error(), "over its cap") {
+				t.Errorf("without its ids: %v, want it over its cap", err)
+			}
+			tt.fill(p)
+			if n := size(tt.body(p)); n <= tt.limit {
+				t.Errorf("with its ids it is %d bytes, want it over %d", n, tt.limit)
+			}
+		})
 	}
 }
 
@@ -666,11 +849,12 @@ func TestRead_AConflictWithNoMandatoryItemLoadsAsAnItem(t *testing.T) {
 			name: "success - it covers each cell it bears on, though its claim is none",
 			conflicts: []any{func() any {
 				c := bareConflict(rebuilt, "minor", []any{rowKey, "nope"})
-				c["witness_claim_ids"] = []any{cell, note, []any{"ghost", "material"}}
+				c["witness_claim_ids"] = []any{cell, note, []any{"ghost", "material"}, []any{"ghost", "material"}}
 				return c
 			}()},
 			want: []*v1.ReviewItem{{Key: canonical([]any{"conflict", "a", []any{"route:a"}}), Kind: "conflict", Tier: "minor",
 				Summary: "a conflict", Covers: covers("material", "sampling_note")}},
+			warnings: warned("claims about no cell of its result are not loaded: a 2", 2),
 		},
 		{
 			name:      "success - the conflict that makes a shared item mandatory settles its tier, before",
@@ -681,6 +865,27 @@ func TestRead_AConflictWithNoMandatoryItemLoadsAsAnItem(t *testing.T) {
 			name:      "success - the conflict that makes a shared item mandatory settles its tier, after",
 			conflicts: []any{bareConflict(rebuilt, "minor", cell), major},
 			want:      mixed,
+		},
+		{
+			name: "success - a mandatory conflict with no tier leaves the one its item has",
+			conflicts: []any{bareConflict(rebuilt, "major", cell), func() any {
+				c := bareConflict(rebuilt, "", cell)
+				c["mandatory_review_item_id"] = rebuilt
+				return c
+			}()},
+			want: mixed,
+		},
+		{
+			name: "success - a mandatory conflict leaves the tier of another it lists",
+			conflicts: []any{bareConflict(rebuilt, "minor", cell), func() any {
+				c := conflictOf("b", cell, rebuilt)
+				c["tier"] = "major"
+				return c
+			}()},
+			want: []*v1.ReviewItem{
+				{Key: canonical([]any{"conflict", "a", []any{"route:a"}}), Kind: "conflict", Tier: "minor", Summary: "a conflict", Covers: covers("material")},
+				{Key: canonical([]any{"conflict", "b", []any{"route:b"}}), Kind: "conflict", Tier: "major", Mandatory: true, Summary: "b conflict", Covers: covers("material")},
+			},
 		},
 		{
 			name: "success - a conflict listing its own item loads it once",
@@ -746,6 +951,13 @@ func TestRead_APaperWithNoCertificateIsWarnedAbout(t *testing.T) {
 			name:  "error - no certificate anywhere",
 			setup: func(_ *testing.T, fsys fs.FS) { delete(fsys.(fstest.MapFS), "tables/synthetic-workshop/cert.json") },
 			want:  warned("no certificate, so selected is false on its review items because none was computed", 1),
+		},
+		{
+			name: "error - a certificate file that holds no selection",
+			setup: func(_ *testing.T, fsys fs.FS) {
+				fsys.(fstest.MapFS)["tables/synthetic-workshop/cert.json"] = &fstest.MapFile{Data: []byte(`{"selection": null}`)}
+			},
+			want: warned("no certificate, so selected is false on its review items because none was computed", 1),
 		},
 	}
 	for _, tt := range tests {
@@ -866,11 +1078,22 @@ func TestRead_RefusesAnExportOfAnythingButTheWholeCuratedState(t *testing.T) {
 			})
 		}
 	}
+	status := func(status any, failed map[string]any) func(*testing.T, fstest.MapFS) {
+		return func(t *testing.T, fsys fstest.MapFS) {
+			editJSON(t, fsys, "manifest.json", func(m map[string]any) {
+				m["papers_status"] = map[string]any{"synthetic-workshop": map[string]any{"extract": status}}
+				m["failed_papers"] = failed
+			})
+		}
+	}
 	tests := []struct {
 		name    string
 		setup   func(t *testing.T, fsys fstest.MapFS)
 		wantErr string
 	}{
+		{name: "success - a paper of no status has tables", setup: status(nil, nil)},
+		{name: "error - a paper whose status is a failure has tables", setup: status("failed", nil), wantErr: "holds tables of it"},
+		{name: "error - a paper among the failed has tables", setup: status("passed", map[string]any{"synthetic-workshop": map[string]any{"status": "failed"}}), wantErr: "holds tables of it"},
 		{name: "success - the curated branch, named without its schema version", setup: summary(`{"branch": "curator-on"}`)},
 		{name: "success - a paper that failed has no tables", setup: noTables("failed", nil)},
 		{name: "success - a paper that failed after its extraction has no tables", setup: noTables("passed", map[string]any{"synthetic-workshop": map[string]any{"status": "failed"}})},
@@ -941,6 +1164,19 @@ func TestRead_ReviewLog(t *testing.T) {
 {"kind": "curator_failed", "request_id": "r2", "note": "c"}
 {"kind": "relabel_flag", "note": "d"}`,
 			run: []string{"b", "c", "d"}, want: []Warning{{What: "log lines are not loaded: curator_failed", Count: 1}}},
+		{name: "success - another step's line of the request, or another branch's, does not say why it failed", events: start,
+			log: `{"kind": "oversize_request", "step": "other", "request_id": "r1", "note": "a"}
+{"kind": "curator_failed", "branch": "curator-on", "resume": 2, "request_id": "r1", "note": "b"}
+{"kind": "apply_conflict", "request_id": "r2", "note": "c"}
+{"kind": "curator_failed", "branch": "curator-on", "resume": 2, "request_id": "r2", "note": "d"}`,
+			run: []string{"a", "b", "c", "d"}},
+		{name: "success - an oversize request of no step says why it failed", events: start,
+			log: `{"kind": "oversize_request", "branch": "curator-on", "resume": 2, "request_id": "r1", "note": "a"}
+{"kind": "curator_failed", "branch": "curator-on", "resume": 2, "request_id": "r1", "note": "b"}`,
+			run: []string{"a"}, want: []Warning{{What: "log lines are not loaded: curator_failed", Count: 1}}},
+		{name: "success - lines of no request id are no one request's", events: start,
+			log: `{"kind": "apply_conflict", "note": "a"}
+{"kind": "curator_failed", "note": "b"}`, run: []string{"a", "b"}},
 		{name: "success - a run never resumed", events: `{"branch": "curator-on", "step": "branch", "phase": "start"}`,
 			log: `{"kind": "low_confidence", "branch": "curator-on", "note": "a"}`, run: []string{"a"}},
 		{name: "success - a line logged twice is one item", events: start,
@@ -1046,6 +1282,17 @@ func TestRead_EvidenceThatCannotBeCarriedIsCounted(t *testing.T) {
 		want     []Warning
 		evidence map[string][]string // a field's evidence keys, where it matters
 	}{
+		{
+			name: "error - an item with no engine id is counted once, however many cells cite it",
+			setup: []func(*testing.T, fs.FS){func(t *testing.T, fsys fs.FS) {
+				editJSON(t, fsys, sidecar, func(trace map[string]any) {
+					for _, choices := range mapOf(mapOf(trace["routes"])[rowKey]) {
+						mapOf(choices.([]any)[0])["review_item_ids"] = []any{"rule:unknown"}
+					}
+				})
+			}},
+			want: warned("review items have no engine id this loader can rebuild, and are keyed by their legacy id", 1),
+		},
 		{name: "success - nothing lost, nothing warned", evidence: map[string][]string{"sampling_note": {"counts"}, "label": {"counts"}}},
 		{name: "error - an atom of a kind the contract lacks", setup: []func(*testing.T, fs.FS){odd}, want: warned(unsupported, 1)},
 		{
@@ -1134,9 +1381,12 @@ func TestRead_WhatTheFolderLacksIsWarnedAbout(t *testing.T) {
 			want:  warned(noRecord, 1),
 		},
 		{
-			name:  "error - a declared entity with no table file",
-			setup: func(_ *testing.T, fsys fstest.MapFS) { delete(fsys, "tables/synthetic-workshop/batchs.jsonl") },
-			want:  append(warned(noTable, 1), warned("claims about no cell of its result are not loaded: route 7", 7)...),
+			name: "error - one of the declared entities has no table file",
+			setup: func(_ *testing.T, fsys fstest.MapFS) {
+				addVisits(fsys)
+				delete(fsys, visits)
+			},
+			want: warned(noTable, 1),
 		},
 		{
 			name: "error - columns the entity does not declare",

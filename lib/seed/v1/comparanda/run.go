@@ -23,6 +23,7 @@ import (
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/text/unicode/norm"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // engineName is the engine whose run folders this reads.
@@ -298,7 +299,8 @@ func PaperIDs(fsys fs.FS) ([]string, error) {
 
 // listPapers are the papers the manifest lists, then any others tablesDir
 // holds tables for, and which of them it holds tables for. A paper the run
-// extracted whose tables are gone is an error: it would be recorded as failed.
+// extracted whose tables are gone is an error, as is one that failed and has
+// tables: either would be recorded as the other.
 func listPapers(fsys fs.FS, m *manifest, tablesDir string) ([]string, map[string]bool, error) {
 	extracted := map[string]bool{}
 	if entries, err := fs.ReadDir(fsys, tablesDir); err == nil {
@@ -312,6 +314,13 @@ func listPapers(fsys fs.FS, m *manifest, tablesDir string) ([]string, map[string
 		_, failed := m.FailedPapers[paper]
 		if m.PapersStatus[paper]["extract"] == "passed" && !failed && !extracted[paper] {
 			return nil, nil, fmt.Errorf("the run extracted %q, and %s holds no tables of it", paper, tablesDir)
+		}
+	}
+	for _, paper := range sortedKeys(extracted) {
+		_, failed := m.FailedPapers[paper]
+		status := m.PapersStatus[paper]["extract"]
+		if failed || status != nil && status != "passed" {
+			return nil, nil, fmt.Errorf("the run failed to extract %q, and %s holds tables of it", paper, tablesDir)
 		}
 	}
 	listed := slices.Clone(m.Papers)
@@ -501,7 +510,22 @@ func (p *Plan) readPaper(fsys fs.FS, dir, pdir, paper, paperID string, current *
 	if err != nil {
 		return nil, err
 	}
-	warn(&p.Warnings, paper, "evidence passages hold a NUL character, which the API's store cannot hold; each is written as U+FFFD", replaceNUL(res.GetEvidence()))
+	passages, cells := 0, 0
+	for _, e := range res.GetEvidence() {
+		if replaceNUL(e.ProtoReflect()) {
+			passages++
+		}
+	}
+	for _, row := range res.GetRows() {
+		for _, cell := range row.GetCells() {
+			if replaceNUL(cell.ProtoReflect()) {
+				cells++
+			}
+		}
+	}
+	const nul = " hold a NUL character, which the API's store cannot hold; each is written as U+FFFD"
+	warn(&p.Warnings, paper, "evidence passages"+nul, passages)
+	warn(&p.Warnings, paper, "cells"+nul, cells)
 	if trace == nil {
 		lost.noAtom = 0 // the missing record is the loss
 		warn(&p.Warnings, paper, "the paper has no formal record, so its cells cite no atom and it has no review items", 1)
@@ -528,10 +552,34 @@ const (
 	runMaxBody    = 1 << 20
 )
 
+// idPlace is as long as any id the API gives, and stands for each a request
+// will carry when a body is measured: Read may run before the ids are known.
+var idPlace = strings.Repeat("x", 64)
+
+// withIDs is a copy of the request b with idPlace for each id the API gives.
+func withIDs(b proto.Message) proto.Message {
+	b = proto.Clone(b)
+	switch b := b.(type) {
+	case *v1.RunCreateRequest:
+		b.TopicId = idPlace
+		for _, p := range b.Papers {
+			p.PaperId, p.PublicationFileId = idPlace, idPlace
+		}
+	case *v1.VocabularyCreateRequest:
+		b.TopicId, b.RunId = idPlace, idPlace
+	case *v1.ResultCreateRequest:
+		b.TopicId, b.RunId, b.PaperId = idPlace, idPlace, idPlace
+	case *v1.ReviewSetCreateRequest:
+		b.TopicId, b.RunId, b.PaperId = idPlace, idPlace, idPlace
+	}
+	return b
+}
+
 // whole is an error for a plan the server would refuse only at its end, once
 // records it cannot take back are written: a vocabulary a frame names and the
-// plan lacks, which makes the run-wide set incomplete, a row or an item that
-// parentsHeld or coversHeld refuses, or a body over its cap.
+// plan lacks, which makes the run-wide set incomplete, a row, a value or an
+// item that parentsHeld, valuesHeld or coversHeld refuses, or a body over its
+// cap once its ids are filled in.
 func (p *Plan) whole() error {
 	held := map[string]bool{}
 	for _, v := range p.Vocabularies {
@@ -549,6 +597,9 @@ func (p *Plan) whole() error {
 	if err := p.parentsHeld(); err != nil {
 		return err
 	}
+	if err := p.valuesHeld(); err != nil {
+		return err
+	}
 	if err := p.coversHeld(); err != nil {
 		return err
 	}
@@ -561,7 +612,7 @@ func (p *Plan) whole() error {
 	}
 	var over []string
 	check := func(b proto.Message, limit int) error {
-		doc, err := contract.Marshal(b)
+		doc, err := contract.Marshal(withIDs(b))
 		if err != nil {
 			return err
 		}
@@ -608,6 +659,38 @@ func (p *Plan) parentsHeld() error {
 	return nil
 }
 
+// valuesHeld is an error for a row key the run holds twice, in one result or
+// two, and for a missing value whose reason its field does not give.
+func (p *Plan) valuesHeld() error {
+	type field struct{ version, entity, name string }
+	reasons := map[field][]string{}
+	for _, f := range p.Run.GetFrames() {
+		for _, e := range f.GetEntities() {
+			for _, d := range e.GetFields() {
+				reasons[field{f.GetVersion(), e.GetName(), d.GetName()}] = d.GetMissingReasons()
+			}
+		}
+	}
+	seen := map[string]bool{}
+	for _, r := range p.Papers {
+		for _, row := range r.Result.GetRows() {
+			if seen[row.GetKey()] {
+				return fmt.Errorf("the run holds row %q twice", row.GetKey())
+			}
+			seen[row.GetKey()] = true
+			for _, cell := range row.GetCells() {
+				given := reasons[field{r.Result.GetSchemaVersion(), row.GetEntity(), cell.GetField()}]
+				for _, v := range cell.GetValues() {
+					if v.GetKind() == v1.Value_Missing && (v.GetMissing() == "" || !slices.Contains(given, v.GetMissing())) {
+						return fmt.Errorf("row %q gives %q as missing for the reason %q, not one of its field's %q", row.GetKey(), cell.GetField(), v.GetMissing(), given)
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // coversHeld is an error for a review item covering a row its paper's result,
 // or for the run-wide set any result, does not hold, or a field the row's
 // entity does not declare.
@@ -647,19 +730,31 @@ func (p *Plan) coversHeld() error {
 	return check(p.RunWide, all)
 }
 
-// replaceNUL writes each NUL character of the evidence's text as U+FFFD, as
-// a Postgres jsonb string cannot hold one, and is how many passages held one.
-func replaceNUL(evidence []*v1.ResultEvidence) int {
-	n := 0
-	for _, e := range evidence {
-		if strings.ContainsRune(e.GetText(), 0) || strings.ContainsRune(e.GetAt(), 0) || strings.ContainsRune(e.GetRef(), 0) {
-			n++
-			e.Text = strings.ReplaceAll(e.GetText(), "\x00", "\uFFFD")
-			e.At = strings.ReplaceAll(e.GetAt(), "\x00", "\uFFFD")
-			e.Ref = strings.ReplaceAll(e.GetRef(), "\x00", "\uFFFD")
+// replaceNUL writes each NUL character of m's strings as U+FFFD, as a
+// Postgres jsonb string cannot hold one, and is whether m held one.
+func replaceNUL(m protoreflect.Message) bool {
+	held := false
+	clean := func(fd protoreflect.FieldDescriptor, v protoreflect.Value) protoreflect.Value {
+		switch {
+		case fd.Message() != nil:
+			held = replaceNUL(v.Message()) || held
+		case fd.Kind() == protoreflect.StringKind && strings.ContainsRune(v.String(), 0):
+			held = true
+			return protoreflect.ValueOfString(strings.ReplaceAll(v.String(), "\x00", "\uFFFD"))
 		}
+		return v
 	}
-	return n
+	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		if !fd.IsList() {
+			m.Set(fd, clean(fd, v))
+			return true
+		}
+		for i := range v.List().Len() {
+			v.List().Set(i, clean(fd, v.List().Get(i)))
+		}
+		return true
+	})
+	return held
 }
 
 // chooseState is the folder holding the run's final state and its schema

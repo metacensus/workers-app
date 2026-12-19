@@ -675,15 +675,40 @@ func TestHTTPClient_RateLimitedPastDeadline(t *testing.T) {
 	}
 }
 
-// TestHTTPClient_OversizedResponse: a response over the cap is named, and not
-// retried as a decoding failure would be.
+// TestHTTPClient_OversizedResponse: a response over its call's cap is named,
+// and not retried as a decoding failure would be.
 func TestHTTPClient_OversizedResponse(t *testing.T) {
-	srv, _ := newTestServer(t, http.StatusOK, strings.Repeat(" ", maxResponseBody+1))
-	c, err := NewHTTPClient(srv.URL, nil)
-	if err != nil {
-		t.Fatal(err)
+	login := func(c *HTTPClient) error {
+		_, err := c.Login(context.Background(), &v1.LoginRequest{})
+		return err
 	}
-	if _, err := c.Login(context.Background(), &v1.LoginRequest{}); !errors.Is(err, ErrInvalid) {
-		t.Errorf("err = %v, want ErrInvalid", err)
+	sets := func(paperID string) func(*HTTPClient) error {
+		return func(c *HTTPClient) error {
+			_, err := c.ListReviewSets(context.Background(), testToken, &v1.ReviewSetListRequest{TopicId: "t", RunId: "r", PaperId: paperID})
+			return err
+		}
+	}
+	tests := []struct {
+		name  string
+		size  int
+		call  func(*HTTPClient) error
+		fails bool
+	}{
+		{name: "error - over the cap", size: maxResponseBody + 1, call: login, fails: true},
+		{name: "error - one paper's review sets over the cap", size: maxResponseBody + 1, call: sets("p"), fails: true},
+		{name: "success - a run's review sets over the cap of other calls", size: maxResponseBody + 1, call: sets("")},
+		{name: "error - a run's review sets over their own", size: maxReviewSetsBody + 1, call: sets(""), fails: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, _ := newTestServer(t, http.StatusOK, "{}"+strings.Repeat(" ", tt.size-2))
+			c, err := NewHTTPClient(srv.URL, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.call(c); errors.Is(err, ErrInvalid) != tt.fails || !tt.fails && err != nil {
+				t.Errorf("err = %v, want ErrInvalid: %v", err, tt.fails)
+			}
+		})
 	}
 }

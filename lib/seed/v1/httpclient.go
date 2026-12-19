@@ -24,8 +24,11 @@ const (
 	defaultTimeout = 2 * time.Minute
 	// maxErrorBody is how much of an error response an APIError keeps.
 	maxErrorBody = 512
-	// maxResponseBody caps a successful response read into memory.
-	maxResponseBody = 32 << 20
+	// maxResponseBody caps a successful response read into memory, and
+	// maxReviewSetsBody one listing every review set of a run: sixteen at the
+	// API's 8 MiB cap on each, and a bound on the memory a reload takes.
+	maxResponseBody   = 32 << 20
+	maxReviewSetsBody = 128 << 20
 	// maxRateLimitWaits is how many times a call waits out a 429 before it
 	// returns it, and maxRetryAfter the longest wait it takes on: a longer
 	// Retry-After, or one the context's deadline cannot hold, is returned to
@@ -313,15 +316,19 @@ func (c *HTTPClient) send(ctx context.Context, rpc, token string, req, resp prot
 		secs, _ := strconv.Atoi(strings.TrimSpace(httpResp.Header.Get("Retry-After")))
 		return &APIError{RPC: rpc, Status: httpResp.StatusCode, Body: string(b), RetryAfter: time.Duration(max(secs, 0)) * time.Second}
 	}
-	b, err := io.ReadAll(io.LimitReader(httpResp.Body, maxResponseBody+1))
+	limit := maxResponseBody
+	if r, ok := req.(*v1.ReviewSetListRequest); ok && r.GetPaperId() == "" {
+		limit = maxReviewSetsBody
+	}
+	b, err := io.ReadAll(io.LimitReader(httpResp.Body, int64(limit)+1))
 	if err != nil {
 		if ctx.Err() != nil {
 			return fmt.Errorf("seed: %s: %w", rpc, ctx.Err())
 		}
 		return fmt.Errorf("%w: %s: read response: %w", ErrUnavailable, rpc, err)
 	}
-	if len(b) > maxResponseBody {
-		return fmt.Errorf("%w: %s: response is over %d bytes", ErrInvalid, rpc, maxResponseBody)
+	if len(b) > limit {
+		return fmt.Errorf("%w: %s: response is over %d bytes", ErrInvalid, rpc, limit)
 	}
 	if err := responseOptions.Unmarshal(b, resp); err != nil {
 		return fmt.Errorf("seed: %s: decode response: %w", rpc, err)

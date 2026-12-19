@@ -35,11 +35,11 @@ const (
 )
 
 // resWarnings are what the load of resZip reports: renaming the paper leaves
-// the sidecar's legacy ids of six value items unlike what the loader rebuilds.
+// the sidecar's legacy ids of three value items unlike what the loader rebuilds.
 var resWarnings = []*pb.Warning{{
 	Key:   resRun + "/" + resPaper,
 	What:  "review items have no engine id this loader can rebuild, and are keyed by their legacy id",
-	Count: 6,
+	Count: 3,
 }}
 
 // resZip is an archive of one run, the synthetic run with its paper renamed

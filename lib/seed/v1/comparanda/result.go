@@ -67,14 +67,19 @@ func readResult(fsys fs.FS, pdir, paper, paperID string, l *loaded, trace map[st
 	readings := mapOf(trace["readings"])
 
 	var rows []*row
+	noFile := map[string]bool{} // entities with no table file
 	for _, e := range l.file.Entities {
 		lines, err := readJSONL(fsys, path.Join(pdir, e.table()+".jsonl"))
 		if errors.Is(err, fs.ErrNotExist) {
 			lost.noTable++
+			noFile[e.Name] = true
 			continue
 		}
 		if err != nil {
 			return nil, nil, nil, err
+		}
+		if len(lines) > 0 && noFile[e.Parent] {
+			return nil, nil, nil, fmt.Errorf("%s holds rows of %q and no table file of its parent %q", pdir, e.Name, e.Parent)
 		}
 		for _, values := range lines {
 			for _, c := range e.undeclared(values) {
@@ -136,6 +141,9 @@ func readResult(fsys fs.FS, pdir, paper, paperID string, l *loaded, trace map[st
 			rows = append(rows, r)
 			res.Rows = append(res.Rows, out)
 		}
+	}
+	if lost.noTable == len(l.file.Entities) {
+		return nil, nil, nil, fmt.Errorf("%s holds no table file of any entity the schema declares", pdir)
 	}
 	for _, key := range sortedKeys(evidence) {
 		res.Evidence = append(res.Evidence, evidence[key])
