@@ -135,14 +135,14 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 			claims = append([]any{claim}, claims...)
 		}
 		claimed := map[string]bool{}
-		for _, c := range claims {
-			id := canonical(c)
+		for _, claim := range claims {
+			id := canonical(claim)
 			if claimed[id] {
 				continue
 			}
 			claimed[id] = true
-			if claim := strs(c); len(claim) == 2 && declared[claim[0]][claim[1]] {
-				cells = append(cells, [2]string{claim[0], claim[1]})
+			if cell := strs(claim); len(cell) == 2 && declared[cell[0]][cell[1]] {
+				cells = append(cells, [2]string{cell[0], cell[1]})
 			} else {
 				elsewhere[conflictKind]++
 			}
@@ -448,7 +448,6 @@ func readReviewLog(fsys fs.FS, dir string) (reviewLog, error) {
 		}
 		return gone
 	})
-	// A request is known by its branch and id.
 	request := func(rec map[string]any) [2]string { return [2]string{str(rec["branch"]), str(rec["request_id"])} }
 	explained := map[[2]string]bool{} // requests whose failure another line explains
 	for _, rec := range lines {

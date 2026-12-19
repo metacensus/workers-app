@@ -490,8 +490,18 @@ func Read(fsys fs.FS, topicID string, papers map[string]string) (*Plan, error) {
 		}
 		warn(&p.Warnings, paper, "review items cite evidence the result does not hold, and drop those citations", dropped)
 		p.Papers[i].ReviewSet = &v1.ReviewSetCreateRequest{TopicId: topicID, PaperId: papers[paper], ReviewItems: items}
+
+		var cells []*v1.ResultCell
+		for _, row := range p.Papers[i].Result.GetRows() {
+			cells = append(cells, row.GetCells()...)
+		}
+		replaceNULs(&p.Warnings, paper, "evidence passages", p.Papers[i].Result.GetEvidence())
+		replaceNULs(&p.Warnings, paper, "cells", cells)
+		replaceNULs(&p.Warnings, paper, "review items", items)
 	}
 	p.RunWide = &v1.ReviewSetCreateRequest{TopicId: topicID, ReviewItems: rs.itemsOf("")}
+	replaceNULs(&p.Warnings, "", "review items", p.RunWide.GetReviewItems())
+	replaceNULs(&p.Warnings, "", "vocabularies", p.Vocabularies)
 	p.Warnings = append(p.Warnings, rs.warnings...)
 	return p, p.whole()
 }
@@ -510,22 +520,6 @@ func (p *Plan) readPaper(fsys fs.FS, dir, pdir, paper, paperID string, current *
 	if err != nil {
 		return nil, err
 	}
-	passages, cells := 0, 0
-	for _, e := range res.GetEvidence() {
-		if replaceNUL(e.ProtoReflect()) {
-			passages++
-		}
-	}
-	for _, row := range res.GetRows() {
-		for _, cell := range row.GetCells() {
-			if replaceNUL(cell.ProtoReflect()) {
-				cells++
-			}
-		}
-	}
-	const nul = " hold a NUL character, which the API's store cannot hold; each is written as U+FFFD"
-	warn(&p.Warnings, paper, "evidence passages"+nul, passages)
-	warn(&p.Warnings, paper, "cells"+nul, cells)
 	if trace == nil {
 		lost.noAtom = 0 // the missing record is the loss
 		warn(&p.Warnings, paper, "the paper has no formal record, so its cells cite no atom and it has no review items", 1)
@@ -553,10 +547,10 @@ const (
 )
 
 // idPlace is as long as any id the API gives, and stands for each a request
-// will carry when a body is measured: Read may run before the ids are known.
+// may carry when a body is measured: Read may run before the ids are known, or
+// whether the load names files.
 var idPlace = strings.Repeat("x", 64)
 
-// withIDs is a copy of the request b with idPlace for each id the API gives.
 func withIDs(b proto.Message) proto.Message {
 	b = proto.Clone(b)
 	switch b := b.(type) {
@@ -728,6 +722,18 @@ func (p *Plan) coversHeld() error {
 		}
 	}
 	return check(p.RunWide, all)
+}
+
+// replaceNULs replaces the NUL characters of each of ms, which are what, and
+// warns of how many held one.
+func replaceNULs[M proto.Message](ws *[]Warning, paper, what string, ms []M) {
+	n := 0
+	for _, m := range ms {
+		if replaceNUL(m.ProtoReflect()) {
+			n++
+		}
+	}
+	warn(ws, paper, what+" hold a NUL character, which the API's store cannot hold; each is written as U+FFFD", n)
 }
 
 // replaceNUL writes each NUL character of m's strings as U+FFFD, as a

@@ -67,7 +67,7 @@ func readResult(fsys fs.FS, pdir, paper, paperID string, l *loaded, trace map[st
 	readings := mapOf(trace["readings"])
 
 	var rows []*row
-	noFile := map[string]bool{} // entities with no table file
+	noFile := map[string]bool{}
 	for _, e := range l.file.Entities {
 		lines, err := readJSONL(fsys, path.Join(pdir, e.table()+".jsonl"))
 		if errors.Is(err, fs.ErrNotExist) {

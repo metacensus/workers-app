@@ -28,7 +28,7 @@ const (
 	// maxReviewSetsBody one listing every review set of a run: sixteen at the
 	// API's 8 MiB cap on each, and a bound on the memory a reload takes.
 	maxResponseBody   = 32 << 20
-	maxReviewSetsBody = 128 << 20
+	maxReviewSetsBody = 16 * 8 << 20
 	// maxRateLimitWaits is how many times a call waits out a 429 before it
 	// returns it, and maxRetryAfter the longest wait it takes on: a longer
 	// Retry-After, or one the context's deadline cannot hold, is returned to

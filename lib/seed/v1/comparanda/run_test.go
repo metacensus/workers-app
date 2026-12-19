@@ -188,8 +188,8 @@ func exported(t *testing.T) fs.FS {
 		t.Fatal(err)
 	}
 	for name, content := range map[string]string{
-		"manifest.json":                             string(manifest),
-		"formal-replay.json":                        `{}`,
+		"manifest.json":      string(manifest),
+		"formal-replay.json": `{}`,
 		"extractions/synthetic-workshop/extract.py": "\n",
 		"extractions/synthetic-workshop/check.json": `{"ok": true}`,
 		"judge/synthetic-workshop.jsonl":            "",
@@ -472,6 +472,13 @@ func TestPlan_WholeCoversAndParents(t *testing.T) {
 			wantErr: "covers a row or field",
 		},
 		{
+			name: "error - a row another paper's result holds",
+			mutate: func(p *Plan) {
+				p.Papers = append(p.Papers, PaperRecords{Result: proto.Clone(p.Papers[0].Result).(*v1.ResultCreateRequest), ReviewSet: &v1.ReviewSetCreateRequest{}})
+			},
+			wantErr: "twice",
+		},
+		{
 			name:   "success - a child of its entity's parent",
 			mutate: withVisits(&v1.ResultRow{Entity: "visit", Key: "v1", ParentKey: rowKey}),
 		},
@@ -644,17 +651,54 @@ func TestRead_RefusesWhatTheAPIWouldRefuseLate(t *testing.T) {
 	}
 }
 
-func TestRead_ACellsNULIsReplacedAndCounted(t *testing.T) {
-	fsys := exported(t)
-	editJSON(t, fsys, table, func(row map[string]any) { row["sampling_note"] = "a\x00b\x00" })
-	p := read(t, fsys)
-	for _, cell := range p.Papers[0].Result.GetRows()[0].GetCells() {
-		if cell.GetField() == "sampling_note" && cell.GetValues()[0].GetText() != "a\uFFFDb\uFFFD" {
-			t.Errorf("the cell holds %q", cell.GetValues()[0].GetText())
-		}
+func TestRead_NULsAreReplacedAndCounted(t *testing.T) {
+	const what = " hold a NUL character, which the API's store cannot hold; each is written as U+FFFD"
+	const note = `{"kind": "low_confidence", "note": "x"}` + "\n"
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, fsys fstest.MapFS)
+		want  []Warning
+	}{
+		{name: "success - none", setup: func(*testing.T, fstest.MapFS) {}},
+		{
+			name: "error - in two values, one of them also a term's printed label",
+			setup: func(t *testing.T, fsys fstest.MapFS) {
+				editJSON(t, fsys, table, func(row map[string]any) { row["sampling_note"], row["printed_material"] = "a\x00b\x00", "\x00" })
+			},
+			want: warned("cells"+what, 3),
+		},
+		{
+			name: "error - in a passage's place, which its review item's summary names",
+			setup: func(t *testing.T, fsys fstest.MapFS) {
+				editJSON(t, fsys, sidecar, func(trace map[string]any) { mapOf(mapOf(trace["atoms"])["label"])["at"] = "row\x001" })
+			},
+			want: append(warned("evidence passages"+what, 1), warned("review items"+what, 1)...),
+		},
+		{
+			name: "error - in a vocabulary",
+			setup: func(_ *testing.T, fsys fstest.MapFS) {
+				const store = "schema/s001/vocab/material.yaml"
+				fsys[store] = &fstest.MapFile{Data: []byte(strings.Replace(string(fsys[store].Data), "label: ", "label: \"a\\0b\" # ", 1))}
+			},
+			want: []Warning{{What: "vocabularies" + what, Count: 1}},
+		},
 	}
-	if diff := cmp.Diff(warned("cells hold a NUL character, which the API's store cannot hold; each is written as U+FFFD", 1), p.Warnings); diff != "" {
-		t.Errorf("warnings (-want +got):\n%s", diff)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fsys := exported(t).(fstest.MapFS)
+			fsys["logs/review.jsonl"] = &fstest.MapFile{Data: []byte(note)}
+			tt.setup(t, fsys)
+			p := read(t, fsys)
+			if diff := cmp.Diff(tt.want, p.Warnings); diff != "" {
+				t.Errorf("warnings (-want +got):\n%s", diff)
+			}
+			requests := []proto.Message{p.Run, p.Papers[0].Result, p.Papers[0].ReviewSet, p.RunWide, p.Vocabularies[0]}
+			for _, m := range requests {
+				if replaceNUL(m.ProtoReflect()) {
+					t.Errorf("the plan's %s holds a NUL", m.ProtoReflect().Descriptor().Name())
+				}
+			}
+		})
 	}
 }
 
@@ -679,6 +723,15 @@ func TestPlan_WholeMeasuresABodyWithItsIDs(t *testing.T) {
 		{
 			name: "the run", limit: runMaxBody,
 			body: func(p *Plan) proto.Message { return p.Run },
+			pad:  func(p *Plan, s string) { p.Run.Engine.Version += s },
+			fill: func(p *Plan) { p.Run.Papers[0].PublicationFileId = "file:" + uuid },
+		},
+		{
+			name: "the run, for its papers' file ids alone", limit: runMaxBody,
+			body: func(p *Plan) proto.Message {
+				p.Run.TopicId, p.Run.Papers[0].PaperId = idPlace, idPlace
+				return p.Run
+			},
 			pad:  func(p *Plan, s string) { p.Run.Engine.Version += s },
 			fill: func(p *Plan) { p.Run.Papers[0].PublicationFileId = "file:" + uuid },
 		},
@@ -855,6 +908,16 @@ func TestRead_AConflictWithNoMandatoryItemLoadsAsAnItem(t *testing.T) {
 			want: []*v1.ReviewItem{{Key: canonical([]any{"conflict", "a", []any{"route:a"}}), Kind: "conflict", Tier: "minor",
 				Summary: "a conflict", Covers: covers("material", "sampling_note")}},
 			warnings: warned("claims about no cell of its result are not loaded: a 2", 2),
+		},
+		{
+			name: "success - a conflict with no claim covers what it bears on, and loses none",
+			conflicts: []any{func() any {
+				c := bareConflict(rebuilt, "minor", nil)
+				c["claim_id"], c["witness_claim_ids"] = nil, []any{cell}
+				return c
+			}()},
+			want: []*v1.ReviewItem{{Key: canonical([]any{"conflict", "a", []any{"route:a"}}), Kind: "conflict", Tier: "minor",
+				Summary: "a conflict", Covers: covers("material")}},
 		},
 		{
 			name:      "success - the conflict that makes a shared item mandatory settles its tier, before",
@@ -1165,7 +1228,7 @@ func TestRead_ReviewLog(t *testing.T) {
 {"kind": "relabel_flag", "note": "d"}`,
 			run: []string{"b", "c", "d"}, want: []Warning{{What: "log lines are not loaded: curator_failed", Count: 1}}},
 		{name: "success - another step's line of the request, or another branch's, does not say why it failed", events: start,
-			log: `{"kind": "oversize_request", "step": "other", "request_id": "r1", "note": "a"}
+			log: `{"kind": "oversize_request", "step": "other", "branch": "curator-on", "resume": 2, "request_id": "r1", "note": "a"}
 {"kind": "curator_failed", "branch": "curator-on", "resume": 2, "request_id": "r1", "note": "b"}
 {"kind": "apply_conflict", "request_id": "r2", "note": "c"}
 {"kind": "curator_failed", "branch": "curator-on", "resume": 2, "request_id": "r2", "note": "d"}`,
