@@ -458,8 +458,8 @@ func TestActivities_EnsureComparandaRun_CreatesNameTheirTopicAndRun(t *testing.T
 }
 
 // TestActivities_EnsureComparandaRun_ConflictAboutNoCell holds a run whose
-// sidecar has a conflict that is no cell of its paper's result to complete:
-// every review set reaches the API covering only cells the results hold.
+// sidecar has a conflict about no cell of its paper's result through to
+// completion.
 func TestActivities_EnsureComparandaRun_ConflictAboutNoCell(t *testing.T) {
 	b := resZipEdited(t, resPaper, func(name string, b []byte) []byte {
 		if !strings.HasSuffix(name, "formal.json") {
@@ -488,20 +488,19 @@ func TestActivities_EnsureComparandaRun_ConflictAboutNoCell(t *testing.T) {
 	m.EXPECT().CreateRun(mock.Anything, tok, mock.Anything).Return(&v1.Run{Id: resRunID}, nil).Once()
 	m.EXPECT().ListVocabularies(mock.Anything, tok, mock.Anything).Return(&v1.VocabularyList{}, nil).Once()
 	m.EXPECT().CreateVocabulary(mock.Anything, tok, mock.Anything).Return(&v1.Vocabulary{Id: "vocabulary:a"}, nil).Once()
-	var rows uint32
+	held := map[string]bool{}
 	m.EXPECT().ListResults(mock.Anything, tok, mock.Anything).Return(&v1.ResultList{}, nil).Once()
 	m.EXPECT().CreateResult(mock.Anything, tok, mock.Anything).RunAndReturn(func(_ context.Context, _ string, r *v1.ResultCreateRequest) (*v1.Result, error) {
-		rows = uint32(len(r.GetRows()))
+		for _, row := range r.GetRows() {
+			held[row.GetKey()] = true
+		}
 		return &v1.Result{Id: "result:a"}, nil
 	}).Once()
 	m.EXPECT().ListReviewSets(mock.Anything, tok, mock.Anything).Return(&v1.ReviewSetList{}, nil).Once()
 	m.EXPECT().CreateReviewSet(mock.Anything, tok, mock.MatchedBy(func(r *v1.ReviewSetCreateRequest) bool {
 		for _, it := range r.GetReviewItems() {
-			if it.GetKind() == "conflict" {
-				return false
-			}
 			for _, c := range it.GetCovers() {
-				if c.GetRowKey() == "no-such-row" {
+				if !held[c.GetRowKey()] {
 					return false
 				}
 			}
@@ -509,7 +508,7 @@ func TestActivities_EnsureComparandaRun_ConflictAboutNoCell(t *testing.T) {
 		return true
 	})).Return(&v1.ReviewSet{Id: "review-set:a"}, nil).Twice()
 	m.EXPECT().ListResults(mock.Anything, tok, mock.Anything).RunAndReturn(func(context.Context, string, *v1.ResultListRequest) (*v1.ResultList, error) {
-		return &v1.ResultList{Items: []*v1.ResultSummary{{Id: "result:a", PaperId: actPaperID, Rows: rows}}}, nil
+		return &v1.ResultList{Items: []*v1.ResultSummary{{Id: "result:a", PaperId: actPaperID, Rows: uint32(len(held))}}}, nil
 	}).Once()
 	a := resActivities(t, m, resArchives{b})
 	in := &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID}

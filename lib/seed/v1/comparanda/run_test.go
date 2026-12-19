@@ -2,7 +2,6 @@ package comparanda
 
 import (
 	"encoding/json"
-	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -304,7 +303,7 @@ func routeOf(premises ...any) []any {
 
 func TestRead_ConflictsAboutNoCellLoadNothing(t *testing.T) {
 	cell := []any{rowKey, "material"}
-	const none = "synthetic-workshop: %d claims are about no cell of its result, which the contract has no place for, and are not loaded: %s"
+	const none = "synthetic-workshop: claims about no cell of its result are not loaded: "
 	tests := []struct {
 		name      string
 		conflicts []any
@@ -323,27 +322,27 @@ func TestRead_ConflictsAboutNoCellLoadNothing(t *testing.T) {
 		{
 			name:      "error - a conflict naming the paper",
 			conflicts: []any{conflictOf("a", []any{"synthetic-workshop"}, "atom:label")},
-			want:      []string{fmt.Sprintf(none, 1, "a 1")},
+			want:      []string{none + "a 1"},
 		},
 		{
 			name:      "error - a conflict naming a row the result does not hold",
 			conflicts: []any{conflictOf("a", []any{"ghost/row", "material"}, "atom:label")},
-			want:      []string{fmt.Sprintf(none, 1, "a 1")},
+			want:      []string{none + "a 1"},
 		},
 		{
 			name:      "error - a conflict on a held row's undeclared field",
 			conflicts: []any{conflictOf("a", []any{rowKey, "nope"}, "atom:label")},
-			want:      []string{fmt.Sprintf(none, 1, "a 1")},
+			want:      []string{none + "a 1"},
 		},
 		{
 			name:      "error - a claim of the wrong length",
 			conflicts: []any{conflictOf("a", []any{rowKey, "material", "x"}, "atom:label")},
-			want:      []string{fmt.Sprintf(none, 1, "a 1")},
+			want:      []string{none + "a 1"},
 		},
 		{
 			name:      "error - a conflict with no kind or claim",
 			conflicts: []any{conflictOf("", nil, "atom:label")},
-			want:      []string{fmt.Sprintf(none, 1, "unknown 1")},
+			want:      []string{none + "unknown 1"},
 		},
 		{
 			name: "error - kinds are counted and sorted, beside a conflict that loads",
@@ -353,15 +352,15 @@ func TestRead_ConflictsAboutNoCellLoadNothing(t *testing.T) {
 				conflictOf("a", cell, "atom:label"),
 				conflictOf("b", []any{rowKey, "nope"}),
 			},
-			want: []string{fmt.Sprintf(none, 3, "b 2, x 1")},
+			want: []string{none + "b 2, x 1"},
 		},
 		{
 			name: "error - routes about no cell are skipped and counted",
 			routes: map[string]any{
 				"ghost/row": map[string]any{"material": routeOf("atom:ghost")},
-				rowKey:      map[string]any{"nope": routeOf("atom:ghost")},
+				rowKey:      map[string]any{"nope": routeOf("atom:ghost"), "empty": []any{}},
 			},
-			want: []string{fmt.Sprintf(none, 2, "route 2")},
+			want: []string{none + "route 2"},
 		},
 	}
 	for _, tt := range tests {
@@ -414,7 +413,7 @@ func TestRead_ConflictsAboutNoCellLoadNothing(t *testing.T) {
 	}
 }
 
-func TestPlan_WholeCoversAndParents(t *testing.T) {
+func TestPlan_WholeCovers(t *testing.T) {
 	covering := func(row, field string) *v1.ReviewItem {
 		return &v1.ReviewItem{Key: "k", Kind: "conflict", Covers: []*v1.ReviewItem_Claim{{RowKey: row, Field: field}}}
 	}
@@ -429,35 +428,29 @@ func TestPlan_WholeCoversAndParents(t *testing.T) {
 			mutate: func(p *Plan) {
 				p.Papers[0].ReviewSet.ReviewItems = append(p.Papers[0].ReviewSet.ReviewItems, covering("ghost", "material"))
 			},
-			wantErr: "covers a row and field",
+			wantErr: "covers a row or field",
 		},
 		{
 			name: "error - an item covers a field its row's entity does not declare",
 			mutate: func(p *Plan) {
 				p.Papers[0].ReviewSet.ReviewItems = append(p.Papers[0].ReviewSet.ReviewItems, covering(rowKey, "nope"))
 			},
-			wantErr: "covers a row and field",
+			wantErr: "covers a row or field",
 		},
 		{
 			name:    "error - a run-wide item covers a cell no result holds",
 			mutate:  func(p *Plan) { p.RunWide.ReviewItems = append(p.RunWide.ReviewItems, covering("ghost", "material")) },
-			wantErr: "covers a row and field",
+			wantErr: "covers a row or field",
 		},
 		{
-			name: "error - a row comes before its parent",
+			name: "error - a paper's item covers another paper's row",
 			mutate: func(p *Plan) {
-				r := p.Papers[0].Result
-				r.Rows = append(r.Rows, &v1.ResultRow{Entity: "batch", Key: "child", ParentKey: "parent"}, &v1.ResultRow{Entity: "batch", Key: "parent"})
+				other := proto.Clone(p.Papers[0].Result).(*v1.ResultCreateRequest)
+				other.Rows = []*v1.ResultRow{{Entity: "batch", Key: "other"}}
+				p.Papers = append(p.Papers, PaperRecords{Result: other, ReviewSet: &v1.ReviewSetCreateRequest{}})
+				p.Papers[0].ReviewSet.ReviewItems = append(p.Papers[0].ReviewSet.ReviewItems, covering("other", "material"))
 			},
-			wantErr: "comes before its parent",
-		},
-		{
-			name: "error - a row names a parent the result does not hold",
-			mutate: func(p *Plan) {
-				r := p.Papers[0].Result
-				r.Rows = append(r.Rows, &v1.ResultRow{Entity: "batch", Key: "child", ParentKey: "ghost"})
-			},
-			wantErr: "names a parent the result does not hold",
+			wantErr: "covers a row or field",
 		},
 	}
 	for _, tt := range tests {

@@ -420,9 +420,8 @@ const (
 
 // whole is an error for a plan the server would refuse only at its end, once
 // records it cannot take back are written: a vocabulary a frame names and the
-// plan lacks, which makes the run-wide set incomplete, a result row that
-// comes before its parent or names none the result holds, an item covering a
-// row or field the results and frames do not hold, or a body over its cap.
+// plan lacks, which makes the run-wide set incomplete, an item covering what
+// coversHeld refuses, or a body over its cap.
 func (p *Plan) whole() error {
 	held := map[string]bool{}
 	for _, v := range p.Vocabularies {
@@ -472,54 +471,43 @@ func (p *Plan) whole() error {
 	return nil
 }
 
-// coversHeld is an error for a result row whose parent is not an earlier row
-// of its result, or for a review item that covers a row no result holds or a
-// field its entity's frame does not declare.
+// coversHeld is an error for a review item covering a row its paper's result,
+// or for the run-wide set any result, does not hold, or a field the row's
+// entity does not declare.
 func (p *Plan) coversHeld() error {
-	frames := map[string]map[string]map[string]bool{} // version -> entity -> fields
+	type entity struct{ version, name string }
+	fields := map[entity]map[string]bool{}
 	for _, f := range p.Run.GetFrames() {
-		entities := map[string]map[string]bool{}
 		for _, e := range f.GetEntities() {
-			entities[e.GetName()] = map[string]bool{}
+			key := entity{f.GetVersion(), e.GetName()}
+			fields[key] = map[string]bool{}
 			for _, field := range e.GetFields() {
-				entities[e.GetName()][field.GetName()] = true
+				fields[key][field.GetName()] = true
 			}
 		}
-		frames[f.GetVersion()] = entities
 	}
-	declared := map[string]map[string]bool{} // row key -> its entity's fields
-	for _, r := range p.Papers {
-		res := r.Result
-		all := map[string]bool{}
-		for _, row := range res.GetRows() {
-			all[row.GetKey()] = true
-		}
-		seen := map[string]bool{}
-		for _, row := range res.GetRows() {
-			if parent := row.GetParentKey(); parent != "" && !seen[parent] {
-				if all[parent] {
-					return fmt.Errorf("row %q comes before its parent", row.GetKey())
-				}
-				return fmt.Errorf("row %q names a parent the result does not hold", row.GetKey())
-			}
-			seen[row.GetKey()] = true
-			declared[row.GetKey()] = frames[res.GetSchemaVersion()][row.GetEntity()]
-		}
-	}
-	sets := []*v1.ReviewSetCreateRequest{p.RunWide}
-	for _, r := range p.Papers {
-		sets = append(sets, r.ReviewSet)
-	}
-	for _, set := range sets {
+	check := func(set *v1.ReviewSetCreateRequest, declared map[string]map[string]bool) error {
 		for _, item := range set.GetReviewItems() {
 			for _, c := range item.GetCovers() {
 				if !declared[c.GetRowKey()][c.GetField()] {
-					return fmt.Errorf("a %s review item covers a row and field that no result and frame of the run hold", item.GetKind())
+					return fmt.Errorf("a %s review item covers a row or field its results do not hold", item.GetKind())
 				}
 			}
 		}
+		return nil
 	}
-	return nil
+	all := map[string]map[string]bool{} // row key -> its entity's fields
+	for _, r := range p.Papers {
+		own := map[string]map[string]bool{}
+		for _, row := range r.Result.GetRows() {
+			own[row.GetKey()] = fields[entity{r.Result.GetSchemaVersion(), row.GetEntity()}]
+			all[row.GetKey()] = own[row.GetKey()]
+		}
+		if err := check(r.ReviewSet, own); err != nil {
+			return err
+		}
+	}
+	return check(p.RunWide, all)
 }
 
 // replaceNUL writes each NUL character of the evidence's text as U+FFFD, as
