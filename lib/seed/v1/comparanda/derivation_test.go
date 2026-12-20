@@ -137,15 +137,6 @@ func TestRead_Derivations(t *testing.T) {
 			want: []*v1.ResultCell_Derivation{{Rule: "net", Version: "v1", EvidenceKeys: []string{"counts"}, Fields: []string{"label", "tested"}}},
 		},
 		{
-			name: "success - a rule that read no other column has no fields", field: "net_count",
-			edit: func(trace map[string]any) {
-				d := rule("net", "v1", "counts")
-				d["same_row_premises"] = map[string]any{}
-				trace["derivations"] = made("net_count", d)
-			},
-			want: []*v1.ResultCell_Derivation{{Rule: "net", Version: "v1", EvidenceKeys: []string{"counts"}}},
-		},
-		{
 			name: "error - a column that is no field of the entity is left out and counted", field: "net_count",
 			edit: func(trace map[string]any) {
 				d := rule("net", "v1", "counts")

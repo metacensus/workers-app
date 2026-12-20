@@ -24,10 +24,9 @@ func ruleOf(trace map[string]any, part, rowKey, field string) map[string]any {
 // derivationsOf are the rules behind a row's field, citing only evidence the
 // result holds and naming only fields of the row's entity.
 func (l *paperLosses) derivationsOf(trace map[string]any, r *row, field string, evidence map[string]*v1.ResultEvidence) []*v1.ResultCell_Derivation {
-	rowKey := r.key
 	var out []*v1.ResultCell_Derivation
 	for _, part := range ruleParts {
-		d := ruleOf(trace, part, rowKey, field)
+		d := ruleOf(trace, part, r.key, field)
 		if d == nil {
 			continue
 		}
@@ -44,8 +43,7 @@ func (l *paperLosses) derivationsOf(trace map[string]any, r *row, field string, 
 	return out
 }
 
-// columnsOf are the columns a rule read besides its own, sorted by name:
-// the keys of its same-row premises that are fields of the entity.
+// columnsOf are the entity fields a rule read besides its own, sorted by name.
 func (l *paperLosses) columnsOf(e entityDef, premises map[string]any) []string {
 	var out []string
 	for _, name := range sortedKeys(premises) {

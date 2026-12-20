@@ -85,6 +85,60 @@ func pinned(pins []*v1.RunPin) (out []string) {
 	return out
 }
 
+// A loaded result holds what the API accepts: a rule names only fields of its
+// row's entity in the result's frame, a migration names a frame of the run, and
+// a migration's cell has no evidence of its own.
+func TestRead_ResultsPassTheAPIsRefusals(t *testing.T) {
+	fsys := exported(t)
+	editJSON(t, fsys, table, func(row map[string]any) {
+		mapOf(row["src"])["tested"] = map[string]any{"kind": "migration", "rule": 2, "version": "s001"}
+	})
+	editJSON(t, fsys, sidecar, func(trace map[string]any) {
+		mapOf(mapOf(mapOf(trace["derivations"])[rowKey])["net_count"])["same_row_premises"] = map[string]any{"tested": "3", "ghost": "1"}
+	})
+	p := read(t, fsys)
+
+	frames := map[string]*v1.RunFrame{}
+	for _, fr := range p.Run.GetFrames() {
+		frames[fr.GetVersion()] = fr
+	}
+	var fieldsSeen, migrationsSeen int
+	for _, paper := range p.Papers {
+		res := paper.Result
+		fields := map[string]map[string]bool{}
+		for _, e := range frames[res.GetSchemaVersion()].GetEntities() {
+			fields[e.GetName()] = map[string]bool{}
+			for _, f := range e.GetFields() {
+				fields[e.GetName()][f.GetName()] = true
+			}
+		}
+		for _, row := range res.GetRows() {
+			for _, cell := range row.GetCells() {
+				for _, d := range cell.GetDerivations() {
+					for _, f := range d.GetFields() {
+						fieldsSeen++
+						if !fields[row.GetEntity()][f] {
+							t.Errorf("%s.%s: rule %s names %q, which is no field of %s", row.GetKey(), cell.GetField(), d.GetRule(), f, row.GetEntity())
+						}
+					}
+				}
+				if m := cell.GetMigration(); m != nil {
+					migrationsSeen++
+					if frames[m.GetVersion()] == nil {
+						t.Errorf("%s.%s: migration to %q, which is no frame of the run", row.GetKey(), cell.GetField(), m.GetVersion())
+					}
+					if len(cell.GetEvidenceKeys()) > 0 {
+						t.Errorf("%s.%s: a migration beside evidence %v", row.GetKey(), cell.GetField(), cell.GetEvidenceKeys())
+					}
+				}
+			}
+		}
+	}
+	if fieldsSeen == 0 || migrationsSeen == 0 {
+		t.Errorf("the fixture exercised %d rule fields and %d migrations, want some of each", fieldsSeen, migrationsSeen)
+	}
+}
+
 func TestRead_MatchesTheContractExamples(t *testing.T) {
 	p := read(t, fixture)
 

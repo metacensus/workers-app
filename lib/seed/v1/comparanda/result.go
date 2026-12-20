@@ -130,7 +130,6 @@ func readResult(fsys fs.FS, pdir, paper, paperID string, l *loaded, frames []*v1
 				var cited []string
 				switch {
 				case str(source["kind"]) == "migration":
-					// The change set the value and the run records no passage for it.
 					if v := str(source["version"]); slices.ContainsFunc(frames, func(fr *v1.RunFrame) bool { return fr.GetVersion() == v }) {
 						cell.Migration = &v1.ResultCell_Migration{Version: v}
 					} else {
