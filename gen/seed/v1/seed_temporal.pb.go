@@ -3376,12 +3376,12 @@ type SeedActivities interface {
 	// warnings. When the input names a files archive, each of the run's papers
 	// must have its PDF there, or the run is Seed.Invalid before any write; after
 	// each paper it finds the publication's version of record, or creates it,
-	// and finds the version's file of those bytes, or uploads it signed; a run
+	// and finds the version's file of those bytes, or uploads it; a run
 	// it creates names each paper's file.
 	EnsureComparandaRun(ctx context.Context, req *EnsureComparandaRunInput) (*Loaded, error)
 
 	// EnsurePaper finds the paper by which the topic includes the publication,
-	// and creates it, signed by its author, only when there is none.
+	// and creates it, unsigned, only when there is none.
 	EnsurePaper(ctx context.Context, req *EnsurePaperInput) (*Ensured, error)
 
 	// EnsureProp lists the topic's props and matches type, description and the
@@ -3485,7 +3485,7 @@ func (f *EnsureComparandaRunFuture) Select(sel workflow.Selector, fn func(*Ensur
 // warnings. When the input names a files archive, each of the run's papers
 // must have its PDF there, or the run is Seed.Invalid before any write; after
 // each paper it finds the publication's version of record, or creates it,
-// and finds the version's file of those bytes, or uploads it signed; a run
+// and finds the version's file of those bytes, or uploads it; a run
 // it creates names each paper's file.
 func EnsureComparandaRun(ctx workflow.Context, req *EnsureComparandaRunInput, options ...*EnsureComparandaRunActivityOptions) (*Loaded, error) {
 	return EnsureComparandaRunAsync(ctx, req, options...).Get(ctx)
@@ -3511,7 +3511,7 @@ func EnsureComparandaRun(ctx workflow.Context, req *EnsureComparandaRunInput, op
 // warnings. When the input names a files archive, each of the run's papers
 // must have its PDF there, or the run is Seed.Invalid before any write; after
 // each paper it finds the publication's version of record, or creates it,
-// and finds the version's file of those bytes, or uploads it signed; a run
+// and finds the version's file of those bytes, or uploads it; a run
 // it creates names each paper's file.
 func EnsureComparandaRunAsync(ctx workflow.Context, req *EnsureComparandaRunInput, options ...*EnsureComparandaRunActivityOptions) *EnsureComparandaRunFuture {
 	var o *EnsureComparandaRunActivityOptions
@@ -3554,7 +3554,7 @@ func EnsureComparandaRunAsync(ctx workflow.Context, req *EnsureComparandaRunInpu
 // warnings. When the input names a files archive, each of the run's papers
 // must have its PDF there, or the run is Seed.Invalid before any write; after
 // each paper it finds the publication's version of record, or creates it,
-// and finds the version's file of those bytes, or uploads it signed; a run
+// and finds the version's file of those bytes, or uploads it; a run
 // it creates names each paper's file.
 func EnsureComparandaRunLocal(ctx workflow.Context, req *EnsureComparandaRunInput, options ...*EnsureComparandaRunLocalActivityOptions) (*Loaded, error) {
 	return EnsureComparandaRunLocalAsync(ctx, req, options...).Get(ctx)
@@ -3580,7 +3580,7 @@ func EnsureComparandaRunLocal(ctx workflow.Context, req *EnsureComparandaRunInpu
 // warnings. When the input names a files archive, each of the run's papers
 // must have its PDF there, or the run is Seed.Invalid before any write; after
 // each paper it finds the publication's version of record, or creates it,
-// and finds the version's file of those bytes, or uploads it signed; a run
+// and finds the version's file of those bytes, or uploads it; a run
 // it creates names each paper's file.
 func EnsureComparandaRunLocalAsync(ctx workflow.Context, req *EnsureComparandaRunInput, options ...*EnsureComparandaRunLocalActivityOptions) *EnsureComparandaRunFuture {
 	var o *EnsureComparandaRunLocalActivityOptions
@@ -3816,13 +3816,13 @@ func (f *EnsurePaperFuture) Select(sel workflow.Selector, fn func(*EnsurePaperFu
 }
 
 // EnsurePaper finds the paper by which the topic includes the publication,
-// and creates it, signed by its author, only when there is none.
+// and creates it, unsigned, only when there is none.
 func EnsurePaper(ctx workflow.Context, req *EnsurePaperInput, options ...*EnsurePaperActivityOptions) (*Ensured, error) {
 	return EnsurePaperAsync(ctx, req, options...).Get(ctx)
 }
 
 // EnsurePaper finds the paper by which the topic includes the publication,
-// and creates it, signed by its author, only when there is none.
+// and creates it, unsigned, only when there is none.
 func EnsurePaperAsync(ctx workflow.Context, req *EnsurePaperInput, options ...*EnsurePaperActivityOptions) *EnsurePaperFuture {
 	var o *EnsurePaperActivityOptions
 	if len(options) > 0 && options[0] != nil {
@@ -3845,13 +3845,13 @@ func EnsurePaperAsync(ctx workflow.Context, req *EnsurePaperInput, options ...*E
 }
 
 // EnsurePaper finds the paper by which the topic includes the publication,
-// and creates it, signed by its author, only when there is none.
+// and creates it, unsigned, only when there is none.
 func EnsurePaperLocal(ctx workflow.Context, req *EnsurePaperInput, options ...*EnsurePaperLocalActivityOptions) (*Ensured, error) {
 	return EnsurePaperLocalAsync(ctx, req, options...).Get(ctx)
 }
 
 // EnsurePaper finds the paper by which the topic includes the publication,
-// and creates it, signed by its author, only when there is none.
+// and creates it, unsigned, only when there is none.
 func EnsurePaperLocalAsync(ctx workflow.Context, req *EnsurePaperInput, options ...*EnsurePaperLocalActivityOptions) *EnsurePaperFuture {
 	var o *EnsurePaperLocalActivityOptions
 	if len(options) > 0 && options[0] != nil {

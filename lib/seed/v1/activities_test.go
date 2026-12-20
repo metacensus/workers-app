@@ -175,8 +175,8 @@ func actTopicSigned(t *testing.T, id, name, author string) *v1.TopicSigned {
 	return &v1.TopicSigned{Id: id, Content: &v1.Topic{Name: name}, UserSignature: &v1.Signature{KeyId: actIdentity(t, author).KeyID}}
 }
 
-func actPaperSigned(id, publicationID string) *v1.PaperSigned {
-	return &v1.PaperSigned{Id: id, Content: &v1.Paper{TopicId: actTopicID, PublicationId: publicationID}}
+func actPaperOf(id, publicationID string) *v1.Paper {
+	return &v1.Paper{Id: id, TopicId: actTopicID, PublicationId: publicationID}
 }
 
 func actPropSigned(t *testing.T, id string, typ v1.Prop_Type, description, author string) *v1.PropSigned {
@@ -675,16 +675,15 @@ func TestActivities_EnsurePublication(t *testing.T) {
 
 func TestActivities_EnsurePaper(t *testing.T) {
 	login := func(t *testing.T, m *seedv1.MockClient) { actLogin(t, m, "dana", actToken("dana")) }
-	listPapers := func(m *seedv1.MockClient, items ...*v1.PaperSigned) {
+	listPapers := func(m *seedv1.MockClient, items ...*v1.Paper) {
 		m.EXPECT().ListPapers(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.PaperListRequest) bool {
 			return req.GetTopicId() == actTopicID
 		})).Return(&v1.PaperList{Items: items}, nil).Once()
 	}
-	createPaper := func(t *testing.T, m *seedv1.MockClient, result *v1.PaperSigned, err error) {
+	createPaper := func(t *testing.T, m *seedv1.MockClient, result *v1.Paper, err error) {
 		t.Helper()
 		m.EXPECT().CreatePaper(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.PaperCreateRequest) bool {
-			return req.GetTopicId() == actTopicID && proto.Equal(req.GetContent(), actPaper) &&
-				actSigned(t, "dana", req.GetContent(), req.GetInterpretation(), req.GetUserSignature())
+			return req.GetTopicId() == actTopicID && req.GetPublicationId() == actPubID
 		})).Return(result, err).Once()
 	}
 
@@ -697,20 +696,16 @@ func TestActivities_EnsurePaper(t *testing.T) {
 			name: "success - paper already there", call: actEnsurePaper(actDataset, "pub-a-in-dpyd", actTopicID, actPubID),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				login(t, m)
-				removed := actPaperSigned("paper:removed", actPubID)
-				removed.Removal = actRemoved
-				listPapers(m, actPaperSigned("paper:other", "publication:other"), removed, actPaperSigned(actPaperID, actPubID))
+				listPapers(m, actPaperOf("paper:other", "publication:other"), actPaperOf(actPaperID, actPubID))
 			},
 			want: actFound("paper", "pub-a-in-dpyd", actPaperID),
 		},
 		{
-			name: "success - creates the paper when no record matches", call: actEnsurePaper(actDataset, "pub-a-in-dpyd", actTopicID, actPubID),
+			name: "success - creates the paper when none is of the publication", call: actEnsurePaper(actDataset, "pub-a-in-dpyd", actTopicID, actPubID),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
 				login(t, m)
-				removed := actPaperSigned("paper:removed", actPubID)
-				removed.Removal = actRemoved
-				listPapers(m, actPaperSigned("paper:other", "publication:other"), removed)
-				createPaper(t, m, &v1.PaperSigned{Id: actPaperID}, nil)
+				listPapers(m, actPaperOf("paper:other", "publication:other"))
+				createPaper(t, m, &v1.Paper{Id: actPaperID}, nil)
 			},
 			want: actCreated("paper", "pub-a-in-dpyd", actPaperID),
 		},

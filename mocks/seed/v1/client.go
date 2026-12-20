@@ -82,23 +82,23 @@ func (_c *MockClient_CreateLoginChallenge_Call) RunAndReturn(run func(context.Co
 }
 
 // CreatePaper provides a mock function with given fields: ctx, token, req
-func (_m *MockClient) CreatePaper(ctx context.Context, token string, req *metacensusv1.PaperCreateRequest) (*metacensusv1.PaperSigned, error) {
+func (_m *MockClient) CreatePaper(ctx context.Context, token string, req *metacensusv1.PaperCreateRequest) (*metacensusv1.Paper, error) {
 	ret := _m.Called(ctx, token, req)
 
 	if len(ret) == 0 {
 		panic("no return value specified for CreatePaper")
 	}
 
-	var r0 *metacensusv1.PaperSigned
+	var r0 *metacensusv1.Paper
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.PaperCreateRequest) (*metacensusv1.PaperSigned, error)); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.PaperCreateRequest) (*metacensusv1.Paper, error)); ok {
 		return rf(ctx, token, req)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.PaperCreateRequest) *metacensusv1.PaperSigned); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.PaperCreateRequest) *metacensusv1.Paper); ok {
 		r0 = rf(ctx, token, req)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*metacensusv1.PaperSigned)
+			r0 = ret.Get(0).(*metacensusv1.Paper)
 		}
 	}
 
@@ -131,12 +131,12 @@ func (_c *MockClient_CreatePaper_Call) Run(run func(ctx context.Context, token s
 	return _c
 }
 
-func (_c *MockClient_CreatePaper_Call) Return(_a0 *metacensusv1.PaperSigned, _a1 error) *MockClient_CreatePaper_Call {
+func (_c *MockClient_CreatePaper_Call) Return(_a0 *metacensusv1.Paper, _a1 error) *MockClient_CreatePaper_Call {
 	_c.Call.Return(_a0, _a1)
 	return _c
 }
 
-func (_c *MockClient_CreatePaper_Call) RunAndReturn(run func(context.Context, string, *metacensusv1.PaperCreateRequest) (*metacensusv1.PaperSigned, error)) *MockClient_CreatePaper_Call {
+func (_c *MockClient_CreatePaper_Call) RunAndReturn(run func(context.Context, string, *metacensusv1.PaperCreateRequest) (*metacensusv1.Paper, error)) *MockClient_CreatePaper_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -262,23 +262,23 @@ func (_c *MockClient_CreatePublication_Call) RunAndReturn(run func(context.Conte
 }
 
 // CreatePublicationFile provides a mock function with given fields: ctx, token, req
-func (_m *MockClient) CreatePublicationFile(ctx context.Context, token string, req *metacensusv1.PublicationFileCreateRequest) (*metacensusv1.PublicationFileSigned, error) {
+func (_m *MockClient) CreatePublicationFile(ctx context.Context, token string, req *metacensusv1.PublicationFileCreateRequest) (*metacensusv1.PublicationFile, error) {
 	ret := _m.Called(ctx, token, req)
 
 	if len(ret) == 0 {
 		panic("no return value specified for CreatePublicationFile")
 	}
 
-	var r0 *metacensusv1.PublicationFileSigned
+	var r0 *metacensusv1.PublicationFile
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.PublicationFileCreateRequest) (*metacensusv1.PublicationFileSigned, error)); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.PublicationFileCreateRequest) (*metacensusv1.PublicationFile, error)); ok {
 		return rf(ctx, token, req)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.PublicationFileCreateRequest) *metacensusv1.PublicationFileSigned); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, string, *metacensusv1.PublicationFileCreateRequest) *metacensusv1.PublicationFile); ok {
 		r0 = rf(ctx, token, req)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*metacensusv1.PublicationFileSigned)
+			r0 = ret.Get(0).(*metacensusv1.PublicationFile)
 		}
 	}
 
@@ -311,12 +311,12 @@ func (_c *MockClient_CreatePublicationFile_Call) Run(run func(ctx context.Contex
 	return _c
 }
 
-func (_c *MockClient_CreatePublicationFile_Call) Return(_a0 *metacensusv1.PublicationFileSigned, _a1 error) *MockClient_CreatePublicationFile_Call {
+func (_c *MockClient_CreatePublicationFile_Call) Return(_a0 *metacensusv1.PublicationFile, _a1 error) *MockClient_CreatePublicationFile_Call {
 	_c.Call.Return(_a0, _a1)
 	return _c
 }
 
-func (_c *MockClient_CreatePublicationFile_Call) RunAndReturn(run func(context.Context, string, *metacensusv1.PublicationFileCreateRequest) (*metacensusv1.PublicationFileSigned, error)) *MockClient_CreatePublicationFile_Call {
+func (_c *MockClient_CreatePublicationFile_Call) RunAndReturn(run func(context.Context, string, *metacensusv1.PublicationFileCreateRequest) (*metacensusv1.PublicationFile, error)) *MockClient_CreatePublicationFile_Call {
 	_c.Call.Return(run)
 	return _c
 }

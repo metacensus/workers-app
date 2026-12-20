@@ -308,8 +308,8 @@ func (a *Activities) createPublication(ctx context.Context, s session, req *v1.P
 }
 
 // EnsurePaper lists the topic's papers as the paper's author and matches the
-// one that includes the publication; it creates the paper, signed by the
-// author, only when there is none.
+// one of the publication; it creates the paper, unsigned, only when there is
+// none.
 func (a *Activities) EnsurePaper(ctx context.Context, in *pb.EnsurePaperInput) (*pb.Ensured, error) {
 	out, err := a.ensurePaper(ctx, in)
 	if err != nil {
@@ -330,12 +330,8 @@ func (a *Activities) ensurePaper(ctx context.Context, in *pb.EnsurePaperInput) (
 	if in.GetTopicId() == "" || in.GetPublicationId() == "" {
 		return nil, fmt.Errorf("%w: a paper needs a topic id and a publication id", ErrInvalid)
 	}
-	id, err := a.identity(paper.Author)
-	if err != nil {
-		return nil, err
-	}
 	return authenticated(ctx, a, ds, paper.Author, func(s session) (*pb.Ensured, error) {
-		paperID, outcome, err := a.findOrCreatePaper(ctx, s, id, in.GetTopicId(), in.GetPublicationId())
+		paperID, outcome, err := a.findOrCreatePaper(ctx, s, in.GetTopicId(), in.GetPublicationId())
 		if err != nil {
 			return nil, err
 		}
@@ -344,9 +340,8 @@ func (a *Activities) ensurePaper(ctx context.Context, in *pb.EnsurePaperInput) (
 }
 
 // findOrCreatePaper lists the topic's papers in session s and matches the one
-// that includes the publication; it creates the paper, signed as id, only
-// when there is none.
-func (a *Activities) findOrCreatePaper(ctx context.Context, s session, id *Identity, topicID, publicationID string) (string, pb.Outcome, error) {
+// of the publication; it creates the paper, unsigned, only when there is none.
+func (a *Activities) findOrCreatePaper(ctx context.Context, s session, topicID, publicationID string) (string, pb.Outcome, error) {
 	list, err := a.client.ListPapers(ctx, s.token, &v1.PaperListRequest{TopicId: topicID})
 	if err != nil {
 		return "", 0, fmt.Errorf("list papers: %w", err)
@@ -356,14 +351,7 @@ func (a *Activities) findOrCreatePaper(ctx context.Context, s session, id *Ident
 			return it.GetId(), pb.Outcome_OUTCOME_FOUND, nil
 		}
 	}
-	content := &v1.Paper{TopicId: topicID, PublicationId: publicationID}
-	interp, sig, err := a.sign(id, content)
-	if err != nil {
-		return "", 0, err
-	}
-	created, err := a.client.CreatePaper(ctx, s.token, &v1.PaperCreateRequest{
-		TopicId: topicID, Content: content, Interpretation: interp, UserSignature: sig,
-	})
+	created, err := a.client.CreatePaper(ctx, s.token, &v1.PaperCreateRequest{TopicId: topicID, PublicationId: publicationID})
 	if err != nil {
 		return "", 0, fmt.Errorf("create paper: %w", err)
 	}
