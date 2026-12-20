@@ -22,6 +22,7 @@ func TestRead_Derivations(t *testing.T) {
 		row      func(row map[string]any) // edits the table's row, where set
 		want     []*v1.ResultCell_Derivation
 		evidence []string // the cell's own
+		migrated string   // the version the cell's migration names, if any
 		warnings []Warning
 	}{
 		{name: "success - a value no rule is named for", field: "label", edit: func(map[string]any) {}, evidence: []string{"counts"}},
@@ -127,19 +128,64 @@ func TestRead_Derivations(t *testing.T) {
 			warnings: warned("rules behind a value have no id, and are not carried", 1),
 		},
 		{
-			name: "error - a rule that also rests on another field is carried, and counted", field: "net_count",
+			name: "success - a rule that read other columns names them sorted", field: "net_count",
 			edit: func(trace map[string]any) {
 				d := rule("net", "v1", "counts")
-				d["same_row_premises"] = map[string]any{"tested": "3"}
+				d["same_row_premises"] = map[string]any{"tested": "3", "label": "x"}
 				trace["derivations"] = made("net_count", d)
 			},
-			want:     []*v1.ResultCell_Derivation{{Rule: "net", Version: "v1", EvidenceKeys: []string{"counts"}}},
-			warnings: warned("rules behind a value also rest on another field of its row, which the contract has no place for", 1),
+			want: []*v1.ResultCell_Derivation{{Rule: "net", Version: "v1", EvidenceKeys: []string{"counts"}, Fields: []string{"label", "tested"}}},
 		},
 		{
-			name: "success - a value a migration set loads with no evidence and no rule", field: "tested",
+			name: "success - a rule that read no other column has no fields", field: "net_count",
+			edit: func(trace map[string]any) {
+				d := rule("net", "v1", "counts")
+				d["same_row_premises"] = map[string]any{}
+				trace["derivations"] = made("net_count", d)
+			},
+			want: []*v1.ResultCell_Derivation{{Rule: "net", Version: "v1", EvidenceKeys: []string{"counts"}}},
+		},
+		{
+			name: "error - a column that is no field of the entity is left out and counted", field: "net_count",
+			edit: func(trace map[string]any) {
+				d := rule("net", "v1", "counts")
+				d["same_row_premises"] = map[string]any{"tested": "3", "ghost": "1", "phantom": "2"}
+				trace["derivations"] = made("net_count", d)
+			},
+			want:     []*v1.ResultCell_Derivation{{Rule: "net", Version: "v1", EvidenceKeys: []string{"counts"}, Fields: []string{"tested"}}},
+			warnings: warned("columns a rule read are not fields of the row's entity, and are not carried", 2),
+		},
+		{
+			name: "success - a value a migration set loads with its version and no evidence", field: "tested",
 			row: func(row map[string]any) {
-				mapOf(row["src"])["tested"] = map[string]any{"kind": "rule", "rule_id": "migrate"}
+				mapOf(row["src"])["tested"] = map[string]any{"kind": "migration", "rule": 2, "version": "s001"}
+			},
+			edit:     func(map[string]any) {},
+			migrated: "s001",
+		},
+		{
+			name: "success - a migration beside a rule keeps both and no evidence", field: "net_count",
+			row: func(row map[string]any) {
+				mapOf(row["src"])["net_count"] = map[string]any{"kind": "migration", "rule": 0, "version": "s001"}
+			},
+			edit: func(trace map[string]any) {
+				trace["derivations"] = made("net_count", rule("net", "v1", "counts"))
+			},
+			want:     []*v1.ResultCell_Derivation{{Rule: "net", Version: "v1", EvidenceKeys: []string{"counts"}}},
+			migrated: "s001",
+		},
+		{
+			name: "error - a migration to a version the run has no frame of is left out and counted", field: "tested",
+			row: func(row map[string]any) {
+				mapOf(row["src"])["tested"] = map[string]any{"kind": "migration", "rule": 2, "version": "s999"}
+			},
+			edit:     func(map[string]any) {},
+			warnings: warned("cells were set by a change to the run's columns whose version the run has no frame of, and carry no migration", 1),
+		},
+		{
+			name: "success - a value a rule set with no passage still counts as having none", field: "tested",
+			row: func(row map[string]any) {
+				mapOf(row["src"])["tested"] = map[string]any{"kind": "rule", "rule_id": "other"}
 			},
 			edit:     func(map[string]any) {},
 			warnings: warned("cells have a source that names no passage, such as a value a rule set; the value loads without evidence", 1),
@@ -170,6 +216,9 @@ func TestRead_Derivations(t *testing.T) {
 				same(t, "its derivations", cell.GetDerivations(), tt.want)
 				if len(cell.GetValues()) == 0 {
 					t.Errorf("%s lost its value", tt.field)
+				}
+				if got := cell.GetMigration().GetVersion(); got != tt.migrated {
+					t.Errorf("the cell's migration version = %q, want %q", got, tt.migrated)
 				}
 				if diff := cmp.Diff(tt.evidence, cell.GetEvidenceKeys()); diff != "" {
 					t.Errorf("the cell's own evidence (-want +got):\n%s", diff)

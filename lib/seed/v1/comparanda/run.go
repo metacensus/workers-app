@@ -516,7 +516,7 @@ func (p *Plan) readPaper(fsys fs.FS, dir, pdir, paper, paperID string, current *
 	if v := trace["formal_ir_version"]; v != nil && !slices.Contains(formalFormats, fmt.Sprint(v)) {
 		return nil, fmt.Errorf("the formal record of %s has format %q, not one of %q", paper, fmt.Sprint(v), formalFormats)
 	}
-	res, rows, lost, err := readResult(fsys, pdir, paper, paperID, current, trace)
+	res, rows, lost, err := readResult(fsys, pdir, paper, paperID, current, p.Run.GetFrames(), trace)
 	if err != nil {
 		return nil, err
 	}

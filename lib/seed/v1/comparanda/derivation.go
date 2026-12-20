@@ -1,6 +1,10 @@
 package comparanda
 
-import v1 "github.com/metacensus/library-api/go/metacensus/v1"
+import (
+	"slices"
+
+	v1 "github.com/metacensus/library-api/go/metacensus/v1"
+)
 
 // ruleParts are the parts of a formal record that name the rules behind a
 // cell, in the order the engine's checker runs them: the rule that made or
@@ -18,8 +22,9 @@ func ruleOf(trace map[string]any, part, rowKey, field string) map[string]any {
 }
 
 // derivationsOf are the rules behind a row's field, citing only evidence the
-// result holds.
-func (l *paperLosses) derivationsOf(trace map[string]any, rowKey, field string, evidence map[string]*v1.ResultEvidence) []*v1.ResultCell_Derivation {
+// result holds and naming only fields of the row's entity.
+func (l *paperLosses) derivationsOf(trace map[string]any, r *row, field string, evidence map[string]*v1.ResultEvidence) []*v1.ResultCell_Derivation {
+	rowKey := r.key
 	var out []*v1.ResultCell_Derivation
 	for _, part := range ruleParts {
 		d := ruleOf(trace, part, rowKey, field)
@@ -31,12 +36,24 @@ func (l *paperLosses) derivationsOf(trace map[string]any, rowKey, field string, 
 			l.noRule++
 			continue
 		}
-		if len(mapOf(d["same_row_premises"])) > 0 {
-			l.ruleOnField++
-		}
 		out = append(out, &v1.ResultCell_Derivation{
 			Rule: rule, Version: str(d["rule_version"]), EvidenceKeys: l.carried(strs(d["atom_ids"]), evidence, &l.ruleNoAtom),
+			Fields: l.columnsOf(r.entity, mapOf(d["same_row_premises"])),
 		})
+	}
+	return out
+}
+
+// columnsOf are the columns a rule read besides its own, sorted by name:
+// the keys of its same-row premises that are fields of the entity.
+func (l *paperLosses) columnsOf(e entityDef, premises map[string]any) []string {
+	var out []string
+	for _, name := range sortedKeys(premises) {
+		if !slices.ContainsFunc(e.Fields, func(f fieldDef) bool { return f.Name == name }) {
+			l.ruleNoField++
+			continue
+		}
+		out = append(out, name)
 	}
 	return out
 }
