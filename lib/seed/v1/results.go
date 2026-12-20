@@ -79,10 +79,6 @@ func (a *Activities) ensureComparandaRun(ctx context.Context, in *pb.EnsureCompa
 	if in.GetTopicId() == "" || in.GetRun() == "" {
 		return nil, fmt.Errorf("%w: a run needs its folder and a topic id", ErrInvalid)
 	}
-	id, err := a.identity(topic.Author)
-	if err != nil {
-		return nil, err
-	}
 	heartbeat(ctx)
 	zr, err := a.archives.open(ctx, in.GetKey())
 	if err != nil {
@@ -137,7 +133,7 @@ func (a *Activities) ensureComparandaRun(ctx context.Context, in *pb.EnsureCompa
 		r := &runLoad{a: a, s: s, run: in.GetRun(), topicID: in.GetTopicId(), files: files, loaded: &pb.Loaded{}, engineOf: map[string]string{}, fileOf: map[string]string{}}
 		papers := make(map[string]string, len(enginePapers))
 		for _, p := range enginePapers {
-			if papers[p], err = r.ensurePaper(ctx, id, p, pmids[p]); err != nil {
+			if papers[p], err = r.ensurePaper(ctx, p, pmids[p]); err != nil {
 				return nil, err
 			}
 		}
@@ -225,13 +221,13 @@ func heartbeatEvery(ctx context.Context, interval time.Duration) (stop func()) {
 
 // ensurePaper adds the publication of the PMID and finds or creates the
 // topic's paper including it, and returns the paper's id.
-func (r *runLoad) ensurePaper(ctx context.Context, id *Identity, enginePaper, pmid string) (string, error) {
+func (r *runLoad) ensurePaper(ctx context.Context, enginePaper, pmid string) (string, error) {
 	publicationID, outcome, err := r.a.createPublication(ctx, r.s, &v1.PublicationCreateRequest{Identifier: &v1.Identifier{Scheme: v1.Identifier_Pmid, Value: pmid}})
 	if err != nil {
 		return "", err
 	}
 	r.add("publication", enginePaper, publicationID, outcome)
-	paperID, outcome, err := r.a.findOrCreatePaper(ctx, r.s, id, r.topicID, publicationID)
+	paperID, outcome, err := r.a.findOrCreatePaper(ctx, r.s, r.topicID, publicationID)
 	if err != nil {
 		return "", err
 	}
@@ -239,7 +235,7 @@ func (r *runLoad) ensurePaper(ctx context.Context, id *Identity, enginePaper, pm
 	r.engineOf[paperID] = enginePaper
 	heartbeat(ctx)
 	if r.files != nil {
-		fileID, err := r.ensureFile(ctx, id, enginePaper, publicationID)
+		fileID, err := r.ensureFile(ctx, enginePaper, publicationID)
 		if err != nil {
 			return "", err
 		}
@@ -279,9 +275,9 @@ func pdfPath(run, enginePaper string) string {
 }
 
 // ensureFile finds the publication's version of record, or creates it, then
-// finds the version's file of the paper's PDF, or uploads it signed as id,
+// finds the version's file of the paper's PDF, or uploads it,
 // and returns the file's id.
-func (r *runLoad) ensureFile(ctx context.Context, id *Identity, enginePaper, publicationID string) (string, error) {
+func (r *runLoad) ensureFile(ctx context.Context, enginePaper, publicationID string) (string, error) {
 	pdf, err := fs.ReadFile(r.files, pdfPath(r.run, enginePaper))
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrInvalid, err)
@@ -314,20 +310,15 @@ func (r *runLoad) ensureFile(ctx context.Context, id *Identity, enginePaper, pub
 		return "", fmt.Errorf("list publication files: %w", err)
 	}
 	for _, f := range held.GetItems() {
-		if f.GetRemoval() == nil && f.GetContent().GetPublicationVersionId() == versionID && f.GetContent().GetSha256() == digest {
+		if f.GetPublicationVersionId() == versionID && f.GetSha256() == digest {
 			r.add("publication-file", enginePaper, f.GetId(), pb.Outcome_OUTCOME_FOUND)
 			return f.GetId(), nil
 		}
 	}
 	heartbeat(ctx)
-	content := &v1.PublicationFile{PublicationVersionId: versionID, Sha256: digest, Name: wrapperspb.String(path.Base(pdfPath(r.run, enginePaper)))}
-	interp, sig, err := r.a.sign(id, content)
-	if err != nil {
-		return "", err
-	}
 	stop := heartbeatEvery(ctx, 30*time.Second) // an upload can outlast the heartbeat timeout
 	got, err := r.a.client.CreatePublicationFile(ctx, r.s.token, &v1.PublicationFileCreateRequest{
-		PublicationVersionId: versionID, Content: content, Interpretation: interp, UserSignature: sig, Bytes: pdf,
+		PublicationVersionId: versionID, Name: wrapperspb.String(path.Base(pdfPath(r.run, enginePaper))), Bytes: pdf,
 	})
 	stop()
 	if err != nil {

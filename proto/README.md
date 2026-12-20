@@ -890,7 +890,7 @@ go_name: Outcome</pre></td>
 
 <pre>
 EnsurePaper finds the paper by which the topic includes the publication,
-and creates it, signed by its author, only when there is none.
+and creates it, unsigned, only when there is none.
 </pre>
 
 **Input:** [seed.v1.EnsurePaperInput](#seed-v1-ensurepaperinput)
@@ -1220,7 +1220,7 @@ the API takes only in part loads without it and comes back in the output's
 warnings. When the input names a files archive, each of the run's papers
 must have its PDF there, or the run is Seed.Invalid before any write; after
 each paper it finds the publication's version of record, or creates it,
-and finds the version's file of those bytes, or uploads it signed; a run
+and finds the version's file of those bytes, or uploads it; a run
 it creates names each paper's file.
 </pre>
 

@@ -159,8 +159,8 @@ func (c *HTTPClient) ListPublicationFiles(ctx context.Context, token string, req
 	return resp, c.call(ctx, "ListPublicationFiles", token, req, resp)
 }
 
-func (c *HTTPClient) CreatePublicationFile(ctx context.Context, token string, req *v1.PublicationFileCreateRequest) (*v1.PublicationFileSigned, error) {
-	resp := &v1.PublicationFileSigned{}
+func (c *HTTPClient) CreatePublicationFile(ctx context.Context, token string, req *v1.PublicationFileCreateRequest) (*v1.PublicationFile, error) {
+	resp := &v1.PublicationFile{}
 	return resp, c.call(ctx, "CreatePublicationFile", token, req, resp)
 }
 
@@ -169,8 +169,8 @@ func (c *HTTPClient) ListPapers(ctx context.Context, token string, req *v1.Paper
 	return resp, c.call(ctx, "ListPapers", token, req, resp)
 }
 
-func (c *HTTPClient) CreatePaper(ctx context.Context, token string, req *v1.PaperCreateRequest) (*v1.PaperSigned, error) {
-	resp := &v1.PaperSigned{}
+func (c *HTTPClient) CreatePaper(ctx context.Context, token string, req *v1.PaperCreateRequest) (*v1.Paper, error) {
+	resp := &v1.Paper{}
 	return resp, c.call(ctx, "CreatePaper", token, req, resp)
 }
 

@@ -250,7 +250,7 @@ func TestHTTPClient_Call(t *testing.T) {
 			call: func(c *HTTPClient) (proto.Message, error) {
 				return c.ListPapers(context.Background(), testToken, &v1.PaperListRequest{TopicId: testTopicID})
 			},
-			resp:       &v1.PaperList{Items: []*v1.PaperSigned{{Id: "paper:1"}}},
+			resp:       &v1.PaperList{Items: []*v1.Paper{{Id: "paper:1"}}},
 			wantMethod: "GET",
 			wantPath:   "/metacensus/api/v1/topic/" + testTopicID + "/paper",
 			wantAuth:   "Bearer " + testToken,
@@ -268,15 +268,13 @@ func TestHTTPClient_Call(t *testing.T) {
 		{
 			name: "success - CreatePaper",
 			call: func(c *HTTPClient) (proto.Message, error) {
-				return c.CreatePaper(context.Background(), testToken, &v1.PaperCreateRequest{
-					TopicId: testTopicID, Content: &v1.Paper{TopicId: testTopicID, PublicationId: "pub:1"}, UserSignature: sig,
-				})
+				return c.CreatePaper(context.Background(), testToken, &v1.PaperCreateRequest{TopicId: testTopicID, PublicationId: "pub:1"})
 			},
-			resp:       &v1.PaperSigned{Id: "paper:1"},
+			resp:       &v1.Paper{Id: "paper:1"},
 			wantMethod: "POST",
 			wantPath:   "/metacensus/api/v1/topic/" + testTopicID + "/paper",
 			wantAuth:   "Bearer " + testToken,
-			wantBody:   map[string]any{"topicId": testTopicID, "content": map[string]any{"publicationId": "pub:1"}, "userSignature": map[string]any{"keyId": "key-1"}},
+			wantBody:   map[string]any{"topicId": testTopicID, "publicationId": "pub:1"},
 		},
 		{
 			name: "success - ListProps",

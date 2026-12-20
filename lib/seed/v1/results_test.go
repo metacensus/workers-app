@@ -169,7 +169,7 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 		m.EXPECT().CreatePublication(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.PublicationCreateRequest) bool {
 			return req.GetIdentifier().GetValue() == "12345678"
 		})).Return(&v1.Publication{Id: actPubID, Recorded: timestamppb.New(actNow.Add(-time.Hour))}, nil).Once()
-		m.EXPECT().ListPapers(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.PaperList{Items: []*v1.PaperSigned{actPaperSigned(actPaperID, actPubID)}}, nil).Once()
+		m.EXPECT().ListPapers(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.PaperList{Items: []*v1.Paper{actPaperOf(actPaperID, actPubID)}}, nil).Once()
 	}
 	readBack := func(m *seedv1.MockClient, rows uint32) {
 		m.EXPECT().ListResults(mock.Anything, actToken("dana"), mock.Anything).
@@ -573,7 +573,7 @@ func TestActivities_EnsureComparandaRun_CreatesNameTheirTopicAndRun(t *testing.T
 		}
 	}
 	m.EXPECT().CreatePublication(mock.Anything, tok, mock.Anything).Return(&v1.Publication{Id: actPubID, Recorded: timestamppb.New(actNow.Add(-time.Hour))}, nil).Once()
-	m.EXPECT().ListPapers(mock.Anything, tok, mock.Anything).Return(&v1.PaperList{Items: []*v1.PaperSigned{actPaperSigned(actPaperID, actPubID)}}, nil).Once()
+	m.EXPECT().ListPapers(mock.Anything, tok, mock.Anything).Return(&v1.PaperList{Items: []*v1.Paper{actPaperOf(actPaperID, actPubID)}}, nil).Once()
 	m.EXPECT().ListRuns(mock.Anything, tok, mock.Anything).Return(&v1.RunList{}, nil).Once()
 	m.EXPECT().CreateRun(mock.Anything, tok, mock.Anything).RunAndReturn(func(_ context.Context, _ string, r *v1.RunCreateRequest) (*v1.Run, error) {
 		check("run", r.GetTopicId(), "", false)
@@ -640,7 +640,7 @@ func TestActivities_EnsureComparandaRun_ConflictAboutNoCell(t *testing.T) {
 	actLogin(t, m, "dana", actToken("dana"))
 	tok := actToken("dana")
 	m.EXPECT().CreatePublication(mock.Anything, tok, mock.Anything).Return(&v1.Publication{Id: actPubID, Recorded: timestamppb.New(actNow.Add(-time.Hour))}, nil).Once()
-	m.EXPECT().ListPapers(mock.Anything, tok, mock.Anything).Return(&v1.PaperList{Items: []*v1.PaperSigned{actPaperSigned(actPaperID, actPubID)}}, nil).Once()
+	m.EXPECT().ListPapers(mock.Anything, tok, mock.Anything).Return(&v1.PaperList{Items: []*v1.Paper{actPaperOf(actPaperID, actPubID)}}, nil).Once()
 	m.EXPECT().ListRuns(mock.Anything, tok, mock.Anything).Return(&v1.RunList{}, nil).Once()
 	m.EXPECT().CreateRun(mock.Anything, tok, mock.Anything).Return(&v1.Run{Id: resRunID}, nil).Once()
 	m.EXPECT().ListVocabularies(mock.Anything, tok, mock.Anything).Return(&v1.VocabularyList{}, nil).Once()
@@ -737,7 +737,7 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 	paper := func(t *testing.T, m *seedv1.MockClient) {
 		actLogin(t, m, "dana", tok)
 		m.EXPECT().CreatePublication(mock.Anything, tok, mock.Anything).Return(&v1.Publication{Id: actPubID, Recorded: timestamppb.New(actNow.Add(-time.Hour))}, nil).Once()
-		m.EXPECT().ListPapers(mock.Anything, tok, mock.Anything).Return(&v1.PaperList{Items: []*v1.PaperSigned{actPaperSigned(actPaperID, actPubID)}}, nil).Once()
+		m.EXPECT().ListPapers(mock.Anything, tok, mock.Anything).Return(&v1.PaperList{Items: []*v1.Paper{actPaperOf(actPaperID, actPubID)}}, nil).Once()
 	}
 	run := func(m *seedv1.MockClient) {
 		h := heldOf(plan)
@@ -776,13 +776,11 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 					return r.GetPublicationId() == actPubID && r.GetStage() == v1.PublicationVersion_VersionOfRecord
 				})).Return(&v1.PublicationVersion{Id: "version:a"}, nil).Once()
 				m.EXPECT().ListPublicationFiles(mock.Anything, tok, &v1.PublicationFileListRequest{PublicationId: actPubID}).
-					Return(&v1.PublicationFileList{Items: []*v1.PublicationFileSigned{{Id: "file:other", Content: &v1.PublicationFile{PublicationVersionId: "version:a", Sha256: "00"}}}}, nil).Once()
+					Return(&v1.PublicationFileList{Items: []*v1.PublicationFile{{Id: "file:other", PublicationVersionId: "version:a", Sha256: "00"}}}, nil).Once()
 				m.EXPECT().CreatePublicationFile(mock.Anything, tok, mock.MatchedBy(func(r *v1.PublicationFileCreateRequest) bool {
-					c := r.GetContent()
-					return r.GetPublicationVersionId() == "version:a" && c.GetPublicationVersionId() == "version:a" &&
-						c.GetSha256() == digest && c.GetName().GetValue() == resPaper+".pdf" &&
-						bytes.Equal(r.GetBytes(), resPDF) && r.GetUserSignature() != nil && r.GetInterpretation() != nil
-				})).Return(&v1.PublicationFileSigned{Id: "file:a"}, nil).Once()
+					return r.GetPublicationVersionId() == "version:a" && r.GetName().GetValue() == resPaper+".pdf" &&
+						bytes.Equal(r.GetBytes(), resPDF)
+				})).Return(&v1.PublicationFile{Id: "file:a"}, nil).Once()
 				run(m)
 			},
 			want: append(append(head,
@@ -797,9 +795,8 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 				m.EXPECT().ListPublicationVersions(mock.Anything, tok, mock.Anything).
 					Return(&v1.PublicationVersionList{Items: []*v1.PublicationVersion{{Id: "version:a", Stage: v1.PublicationVersion_VersionOfRecord}}}, nil).Once()
 				m.EXPECT().ListPublicationFiles(mock.Anything, tok, mock.Anything).
-					Return(&v1.PublicationFileList{Items: []*v1.PublicationFileSigned{
-						{Id: "file:removed", Removal: &v1.Removal{}},
-						{Id: "file:a", Content: &v1.PublicationFile{PublicationVersionId: "version:a", Sha256: digest}},
+					Return(&v1.PublicationFileList{Items: []*v1.PublicationFile{
+						{Id: "file:a", PublicationVersionId: "version:a", Sha256: digest},
 					}}, nil).Once()
 				run(m)
 			},
@@ -815,7 +812,7 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 				m.EXPECT().ListPublicationVersions(mock.Anything, tok, mock.Anything).
 					Return(&v1.PublicationVersionList{Items: []*v1.PublicationVersion{{Id: "version:a", Stage: v1.PublicationVersion_VersionOfRecord}}}, nil).Once()
 				m.EXPECT().ListPublicationFiles(mock.Anything, tok, mock.Anything).
-					Return(&v1.PublicationFileList{Items: []*v1.PublicationFileSigned{{Id: "file:a", Content: &v1.PublicationFile{PublicationVersionId: "version:a", Sha256: digest}}}}, nil).Once()
+					Return(&v1.PublicationFileList{Items: []*v1.PublicationFile{{Id: "file:a", PublicationVersionId: "version:a", Sha256: digest}}}, nil).Once()
 				m.EXPECT().ListRuns(mock.Anything, tok, mock.Anything).Return(&v1.RunList{}, nil).Once()
 				m.EXPECT().CreateRun(mock.Anything, tok, mock.MatchedBy(func(r *v1.RunCreateRequest) bool {
 					ps := r.GetPapers()
@@ -845,7 +842,7 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 				m.EXPECT().ListPublicationVersions(mock.Anything, tok, mock.Anything).
 					Return(&v1.PublicationVersionList{Items: []*v1.PublicationVersion{{Id: "version:a", Stage: v1.PublicationVersion_VersionOfRecord}}}, nil).Once()
 				m.EXPECT().ListPublicationFiles(mock.Anything, tok, mock.Anything).
-					Return(&v1.PublicationFileList{Items: []*v1.PublicationFileSigned{{Id: "file:a", Content: &v1.PublicationFile{PublicationVersionId: "version:a", Sha256: digest}}}}, nil).Once()
+					Return(&v1.PublicationFileList{Items: []*v1.PublicationFile{{Id: "file:a", PublicationVersionId: "version:a", Sha256: digest}}}, nil).Once()
 				m.EXPECT().ListRuns(mock.Anything, tok, mock.Anything).Return(&v1.RunList{Items: []*v1.Run{heldOf(plan).run}}, nil).Once()
 			},
 			wantErr: seed.ErrTypeConflict,

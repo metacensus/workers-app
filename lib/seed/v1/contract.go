@@ -30,10 +30,10 @@ func topicMatches(got *v1.TopicSigned, want *v1.Topic, authorKeyID string) bool 
 		got.GetUserSignature().GetKeyId() == authorKeyID
 }
 
-// paperMatches reports whether got is the paper that includes the publication.
+// paperMatches reports whether got is the paper of the publication.
 // The list it comes from is one topic's.
-func paperMatches(got *v1.PaperSigned, publicationID string) bool {
-	return got.GetRemoval() == nil && got.GetContent().GetPublicationId() == publicationID
+func paperMatches(got *v1.Paper, publicationID string) bool {
+	return got.GetPublicationId() == publicationID
 }
 
 // propMatches reports whether got is the prop want, created by the user whose
