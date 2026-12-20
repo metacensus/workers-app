@@ -41,7 +41,18 @@
         ],
         "rule_id": "count_difference",
         "rule_version": "2",
-        "same_row_premises": {},
+        "same_row_premises": {
+          "successes": {
+            "as_printed": "1",
+            "scale": "count",
+            "value": 1
+          },
+          "tested": {
+            "as_printed": "3",
+            "scale": "count",
+            "value": 3
+          }
+        },
         "strength": "deductive",
         "union_ids": []
       }
