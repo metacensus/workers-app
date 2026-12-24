@@ -43,7 +43,7 @@ var resWarnings = []*pb.Warning{{
 	Count: 3,
 }, {
 	Key:   resRun + "/" + resPaper,
-	What:  "the certificate selects items the review set does not hold, and they are not loaded",
+	What:  "the certificate selects items the review set does not hold",
 	Count: 2,
 }}
 

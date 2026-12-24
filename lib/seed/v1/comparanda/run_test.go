@@ -320,7 +320,7 @@ func TestRead_AConflictsMandatoryItemIsMandatory(t *testing.T) {
 }
 
 // unheld is the warning for certificate keys that match no review item.
-const unheld = "the certificate selects items the review set does not hold, and they are not loaded"
+const unheld = "the certificate selects items the review set does not hold"
 
 // warned is the warnings of the fixture's paper that are n of what.
 func warned(what string, n int) []Warning {
@@ -1105,30 +1105,53 @@ func TestRead_APaperWithNoCertificateIsWarnedAbout(t *testing.T) {
 func TestRead_ASelectionTheReviewSetDoesNotHoldIsWarnedAbout(t *testing.T) {
 	tests := []struct {
 		name    string
-		version string
+		version string  // the vocabulary entry's version in the certificate
+		extra   [][]any // keys the certificate also selects, no item of the set
+		inTrace bool    // the sidecar holds the extra keys too
+		held    bool    // the vocabulary entry's item is selected
 		want    []Warning
 	}{
-		{name: "success - every selected key is held", version: "v001"},
+		{name: "success - every selected key is held", version: "v001", held: true},
 		{name: "error - a vocabulary entry selected at another version", version: "v000", want: warned(unheld, 1)},
+		{
+			name: "error - two keys no item holds are counted", version: "v001", held: true,
+			extra: [][]any{{"atom", "ghost"}, {"rule", "ghost", "ghost", "v1"}}, want: warned(unheld, 2),
+		},
+		{
+			name: "error - a key in two places of the certificate is counted once", version: "v001", held: true,
+			extra: [][]any{{"atom", "ghost"}}, inTrace: true, want: warned(unheld, 1),
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fsys := exported(t)
-			editJSON(t, fsys, "tables/synthetic-workshop/cert.json", func(cert map[string]any) {
-				items := mapOf(cert["selection"])["selected_items"].([]any)
+			var extra []any
+			for _, k := range tt.extra {
+				extra = append(extra, k)
+			}
+			selecting := func(doc map[string]any) {
+				sel := mapOf(doc["selection"])
+				items, _ := sel["selected_items"].([]any)
 				for _, it := range items {
-					if k := it.([]any); k[0] == "vocabEntry" {
+					if k, ok := it.([]any); ok && len(k) == 4 && k[0] == "vocabEntry" {
 						k[3] = tt.version
 					}
 				}
-			})
+				sel["selected_items"] = append(items, extra...)
+			}
+			editJSON(t, fsys, "tables/synthetic-workshop/cert.json", selecting)
+			if tt.inTrace {
+				editJSON(t, fsys, sidecar, func(trace map[string]any) {
+					trace["selection"] = map[string]any{"selected_items": extra}
+				})
+			}
 			got := read(t, fsys)
 			if diff := cmp.Diff(tt.want, got.Warnings); diff != "" {
 				t.Errorf("warnings (-want +got):\n%s", diff)
 			}
 			for _, it := range got.Papers[0].ReviewSet.GetReviewItems() {
-				if it.GetKind() == "vocabEntry" && it.GetSelected() != (tt.version == "v001") {
-					t.Errorf("%s: selected %v with the certificate at %s", it.GetKey(), it.GetSelected(), tt.version)
+				if it.GetKind() == "vocabEntry" && it.GetSelected() != tt.held {
+					t.Errorf("%s: selected %v, want %v", it.GetKey(), it.GetSelected(), tt.held)
 				}
 			}
 		})
@@ -1455,6 +1478,8 @@ func TestRead_EvidenceThatCannotBeCarriedIsCounted(t *testing.T) {
 					}
 				})
 			}},
+			// The edit points every route at one item no key rebuilds, so six of the
+			// certificate's keys match no item.
 			want: slices.Concat(warned("review items have no engine id this loader can rebuild, and are keyed by their legacy id", 1), warned(unheld, 6)),
 		},
 		{name: "success - nothing lost, nothing warned", evidence: map[string][]string{"sampling_note": {"counts"}, "label": {"counts"}}},
@@ -1502,7 +1527,7 @@ func TestRead_EvidenceThatCannotBeCarriedIsCounted(t *testing.T) {
 			setup: []func(*testing.T, fs.FS){source("tested", map[string]any{"kind": "rule", "rule_id": "migrate"})},
 			want:  warned(noPassage, 1), evidence: map[string][]string{"tested": nil},
 		},
-		{name: "error - an item citing evidence the result lacks", setup: []func(*testing.T, fs.FS){route("atom:ghost")}, want: slices.Concat(warned(dropped, 1), warned("review items have no engine id this loader can rebuild, and are keyed by their legacy id", 1))},
+		{name: "error - an item citing evidence the result lacks", setup: []func(*testing.T, fs.FS){route("atom:ghost")}, want: append(warned(dropped, 1), warned("review items have no engine id this loader can rebuild, and are keyed by their legacy id", 1)...)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

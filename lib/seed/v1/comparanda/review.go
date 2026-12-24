@@ -45,9 +45,7 @@ func newReviewItems(m manifest, terms map[string]*v1.VocabularyCreateRequest) *r
 // addPaper adds the items of one paper's formal sidecar: the review items of
 // every viable route of its claims, and of its conflicts. An item is
 // mandatory when the sidecar lists it or a conflict names it as its
-// mandatory item. selected holds the keys the paper's certificate chose; one
-// that matches no item of the paper's set is counted in a warning, and no key
-// is matched across vocabulary versions.
+// mandatory item. selected holds the keys the paper's certificate chose.
 // A claim that is no row of the paper and field its entity declares is
 // skipped and counted.
 func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, selected map[string]bool) {
@@ -81,8 +79,8 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 		if paperLocal[kind] {
 			owner = paper
 		}
-		id0 := canonical(key)
-		id := id0
+		engineKey := canonical(key)
+		id := engineKey
 		if p, ok := r.byKey[id]; ok && p.paper != owner {
 			// One paper-local id in two papers: the run-wide key names the paper.
 			id = canonical(map[string]any{"paper": paper, "item": key})
@@ -105,8 +103,10 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 			}
 		}
 		p.item.Mandatory = p.item.Mandatory || mandatory[legacy]
-		p.item.Selected = p.item.Selected || selected[id0]
-		matched[id0] = true
+		p.item.Selected = p.item.Selected || selected[engineKey]
+		if selected[engineKey] {
+			matched[engineKey] = true
+		}
 		return p
 	}
 
@@ -183,13 +183,7 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 			}
 		}
 	}
-	unmatched := 0
-	for key := range selected {
-		if !matched[key] {
-			unmatched++
-		}
-	}
-	warn(&r.warnings, paper, "the certificate selects items the review set does not hold, and they are not loaded", unmatched)
+	warn(&r.warnings, paper, "the certificate selects items the review set does not hold", len(selected)-len(matched))
 	r.warnKinds(paper, "claims about no cell of its result are not loaded: ", elsewhere)
 	r.warnKinds(paper, "conflicts have neither an id nor a mandatory item, and load no item of their own: ", nameless)
 }
