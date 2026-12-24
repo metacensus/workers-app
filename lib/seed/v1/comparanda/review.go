@@ -45,7 +45,9 @@ func newReviewItems(m manifest, terms map[string]*v1.VocabularyCreateRequest) *r
 // addPaper adds the items of one paper's formal sidecar: the review items of
 // every viable route of its claims, and of its conflicts. An item is
 // mandatory when the sidecar lists it or a conflict names it as its
-// mandatory item. selected holds the keys the paper's certificate chose.
+// mandatory item. selected holds the keys the paper's certificate chose; one
+// that matches no item of the paper's set is counted in a warning, and no key
+// is matched across vocabulary versions.
 // A claim that is no row of the paper and field its entity declares is
 // skipped and counted.
 func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, selected map[string]bool) {
@@ -64,6 +66,7 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 			declared[rw.key][f.Name] = true
 		}
 	}
+	matched := map[string]bool{}  // selected keys an item of the set holds
 	elsewhere := map[string]int{} // kind -> claims that are no cell
 	nameless := map[string]int{}  // kind -> conflicts that name no item of their own
 
@@ -78,7 +81,8 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 		if paperLocal[kind] {
 			owner = paper
 		}
-		id := canonical(key)
+		id0 := canonical(key)
+		id := id0
 		if p, ok := r.byKey[id]; ok && p.paper != owner {
 			// One paper-local id in two papers: the run-wide key names the paper.
 			id = canonical(map[string]any{"paper": paper, "item": key})
@@ -101,7 +105,8 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 			}
 		}
 		p.item.Mandatory = p.item.Mandatory || mandatory[legacy]
-		p.item.Selected = p.item.Selected || selected[canonical(key)]
+		p.item.Selected = p.item.Selected || selected[id0]
+		matched[id0] = true
 		return p
 	}
 
@@ -178,6 +183,13 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 			}
 		}
 	}
+	unmatched := 0
+	for key := range selected {
+		if !matched[key] {
+			unmatched++
+		}
+	}
+	warn(&r.warnings, paper, "the certificate selects items the review set does not hold, and they are not loaded", unmatched)
 	r.warnKinds(paper, "claims about no cell of its result are not loaded: ", elsewhere)
 	r.warnKinds(paper, "conflicts have neither an id nor a mandatory item, and load no item of their own: ", nameless)
 }
