@@ -64,6 +64,7 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 			declared[rw.key][f.Name] = true
 		}
 	}
+	matched := map[string]bool{}  // selected keys an item of the set holds
 	elsewhere := map[string]int{} // kind -> claims that are no cell
 	nameless := map[string]int{}  // kind -> conflicts that name no item of their own
 
@@ -78,7 +79,8 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 		if paperLocal[kind] {
 			owner = paper
 		}
-		id := canonical(key)
+		engineKey := canonical(key)
+		id := engineKey
 		if p, ok := r.byKey[id]; ok && p.paper != owner {
 			// One paper-local id in two papers: the run-wide key names the paper.
 			id = canonical(map[string]any{"paper": paper, "item": key})
@@ -101,7 +103,10 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 			}
 		}
 		p.item.Mandatory = p.item.Mandatory || mandatory[legacy]
-		p.item.Selected = p.item.Selected || selected[canonical(key)]
+		p.item.Selected = p.item.Selected || selected[engineKey]
+		if selected[engineKey] {
+			matched[engineKey] = true
+		}
 		return p
 	}
 
@@ -178,6 +183,7 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 			}
 		}
 	}
+	warn(&r.warnings, paper, "the certificate selects items the review set does not hold", len(selected)-len(matched))
 	r.warnKinds(paper, "claims about no cell of its result are not loaded: ", elsewhere)
 	r.warnKinds(paper, "conflicts have neither an id nor a mandatory item, and load no item of their own: ", nameless)
 }

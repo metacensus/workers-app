@@ -116,6 +116,7 @@ func TestRead_Derivations(t *testing.T) {
 				trace["derivations"] = nil
 				mapOf(mapOf(trace["routes"])[rowKey])["net_count"] = []any{rule("tried", "v1", "counts")}
 			},
+			warnings: warned(unheld, 1),
 		},
 		{
 			name: "success - a version the record leaves out is left out", field: "net_count",
