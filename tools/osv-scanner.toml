@@ -4,3 +4,11 @@ name = "github.com/opencontainers/go-digest"
 version = "1.0.0"
 ecosystem = "Go"
 license.override = ["Apache-2.0"]
+
+# Dependency of the codegen tool github.com/cludden/protoc-gen-go-temporal only; no code in this repository imports it; upstream carries no license.
+# Only its license is ignored; vulnerabilities are still checked.
+[[PackageOverrides]]
+name = "github.com/bergundy/nexus-proto-annotations"
+ecosystem = "Go"
+license.ignore = true
+reason = "dependency of the codegen tool github.com/cludden/protoc-gen-go-temporal only; no code in this repository imports it; upstream carries no license"
