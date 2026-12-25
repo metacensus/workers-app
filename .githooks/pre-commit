@@ -14,7 +14,7 @@ if [ -n "$(staged '*.go' ':!gen/')" ]; then
 	make -s fmt-check
 fi
 
-# Generator inputs: protos and buf config feed gen/; .mockery.yaml and the
+# Generator inputs: protos and buf config feed gen/ and proto/README.md; .mockery.yaml and the
 # interfaces it names under gen/ and lib/ feed mocks/.
 inputs=$(staged 'proto/*' 'buf.yaml' 'buf.gen.yaml' 'buf.lock' '.mockery.yaml' 'go.mod' 'lib/*.go')
 [ -n "$inputs" ] || exit 0

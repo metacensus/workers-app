@@ -71,7 +71,7 @@ fmt:
 
 ## fmt-check — fail if gofmt would change anything (skip gen/)
 fmt-check:
-	@test -z "$$(gofmt -l $$(git ls-files '*.go' | grep -v '^gen/') | tee /dev/stderr)" || (echo 'gofmt dirty; run make fmt' && exit 1)
+	@test -z "$$($$(GOTOOLCHAIN=$(GEN_TOOLCHAIN) go env GOROOT)/bin/gofmt -l $$(git ls-files '*.go' | grep -v '^gen/') | tee /dev/stderr)" || (echo 'gofmt dirty; run make fmt' && exit 1)
 
 ## vet — go vet
 vet:
@@ -113,7 +113,7 @@ check: shared lint
 
 # What `gen` writes, named once so the pre-commit hook and `gen` agree.
 generated-paths:
-	@echo gen mocks
+	@echo gen proto/README.md mocks
 
 ## image — build the seed worker's image as IMAGE, stamped VERSION (default: the commit)
 image:
