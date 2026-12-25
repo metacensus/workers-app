@@ -1,0 +1,19 @@
+[extend]
+useDefault = true
+
+# Bibliographic record keys in the datasets and their replay fixtures, such as
+# "key": "botticelli-2017", read as API keys by generic-api-key.
+[[allowlists]]
+description = "dataset and replay record keys"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^datasets/.*\.json$''',
+  '''^lib/seed/v1/testdata/replay/.*\.json$''',
+]
+
+# goldenPassword is the value derived from the public test secret of bytes
+# 0x00 through 0x1f, pinned as a test vector.
+[[allowlists]]
+description = "seed identity test vector"
+targetRules = ["generic-api-key"]
+paths = ['''^lib/seed/v1/identity_test\.go$''']
