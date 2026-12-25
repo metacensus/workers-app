@@ -1,0 +1,6 @@
+# The module's code is Apache-2.0 (LICENSE); only its docs are CC-BY-SA-4.0 (LICENSE.docs), and they are not part of the build.
+[[PackageOverrides]]
+name = "github.com/opencontainers/go-digest"
+version = "1.0.0"
+ecosystem = "Go"
+license.override = ["Apache-2.0"]
