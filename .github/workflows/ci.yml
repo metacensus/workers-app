@@ -15,8 +15,22 @@ permissions:
   contents: read
 
 jobs:
+  # A v* tag reuses the CI run that passed on main at the tagged commit; check
+  # and image run again only where main has no such run.
+  verify:
+    name: Verify main CI
+    if: github.ref_type == 'tag'
+    permissions:
+      actions: read
+      contents: read
+    uses: metacensus/skills/.github/workflows/verify-main-ci.yml@9b746af9178185b6d625a5d3aebb6f4d1cedc74d # main
+    with:
+      workflow: ci.yml
+
   check:
     name: Check
+    needs: verify
+    if: ${{ !cancelled() && (github.ref_type != 'tag' || needs.verify.outputs.found == 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -40,6 +54,8 @@ jobs:
 
   image:
     name: Image
+    needs: verify
+    if: ${{ !cancelled() && (github.ref_type != 'tag' || needs.verify.outputs.found == 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -63,8 +79,8 @@ jobs:
   # version to the commit's sha- image. Skipped, not failed, until the infrastructure gives the role.
   publish:
     name: Publish
-    if: github.event_name == 'push' && vars.MAIN_IMAGE_ROLE_ARN != ''
-    needs: [check, image]
+    if: ${{ !cancelled() && github.event_name == 'push' && vars.MAIN_IMAGE_ROLE_ARN != '' && contains(fromJSON('["success","skipped"]'), needs.verify.result) && contains(fromJSON('["success","skipped"]'), needs.check.result) && contains(fromJSON('["success","skipped"]'), needs.image.result) }}
+    needs: [verify, check, image]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
