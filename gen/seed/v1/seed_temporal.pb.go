@@ -3357,8 +3357,9 @@ func (r *LoadUsersChildRun) WaitStart(ctx workflow.Context) (*workflow.Execution
 // SeedActivities describes available worker activities
 type SeedActivities interface {
 	// EnsureComparandaRun records one run of the archive as the topic's
-	// author. Each of the run's papers has an engine id of author, year and
-	// PMID ("Author_2019_31234567"), each PMID its own, or the run is
+	// author. Each of the run's papers has a publication identifier, the DOI,
+	// PMID, PMCID or arXiv ID its manifest names or else the PMID its engine id
+	// ends in ("Author_2019_31234567"), each its own, or the run is
 	// Seed.Invalid before any write; for each it adds the publication and
 	// finds or creates the topic's paper including it. Then it finds the run
 	// by its name, the input's or else the folder's, and recorder,
@@ -3466,8 +3467,9 @@ func (f *EnsureComparandaRunFuture) Select(sel workflow.Selector, fn func(*Ensur
 }
 
 // EnsureComparandaRun records one run of the archive as the topic's
-// author. Each of the run's papers has an engine id of author, year and
-// PMID ("Author_2019_31234567"), each PMID its own, or the run is
+// author. Each of the run's papers has a publication identifier, the DOI,
+// PMID, PMCID or arXiv ID its manifest names or else the PMID its engine id
+// ends in ("Author_2019_31234567"), each its own, or the run is
 // Seed.Invalid before any write; for each it adds the publication and
 // finds or creates the topic's paper including it. Then it finds the run
 // by its name, the input's or else the folder's, and recorder,
@@ -3492,8 +3494,9 @@ func EnsureComparandaRun(ctx workflow.Context, req *EnsureComparandaRunInput, op
 }
 
 // EnsureComparandaRun records one run of the archive as the topic's
-// author. Each of the run's papers has an engine id of author, year and
-// PMID ("Author_2019_31234567"), each PMID its own, or the run is
+// author. Each of the run's papers has a publication identifier, the DOI,
+// PMID, PMCID or arXiv ID its manifest names or else the PMID its engine id
+// ends in ("Author_2019_31234567"), each its own, or the run is
 // Seed.Invalid before any write; for each it adds the publication and
 // finds or creates the topic's paper including it. Then it finds the run
 // by its name, the input's or else the folder's, and recorder,
@@ -3535,8 +3538,9 @@ func EnsureComparandaRunAsync(ctx workflow.Context, req *EnsureComparandaRunInpu
 }
 
 // EnsureComparandaRun records one run of the archive as the topic's
-// author. Each of the run's papers has an engine id of author, year and
-// PMID ("Author_2019_31234567"), each PMID its own, or the run is
+// author. Each of the run's papers has a publication identifier, the DOI,
+// PMID, PMCID or arXiv ID its manifest names or else the PMID its engine id
+// ends in ("Author_2019_31234567"), each its own, or the run is
 // Seed.Invalid before any write; for each it adds the publication and
 // finds or creates the topic's paper including it. Then it finds the run
 // by its name, the input's or else the folder's, and recorder,
@@ -3561,8 +3565,9 @@ func EnsureComparandaRunLocal(ctx workflow.Context, req *EnsureComparandaRunInpu
 }
 
 // EnsureComparandaRun records one run of the archive as the topic's
-// author. Each of the run's papers has an engine id of author, year and
-// PMID ("Author_2019_31234567"), each PMID its own, or the run is
+// author. Each of the run's papers has a publication identifier, the DOI,
+// PMID, PMCID or arXiv ID its manifest names or else the PMID its engine id
+// ends in ("Author_2019_31234567"), each its own, or the run is
 // Seed.Invalid before any write; for each it adds the publication and
 // finds or creates the topic's paper including it. Then it finds the run
 // by its name, the input's or else the folder's, and recorder,

@@ -10,7 +10,6 @@ import (
 	"io"
 	"io/fs"
 	"path"
-	"regexp"
 	"strings"
 	"time"
 
@@ -22,10 +21,6 @@ import (
 	pb "github.com/metacensus/workers-app/gen/seed/v1"
 	"github.com/metacensus/workers-app/lib/seed/v1/comparanda"
 )
-
-// enginePaperPMID is the PMID an engine paper id ends in, after its author
-// and year: "Author_2019_31234567".
-var enginePaperPMID = regexp.MustCompile(`^.+_\d{4}_([1-9]\d{0,8})$`)
 
 // IndexComparandaResults names the runs of the archive at the input's key:
 // each top-level folder holding a manifest.json, in the archive's order.
@@ -93,17 +88,9 @@ func (a *Activities) ensureComparandaRun(ctx context.Context, in *pb.EnsureCompa
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
-	pmids := make(map[string]string, len(enginePapers))
-	byPMID := make(map[string]string, len(enginePapers))
-	for _, p := range enginePapers {
-		m := enginePaperPMID.FindStringSubmatch(p)
-		if m == nil {
-			return nil, fmt.Errorf("%w: run %s's paper %q ends in no author, year and PMID", ErrInvalid, in.GetRun(), p)
-		}
-		if other, ok := byPMID[m[1]]; ok {
-			return nil, fmt.Errorf("%w: run %s's papers %q and %q share PMID %s", ErrInvalid, in.GetRun(), other, p, m[1])
-		}
-		pmids[p], byPMID[m[1]] = m[1], p
+	identifiers, err := comparanda.Identifiers(folder)
+	if err != nil {
+		return nil, fmt.Errorf("%w: run %s: %v", ErrInvalid, in.GetRun(), err)
 	}
 	// Read once under the engine's own ids, so a folder it refuses is refused
 	// before anything is written.
@@ -133,7 +120,7 @@ func (a *Activities) ensureComparandaRun(ctx context.Context, in *pb.EnsureCompa
 		r := &runLoad{a: a, s: s, run: in.GetRun(), topicID: in.GetTopicId(), files: files, loaded: &pb.Loaded{}, engineOf: map[string]string{}, fileOf: map[string]string{}}
 		papers := make(map[string]string, len(enginePapers))
 		for _, p := range enginePapers {
-			if papers[p], err = r.ensurePaper(ctx, p, pmids[p]); err != nil {
+			if papers[p], err = r.ensurePaper(ctx, p, identifiers[p]); err != nil {
 				return nil, err
 			}
 		}
@@ -219,10 +206,10 @@ func heartbeatEvery(ctx context.Context, interval time.Duration) (stop func()) {
 	return func() { close(done) }
 }
 
-// ensurePaper adds the publication of the PMID and finds or creates the
+// ensurePaper adds the publication of the identifier and finds or creates the
 // topic's paper including it, and returns the paper's id.
-func (r *runLoad) ensurePaper(ctx context.Context, enginePaper, pmid string) (string, error) {
-	publicationID, outcome, err := r.a.createPublication(ctx, r.s, &v1.PublicationCreateRequest{Identifier: &v1.Identifier{Scheme: v1.Identifier_Pmid, Value: pmid}})
+func (r *runLoad) ensurePaper(ctx context.Context, enginePaper string, identifier *v1.Identifier) (string, error) {
+	publicationID, outcome, err := r.a.createPublication(ctx, r.s, &v1.PublicationCreateRequest{Identifier: identifier})
 	if err != nil {
 		return "", err
 	}

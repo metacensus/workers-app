@@ -91,6 +91,12 @@ type manifest struct {
 		Thinking string `json:"thinking"`
 	} `json:"models"`
 	Papers []string `json:"papers"`
+	// Identifiers are papers' publication identifiers, by paper id; a paper
+	// whose bundle named none is absent.
+	Identifiers map[string]struct {
+		Identifier string `json:"identifier"`
+		Scheme     string `json:"scheme"`
+	} `json:"identifiers"`
 	Inputs struct {
 		Bundles     map[string]string `json:"bundles"`
 		Seeds       map[string]string `json:"seeds"`
@@ -285,16 +291,65 @@ func missingReasons(f fieldDef) []string {
 // PaperIDs are the run's papers, as its engine names them: every paper it was
 // given, then any it holds tables for.
 func PaperIDs(fsys fs.FS) ([]string, error) {
+	_, listed, err := paperIDs(fsys)
+	return listed, err
+}
+
+func paperIDs(fsys fs.FS) (*manifest, []string, error) {
 	m, err := readManifest(fsys)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	stateDir, _, err := chooseState(fsys, ".", m)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	listed, _, err := listPapers(fsys, m, path.Join(stateDir, "tables"))
-	return listed, err
+	return m, listed, err
+}
+
+// identifierSchemes are the manifest's identifier schemes, as the API names them.
+var identifierSchemes = map[string]v1.Identifier_Scheme{
+	"doi":   v1.Identifier_Doi,
+	"pmid":  v1.Identifier_Pmid,
+	"pmcid": v1.Identifier_Pmcid,
+	"arxiv": v1.Identifier_Arxiv,
+}
+
+// paperPMID is the PMID a paper id ends in, after its author and year:
+// "Author_2019_31234567".
+var paperPMID = regexp.MustCompile(`^.+_\d{4}_([1-9]\d{0,8})$`)
+
+// Identifiers are the publication identifiers of the papers PaperIDs lists,
+// by paper id: the one the manifest's identifiers name, else the PMID the id
+// ends in. A paper with neither is an error, as are two sharing one.
+func Identifiers(fsys fs.FS) (map[string]*v1.Identifier, error) {
+	m, listed, err := paperIDs(fsys)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]*v1.Identifier, len(listed))
+	byIdentifier := make(map[string]string, len(listed))
+	for _, p := range listed {
+		var id *v1.Identifier
+		if named, ok := m.Identifiers[p]; ok {
+			scheme, known := identifierSchemes[named.Scheme]
+			if !known || named.Identifier == "" {
+				return nil, fmt.Errorf("manifest.json names paper %q's identifier %q of scheme %q, and needs one of doi, pmid, pmcid or arxiv", p, named.Identifier, named.Scheme)
+			}
+			id = &v1.Identifier{Scheme: scheme, Value: named.Identifier}
+		} else if pmid := paperPMID.FindStringSubmatch(p); pmid != nil {
+			id = &v1.Identifier{Scheme: v1.Identifier_Pmid, Value: pmid[1]}
+		} else {
+			return nil, fmt.Errorf("paper %q has no identifier in manifest.json and ends in no author, year and PMID", p)
+		}
+		key := id.GetScheme().String() + " " + id.GetValue()
+		if other, ok := byIdentifier[key]; ok {
+			return nil, fmt.Errorf("papers %q and %q share %s", other, p, key)
+		}
+		out[p], byIdentifier[key] = id, p
+	}
+	return out, nil
 }
 
 // listPapers are the papers the manifest lists, then any others tablesDir
