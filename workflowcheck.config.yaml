@@ -1,0 +1,6 @@
+decls:
+  # The generated child starts derive each workflow id from an expression;
+  # every id expression in proto/ is a literal, so the id is the same on
+  # every replay. The check reaches nondeterminism only through the
+  # serializer's reflection and the runtime beneath it.
+  github.com/cludden/protoc-gen-go-temporal/pkg/expression.EvalExpression: false

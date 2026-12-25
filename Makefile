@@ -10,6 +10,7 @@ endif
 TOOL_PATH := PATH="$(CURDIR)/.bin:$$PATH"
 
 GOLANGCI_LINT_VERSION := v2.14.0
+WORKFLOWCHECK_VERSION := v0.7.0
 GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.8.0
 # Run through npx at this version, as workers-chain does, so no install step can drift.
 TWF_VERSION := 0.17.0
@@ -37,10 +38,12 @@ install-tools-gen:
 	@mkdir -p .bin
 	@cd tools && GOWORK=off GOTOOLCHAIN=$(GEN_TOOLCHAIN) GOBIN=$(CURDIR)/.bin go install tool
 
-## install-tools-lint — install golangci-lint into .bin
+## install-tools-lint — install golangci-lint and workflowcheck into .bin
 install-tools-lint: install-tools-gen
 	@test -x $(CURDIR)/.bin/golangci-lint || \
 		GOTOOLCHAIN=$(GEN_TOOLCHAIN) GOBIN=$(CURDIR)/.bin go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+	@test -x $(CURDIR)/.bin/workflowcheck || \
+		GOTOOLCHAIN=$(GEN_TOOLCHAIN) GOBIN=$(CURDIR)/.bin go install go.temporal.io/sdk/contrib/tools/workflowcheck@$(WORKFLOWCHECK_VERSION)
 
 ## proto — regenerate protobuf code
 proto: install-tools-gen
@@ -78,10 +81,11 @@ test:
 test-race:
 	@GOTOOLCHAIN=$(GEN_TOOLCHAIN) go test -race -count=1 ./...
 
-## lint — proto lint, fmt check, vet, golangci-lint
+## lint — proto lint, fmt check, vet, golangci-lint, workflowcheck
 lint: lint-proto-check install-tools-lint vet
 	@test -z "$$(gofmt -l $$(git ls-files '*.go' | grep -v '^gen/') | tee /dev/stderr)"
 	@GOTOOLCHAIN=$(GEN_TOOLCHAIN) $(TOOL_PATH) golangci-lint run ./...
+	@GOTOOLCHAIN=$(GEN_TOOLCHAIN) $(TOOL_PATH) workflowcheck -config workflowcheck.config.yaml ./...
 
 ## vuln — govulncheck over the module
 vuln:
