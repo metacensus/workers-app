@@ -3,6 +3,7 @@ package seed_test
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -31,7 +32,9 @@ const (
 	resKey   = "release/runs.zip"
 	resRun   = "run-a"
 	resPaper = "Synthetic_2019_12345678"
-	resRunID = "run:a"
+	// resDOIPaper is a paper id ending in no PMID.
+	resDOIPaper = "Synthetic_2019_doi"
+	resRunID    = "run:a"
 )
 
 // resWarnings are what the load of resZip reports: renaming the paper leaves
@@ -46,6 +49,36 @@ var resWarnings = []*pb.Warning{{
 	What:  "the certificate selects items the review set does not hold",
 	Count: 2,
 }}
+
+// resWarningsOf are resWarnings, of the archive's paper.
+func resWarningsOf(paper string) []*pb.Warning {
+	out := make([]*pb.Warning, 0, len(resWarnings))
+	for _, w := range resWarnings {
+		w = proto.CloneOf(w)
+		w.Key = resRun + "/" + paper
+		out = append(out, w)
+	}
+	return out
+}
+
+// withIdentifier edits a run's manifest.json to name paper's identifier.
+func withIdentifier(t *testing.T, paper, identifier, scheme string) func(name string, b []byte) []byte {
+	return func(name string, b []byte) []byte {
+		if name != "manifest.json" {
+			return b
+		}
+		var m map[string]any
+		if err := json.Unmarshal(b, &m); err != nil {
+			t.Fatal(err)
+		}
+		m["identifiers"] = map[string]any{paper: map[string]string{"identifier": identifier, "scheme": scheme}}
+		out, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+}
 
 // resZip is an archive of one run, the synthetic run with its paper renamed
 // to end in a PMID, as an engine names its papers.
@@ -168,17 +201,44 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 	vocab := plan.Vocabularies[0].GetName()
 	in := &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID}
 
-	// paper expects the publication of the run's PMID and the topic's paper.
-	paper := func(t *testing.T, m *seedv1.MockClient) {
-		actLogin(t, m, "dana", actToken("dana"))
-		m.EXPECT().CreatePublication(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.PublicationCreateRequest) bool {
-			return req.GetIdentifier().GetValue() == "12345678"
-		})).Return(&v1.Publication{Id: actPubID, Recorded: timestamppb.New(actNow.Add(-time.Hour))}, nil).Once()
-		m.EXPECT().ListPapers(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.PaperList{Items: []*v1.Paper{actPaperOf(actPaperID, actPubID)}}, nil).Once()
+	// publication expects the publication of the identifier and the topic's paper.
+	publication := func(scheme v1.Identifier_Scheme, value string) func(t *testing.T, m *seedv1.MockClient) {
+		return func(t *testing.T, m *seedv1.MockClient) {
+			actLogin(t, m, "dana", actToken("dana"))
+			m.EXPECT().CreatePublication(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.PublicationCreateRequest) bool {
+				return req.GetIdentifier().GetScheme() == scheme && req.GetIdentifier().GetValue() == value
+			})).Return(&v1.Publication{Id: actPubID, Recorded: timestamppb.New(actNow.Add(-time.Hour))}, nil).Once()
+			m.EXPECT().ListPapers(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.PaperList{Items: []*v1.Paper{actPaperOf(actPaperID, actPubID)}}, nil).Once()
+		}
 	}
+	// paper expects the publication of the run's PMID and the topic's paper.
+	paper := publication(v1.Identifier_Pmid, "12345678")
 	readBack := func(m *seedv1.MockClient, rows uint32) {
 		m.EXPECT().ListResults(mock.Anything, actToken("dana"), mock.Anything).
 			Return(&v1.ResultList{Items: []*v1.ResultSummary{{Id: "result:a", PaperId: actPaperID, Rows: rows}}}, nil).Once()
+	}
+	// created expects a first load's records, each created, after its paper's.
+	created := func(m *seedv1.MockClient) {
+		m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.RunList{}, nil).Once()
+		m.EXPECT().CreateRun(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.RunCreateRequest) bool {
+			return req.GetTopicId() == actTopicID
+		})).Return(&v1.Run{Id: resRunID}, nil).Once()
+		m.EXPECT().ListVocabularies(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.VocabularyList{}, nil).Once()
+		m.EXPECT().CreateVocabulary(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.VocabularyCreateRequest) bool {
+			return req.GetRunId() == resRunID
+		})).Return(&v1.Vocabulary{Id: "vocabulary:a"}, nil).Once()
+		m.EXPECT().ListResults(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.ResultList{}, nil).Once()
+		m.EXPECT().CreateResult(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.ResultCreateRequest) bool {
+			return req.GetRunId() == resRunID && req.GetPaperId() == actPaperID
+		})).Return(&v1.Result{Id: "result:a"}, nil).Once()
+		m.EXPECT().ListReviewSets(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.ReviewSetList{}, nil).Once()
+		m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.ReviewSetCreateRequest) bool {
+			return req.GetPaperId() == actPaperID
+		})).Return(&v1.ReviewSet{Id: "review-set:a"}, nil).Once()
+		m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.ReviewSetCreateRequest) bool {
+			return req.GetPaperId() == "" && req.GetRunId() == resRunID
+		})).Return(&v1.ReviewSet{Id: "review-set:run"}, nil).Once()
+		readBack(m, rows)
 	}
 	k := func(kind, key, id string, o pb.Outcome) *pb.Ensured {
 		return &pb.Ensured{Key: kind + "/" + resRun + "/" + key, Id: id, Outcome: o}
@@ -188,6 +248,7 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 		name    string
 		in      *pb.EnsureComparandaRunInput
 		archive []byte // resZip's when nil
+		paper   string // the archive's paper, resPaper when empty
 		setup   func(t *testing.T, m *seedv1.MockClient)
 		want    []*pb.Ensured
 		wantErr string
@@ -230,26 +291,7 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			in:   in,
 			setup: func(t *testing.T, m *seedv1.MockClient) {
 				paper(t, m)
-				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.RunList{}, nil).Once()
-				m.EXPECT().CreateRun(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.RunCreateRequest) bool {
-					return req.GetTopicId() == actTopicID
-				})).Return(&v1.Run{Id: resRunID}, nil).Once()
-				m.EXPECT().ListVocabularies(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.VocabularyList{}, nil).Once()
-				m.EXPECT().CreateVocabulary(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.VocabularyCreateRequest) bool {
-					return req.GetRunId() == resRunID
-				})).Return(&v1.Vocabulary{Id: "vocabulary:a"}, nil).Once()
-				m.EXPECT().ListResults(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.ResultList{}, nil).Once()
-				m.EXPECT().CreateResult(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.ResultCreateRequest) bool {
-					return req.GetRunId() == resRunID && req.GetPaperId() == actPaperID
-				})).Return(&v1.Result{Id: "result:a"}, nil).Once()
-				m.EXPECT().ListReviewSets(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.ReviewSetList{}, nil).Once()
-				m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.ReviewSetCreateRequest) bool {
-					return req.GetPaperId() == actPaperID
-				})).Return(&v1.ReviewSet{Id: "review-set:a"}, nil).Once()
-				m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.ReviewSetCreateRequest) bool {
-					return req.GetPaperId() == "" && req.GetRunId() == resRunID
-				})).Return(&v1.ReviewSet{Id: "review-set:run"}, nil).Once()
-				readBack(m, rows)
+				created(m)
 			},
 			want: []*pb.Ensured{
 				k("publication", resPaper, actPubID, pb.Outcome_OUTCOME_FOUND),
@@ -258,6 +300,25 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 				k("vocabulary", vocab, "vocabulary:a", pb.Outcome_OUTCOME_CREATED),
 				k("result", resPaper, "result:a", pb.Outcome_OUTCOME_CREATED),
 				k("review-set", resPaper, "review-set:a", pb.Outcome_OUTCOME_CREATED),
+				k("review-set", "run", "review-set:run", pb.Outcome_OUTCOME_CREATED),
+			},
+		},
+		{
+			name:    "success - a paper with no PMID loads by the DOI the manifest names",
+			in:      in,
+			archive: resZipEdited(t, resDOIPaper, withIdentifier(t, resDOIPaper, "10.5555/synthetic.0001", "doi")),
+			paper:   resDOIPaper,
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				publication(v1.Identifier_Doi, "10.5555/synthetic.0001")(t, m)
+				created(m)
+			},
+			want: []*pb.Ensured{
+				k("publication", resDOIPaper, actPubID, pb.Outcome_OUTCOME_FOUND),
+				k("paper", resDOIPaper, actPaperID, pb.Outcome_OUTCOME_FOUND),
+				k("run", "run", resRunID, pb.Outcome_OUTCOME_CREATED),
+				k("vocabulary", vocab, "vocabulary:a", pb.Outcome_OUTCOME_CREATED),
+				k("result", resDOIPaper, "result:a", pb.Outcome_OUTCOME_CREATED),
+				k("review-set", resDOIPaper, "review-set:a", pb.Outcome_OUTCOME_CREATED),
 				k("review-set", "run", "review-set:run", pb.Outcome_OUTCOME_CREATED),
 			},
 		},
@@ -464,7 +525,7 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			requireProtoEqual(t, &pb.Loaded{Items: tt.want, Warnings: resWarnings}, got)
+			requireProtoEqual(t, &pb.Loaded{Items: tt.want, Warnings: resWarningsOf(cmp.Or(tt.paper, resPaper))}, got)
 		})
 	}
 }

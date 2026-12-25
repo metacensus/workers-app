@@ -218,6 +218,77 @@ func TestPaperIDs_ListsTheRunsPapers(t *testing.T) {
 	}
 }
 
+func TestIdentifiers(t *testing.T) {
+	const pmidPaper = "Other_2019_12345678"
+	named := func(identifiers map[string]any) func(map[string]any) {
+		return func(m map[string]any) { m["identifiers"] = identifiers }
+	}
+	entry := func(identifier, scheme string) map[string]any {
+		return map[string]any{"identifier": identifier, "scheme": scheme}
+	}
+	tests := []struct {
+		name    string
+		edit    func(manifest map[string]any)
+		want    map[string]*v1.Identifier
+		wantErr string
+	}{
+		{
+			name: "success - a DOI the manifest names",
+			edit: named(map[string]any{"synthetic-workshop": entry("10.5555/synthetic.0001", "doi")}),
+			want: map[string]*v1.Identifier{"synthetic-workshop": {Scheme: v1.Identifier_Doi, Value: "10.5555/synthetic.0001"}},
+		},
+		{
+			name: "success - an arXiv ID the manifest names",
+			edit: named(map[string]any{"synthetic-workshop": entry("2401.01234v2", "arxiv")}),
+			want: map[string]*v1.Identifier{"synthetic-workshop": {Scheme: v1.Identifier_Arxiv, Value: "2401.01234v2"}},
+		},
+		{
+			name: "success - a PMCID the manifest names",
+			edit: named(map[string]any{"synthetic-workshop": entry("PMC1234567", "pmcid")}),
+			want: map[string]*v1.Identifier{"synthetic-workshop": {Scheme: v1.Identifier_Pmcid, Value: "PMC1234567"}},
+		},
+		{
+			name: "success - a paper the manifest names none for, by the PMID its id ends in",
+			edit: func(m map[string]any) {
+				m["papers"] = []any{"synthetic-workshop", pmidPaper}
+				m["identifiers"] = map[string]any{"synthetic-workshop": entry("10.5555/synthetic.0001", "doi")}
+			},
+			want: map[string]*v1.Identifier{
+				"synthetic-workshop": {Scheme: v1.Identifier_Doi, Value: "10.5555/synthetic.0001"},
+				pmidPaper:            {Scheme: v1.Identifier_Pmid, Value: "12345678"},
+			},
+		},
+		{name: "error - a paper with no identifier and no PMID", edit: func(map[string]any) {}, wantErr: `paper "synthetic-workshop" has no identifier`},
+		{name: "error - a scheme the API does not hold", edit: named(map[string]any{"synthetic-workshop": entry("x", "isbn")}), wantErr: `scheme "isbn"`},
+		{name: "error - a scheme with no identifier", edit: named(map[string]any{"synthetic-workshop": map[string]any{"scheme": "doi"}}), wantErr: `identifier "" of scheme "doi"`},
+		{
+			name: "error - two papers sharing an identifier",
+			edit: func(m map[string]any) {
+				m["papers"] = []any{"synthetic-workshop", pmidPaper}
+				m["identifiers"] = map[string]any{"synthetic-workshop": entry("12345678", "pmid")}
+			},
+			wantErr: `papers "synthetic-workshop" and "Other_2019_12345678" share Pmid 12345678`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fsys := exported(t)
+			editJSON(t, fsys, "manifest.json", tt.edit)
+			got, err := Identifiers(fsys)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("Identifiers = %v, want it to name %s", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			same(t, "Identifiers", got, tt.want)
+		})
+	}
+}
+
 // exported lays the fixture out as an engine export of its curated branch:
 // that branch's summary.json, schema/ and tables/ at the folder's root, a
 // paper's extraction and judge files beside them, and a lookup table held

@@ -199,8 +199,9 @@ service Seed {
   }
 
   // EnsureComparandaRun records one run of the archive as the topic's
-  // author. Each of the run's papers has an engine id of author, year and
-  // PMID ("Author_2019_31234567"), each PMID its own, or the run is
+  // author. Each of the run's papers has a publication identifier, the DOI,
+  // PMID, PMCID or arXiv ID its manifest names or else the PMID its engine id
+  // ends in ("Author_2019_31234567"), each its own, or the run is
   // Seed.Invalid before any write; for each it adds the publication and
   // finds or creates the topic's paper including it. Then it finds the run
   // by its name, the input's or else the folder's, and recorder,
