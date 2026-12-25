@@ -14,4 +14,6 @@ The layout is [library-temporal-kube](https://github.com/metacensus/library-temp
 - `cmd/workers/<worker>/` each worker's entrypoint and Dockerfile
 - `datasets/<version>/` the seed's datasets, embedded in the image; a new dataset is a pull request and a release, with no code change
 
+`make hooks` sets `core.hooksPath` to `.githooks`: pre-commit checks formatting and, when a generator input is staged, proto lint and that `make gen` leaves nothing uncommitted; pre-push runs `make check`.
+
 The workers deploy from the organization's infrastructure repository; this repository builds and releases their images.
