@@ -1,4 +1,4 @@
-.PHONY: help install-tools-gen install-tools-lint proto mocks gen lint-proto-check twf-check fmt vet test test-race lint vuln tidy-check check image run release latest
+.PHONY: install-tools-gen install-tools-lint proto mocks gen lint-proto-check twf-check fmt vet test test-race lint vuln tidy-check check image run shared release-guard
 
 .DEFAULT_GOAL := help
 
@@ -16,8 +16,19 @@ TWF_VERSION := 0.17.0
 TWF := npx -y @temporal-architect/twf@$(TWF_VERSION)
 IMAGE ?= metacensus/workers-app-seed:local
 
-help:
-	@awk -F' — ' '/^## /{ sub(/^## /, ""); printf "  make %-22s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+# help, latest and release come from metacensus/skills' make/release.mk
+# at this commit; make fetches it into the gitignored .shared/ when it is missing.
+SHARED_REF      := 7e91843ab5a55d55c1b59f9fd2898996aa083c40
+SHARED          := .shared/$(SHARED_REF)
+HOOKS_DIR       :=
+RELEASE_CONFIRM := About to tag and push $$TAG.
+-include $(SHARED)/release.mk
+
+## shared — fetch the shared make fragment at SHARED_REF
+shared: $(SHARED)/release.mk
+
+$(SHARED)/release.mk:
+	mkdir -p $(@D) && curl -fsSL https://raw.githubusercontent.com/metacensus/skills/$(SHARED_REF)/make/release.mk -o $@.tmp && mv $@.tmp $@
 
 ## install-tools-gen — install buf, protoc plugins and mockery from tools/go.mod into .bin
 install-tools-gen:
@@ -81,7 +92,7 @@ tidy-check:
 	@git diff --exit-code -- go.mod go.sum tools/go.mod tools/go.sum || (echo 'go.mod dirty; run go mod tidy' && exit 1)
 
 ## check — everything CI gates: lint, generated code fresh, twf, tidy, tests (the embedded datasets among them)
-check: lint
+check: shared lint
 	@$(TOOL_PATH) buf generate
 	@git diff --exit-code -- gen proto || (echo 'proto gen dirty; run make proto' && exit 1)
 	@GOWORK=off GOTOOLCHAIN=$(GEN_TOOLCHAIN) $(TOOL_PATH) mockery
@@ -98,16 +109,10 @@ image:
 run:
 	@GOTOOLCHAIN=$(GEN_TOOLCHAIN) go run ./cmd/workers/seed
 
-## release — tag and push VERSION=x.y.z or the next TYPE=major|minor|patch; prompts unless YES=1
-release:
+## release-guard — fetch origin's tags, then refuse a release while the tree is dirty or HEAD is off origin/main
+release-guard:
 	@set -e; \
 	git fetch -q --tags origin main; \
-	VERSION=$$(./scripts/version.sh "$(VERSION)" "$(TYPE)"); \
-	TAG="v$$VERSION"; \
-	if git ls-remote --exit-code --tags origin "refs/tags/$$TAG" >/dev/null 2>&1; then \
-		echo "Error: Tag $$TAG already exists on origin"; \
-		exit 1; \
-	fi; \
 	if [ -n "$$(git status --porcelain)" ]; then \
 		echo "Error: working tree is dirty; commit or clean it before releasing"; \
 		exit 1; \
@@ -115,21 +120,4 @@ release:
 	if ! git merge-base --is-ancestor HEAD origin/main; then \
 		echo "Error: HEAD is not on origin/main; refusing to tag"; \
 		exit 1; \
-	fi; \
-	echo "About to tag and push $$TAG."; \
-	if [ "$(YES)" != "1" ]; then \
-		if [ -t 0 ]; then \
-			printf "Proceed? [y/N] "; read -r reply; \
-			case "$$reply" in y|Y|yes|YES) ;; *) echo "Aborted."; exit 1;; esac; \
-		else \
-			echo "Refusing to release non-interactively; pass YES=1 if you mean it."; \
-			exit 1; \
-		fi; \
-	fi; \
-	git tag -a "$$TAG" -m "Release $$VERSION" && \
-	git push origin "$$TAG" && \
-	echo "Released: $$TAG"
-
-## latest — print the most recent version tag
-latest:
-	@bash -c '. scripts/version.sh && v=$$(get_latest_version) && [ -n "$$v" ] && echo v$$v || true'
+	fi
