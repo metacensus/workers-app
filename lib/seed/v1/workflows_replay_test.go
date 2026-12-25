@@ -25,7 +25,7 @@ func TestWorkflows_Replay(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join(replayDir, "*.json"))
 	require.NoError(t, err)
 	if len(files) == 0 {
-		t.Skipf("no recorded histories under %s", replayDir)
+		t.Fatalf("no recorded histories under %s", replayDir)
 	}
 
 	wf, err := seed.NewWorkflows(pb.Environment_ENVIRONMENT_STAGING)

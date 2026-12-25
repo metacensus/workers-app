@@ -2,9 +2,11 @@ package comparanda
 
 import (
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -1412,6 +1414,13 @@ func TestWarn(t *testing.T) {
 	want := []Warning{{Paper: "p", What: "a", Count: 5}, {Paper: "q", What: "a", Count: 1}, {Paper: "p", What: "b", Count: 1}}
 	if diff := cmp.Diff(want, ws); diff != "" {
 		t.Errorf("warnings (-want +got):\n%s", diff)
+	}
+}
+
+func TestPinner_GlobReturnsABadPattern(t *testing.T) {
+	p := &pinner{fsys: fstest.MapFS{}, seen: map[string]bool{}}
+	if err := p.glob("tables", "tables/[/*.jsonl"); !errors.Is(err, path.ErrBadPattern) {
+		t.Errorf("glob = %v, want %v", err, path.ErrBadPattern)
 	}
 }
 

@@ -902,7 +902,7 @@ func TestActivities_ArchivesReadOnce(t *testing.T) {
 	archives := &countingArchives{keyedArchives: keyedArchives{resKey: resZip(t), resFilesKey: filesZip(t, map[string][]byte{"run-a/x.pdf": resPDF}), thirdKey: resZip(t)}, reads: map[string]int{}}
 	a := resActivities(t, seedv1.NewMockClient(t), archives)
 	index := func(key string) {
-		_, _ = a.IndexComparandaResults(context.Background(), &pb.IndexComparandaResultsInput{Key: key})
+		_, _ = a.IndexComparandaResults(context.Background(), &pb.IndexComparandaResultsInput{Key: key}) //nolint:errcheck // only the reads are counted; the files archive holds no run folder, so its index fails
 	}
 	for range 3 {
 		index(resKey)

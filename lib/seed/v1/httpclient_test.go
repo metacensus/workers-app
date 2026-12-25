@@ -47,9 +47,14 @@ func newTestServer(t *testing.T, status int, resp string) (*httptest.Server, *se
 		s.auth = r.Header.Get("Authorization")
 		s.accept = r.Header.Get("Accept")
 		s.ctype = r.Header.Get("Content-Type")
-		s.body, _ = io.ReadAll(r.Body)
+		var err error
+		if s.body, err = io.ReadAll(r.Body); err != nil {
+			t.Errorf("read request body: %v", err)
+		}
 		w.WriteHeader(status)
-		_, _ = io.WriteString(w, resp)
+		if _, err := io.WriteString(w, resp); err != nil {
+			t.Errorf("write response: %v", err)
+		}
 	}))
 	t.Cleanup(srv.Close)
 	return srv, s
@@ -494,8 +499,11 @@ func TestHTTPClient_Errors(t *testing.T) {
 			big[i] = 'x'
 		}
 		srv, _ := newTestServer(t, 500, string(big))
-		c, _ := NewHTTPClient(srv.URL, srv.Client())
-		_, err := c.ListTopics(context.Background(), testToken, &v1.TopicListRequest{})
+		c, err := NewHTTPClient(srv.URL, srv.Client())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = c.ListTopics(context.Background(), testToken, &v1.TopicListRequest{})
 		var apiErr *APIError
 		if !errors.As(err, &apiErr) || len(apiErr.Body) != 512 {
 			t.Fatalf("err = %v", err)
@@ -504,9 +512,12 @@ func TestHTTPClient_Errors(t *testing.T) {
 
 	t.Run("error - transport failure is unavailable", func(t *testing.T) {
 		srv, _ := newTestServer(t, 200, "{}")
-		c, _ := NewHTTPClient(srv.URL, srv.Client())
+		c, err := NewHTTPClient(srv.URL, srv.Client())
+		if err != nil {
+			t.Fatal(err)
+		}
 		srv.Close()
-		_, err := c.ListTopics(context.Background(), testToken, &v1.TopicListRequest{})
+		_, err = c.ListTopics(context.Background(), testToken, &v1.TopicListRequest{})
 		if !errors.Is(err, ErrUnavailable) {
 			t.Fatalf("err = %v, want ErrUnavailable", err)
 		}
@@ -514,10 +525,13 @@ func TestHTTPClient_Errors(t *testing.T) {
 
 	t.Run("error - cancelled context stays the context's error", func(t *testing.T) {
 		srv, _ := newTestServer(t, 200, "{}")
-		c, _ := NewHTTPClient(srv.URL, srv.Client())
+		c, err := NewHTTPClient(srv.URL, srv.Client())
+		if err != nil {
+			t.Fatal(err)
+		}
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		_, err := c.ListTopics(ctx, testToken, &v1.TopicListRequest{})
+		_, err = c.ListTopics(ctx, testToken, &v1.TopicListRequest{})
 		if !errors.Is(err, context.Canceled) || errors.Is(err, ErrUnavailable) {
 			t.Fatalf("err = %v, want context.Canceled", err)
 		}
@@ -525,8 +539,11 @@ func TestHTTPClient_Errors(t *testing.T) {
 
 	t.Run("error - undecodable 2xx body is a plain error", func(t *testing.T) {
 		srv, _ := newTestServer(t, 200, "not json")
-		c, _ := NewHTTPClient(srv.URL, srv.Client())
-		_, err := c.ListTopics(context.Background(), testToken, &v1.TopicListRequest{})
+		c, err := NewHTTPClient(srv.URL, srv.Client())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = c.ListTopics(context.Background(), testToken, &v1.TopicListRequest{})
 		var apiErr *APIError
 		if err == nil || errors.As(err, &apiErr) || errors.Is(err, ErrUnavailable) || errors.Is(err, ErrInvalid) {
 			t.Fatalf("err = %v, want a plain error", err)
@@ -535,8 +552,11 @@ func TestHTTPClient_Errors(t *testing.T) {
 
 	t.Run("error - token and request body stay out of errors", func(t *testing.T) {
 		srv, _ := newTestServer(t, 500, "boom")
-		c, _ := NewHTTPClient(srv.URL, srv.Client())
-		_, err := c.Login(context.Background(), &v1.LoginRequest{Assertion: &v1.Signature_Assertion{Signature: "hunter2"}})
+		c, err := NewHTTPClient(srv.URL, srv.Client())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = c.Login(context.Background(), &v1.LoginRequest{Assertion: &v1.Signature_Assertion{Signature: "hunter2"}})
 		if err == nil || strings.Contains(err.Error(), "hunter2") {
 			t.Fatalf("err = %v", err)
 		}
@@ -560,7 +580,10 @@ func TestHTTPClient_UnknownFields(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			srv, _ := newTestServer(t, 200, tt.body)
-			c, _ := NewHTTPClient(srv.URL, srv.Client())
+			c, err := NewHTTPClient(srv.URL, srv.Client())
+			if err != nil {
+				t.Fatal(err)
+			}
 			got, err := c.CreateProp(context.Background(), testToken, &v1.PropCreateRequest{TopicId: testTopicID})
 			if err != nil {
 				t.Fatal(err)
@@ -584,7 +607,10 @@ func TestHTTPClient_Prefix(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			srv, got := newTestServer(t, 200, "{}")
-			c, _ := NewHTTPClient(srv.URL+tt.base, srv.Client())
+			c, err := NewHTTPClient(srv.URL+tt.base, srv.Client())
+			if err != nil {
+				t.Fatal(err)
+			}
 			if _, err := c.ListTopics(context.Background(), "", &v1.TopicListRequest{}); err != nil {
 				t.Fatal(err)
 			}
@@ -620,16 +646,22 @@ func TestHTTPClient_RateLimited(t *testing.T) {
 			hits := 0
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				hits++
-				_, _ = io.Copy(io.Discard, r.Body)
+				if _, err := io.Copy(io.Discard, r.Body); err != nil {
+					t.Errorf("read request body: %v", err)
+				}
 				if hits <= tt.limited {
 					if tt.retryAfter != "" {
 						w.Header().Set("Retry-After", tt.retryAfter)
 					}
 					w.WriteHeader(http.StatusTooManyRequests)
-					_, _ = io.WriteString(w, `{"error":"too many attempts; retry later","code":"rate_limited"}`)
+					if _, err := io.WriteString(w, `{"error":"too many attempts; retry later","code":"rate_limited"}`); err != nil {
+						t.Errorf("write response: %v", err)
+					}
 					return
 				}
-				_, _ = io.WriteString(w, marshalString(t, &v1.Session{}))
+				if _, err := io.WriteString(w, marshalString(t, &v1.Session{})); err != nil {
+					t.Errorf("write response: %v", err)
+				}
 			}))
 			t.Cleanup(srv.Close)
 			c, err := NewHTTPClient(srv.URL, nil)

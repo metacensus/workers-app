@@ -843,7 +843,10 @@ type pinner struct {
 }
 
 func (p *pinner) glob(role, pattern string) error {
-	matches, _ := fs.Glob(p.fsys, pattern)
+	matches, err := fs.Glob(p.fsys, pattern)
+	if err != nil {
+		return err
+	}
 	sort.Strings(matches)
 	for _, rel := range matches {
 		if p.seen[rel] {

@@ -2,6 +2,7 @@ package seed
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 
 	"go.temporal.io/sdk/temporal"
@@ -151,7 +152,9 @@ func (l *loadComparandaResults) Execute(ctx workflow.Context) (*pb.Loaded, error
 	if err != nil {
 		return nil, err
 	}
-	for folder := range results.GetRunNames() {
+	//workflowcheck:ignore the keys are sorted, so every replay names the same missing folder
+	folders := slices.Sorted(maps.Keys(results.GetRunNames()))
+	for _, folder := range folders {
 		if !slices.Contains(index.GetRuns(), folder) {
 			return nil, temporal.NewNonRetryableApplicationError(
 				fmt.Sprintf("seed: run_names names %q, no run folder of %s", folder, results.GetKey()), ErrTypeInvalid, nil)

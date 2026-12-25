@@ -86,7 +86,9 @@ func Run(lc fx.Lifecycle, sd fx.Shutdowner, w worker.Worker, c client.Client, cf
 			go func() {
 				if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 					log.Printf("healthcheck: %v", err)
-					_ = sd.Shutdown(fx.ExitCode(1))
+					if err := sd.Shutdown(fx.ExitCode(1)); err != nil {
+						log.Printf("healthcheck: shut down: %v", err)
+					}
 				}
 			}()
 			if err := w.Start(); err != nil {

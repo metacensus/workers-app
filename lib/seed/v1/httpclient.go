@@ -312,8 +312,8 @@ func (c *HTTPClient) send(ctx context.Context, rpc, token string, req, resp prot
 	defer httpResp.Body.Close()
 
 	if httpResp.StatusCode < 200 || httpResp.StatusCode > 299 {
-		b, _ := io.ReadAll(io.LimitReader(httpResp.Body, maxErrorBody))
-		secs, _ := strconv.Atoi(strings.TrimSpace(httpResp.Header.Get("Retry-After")))
+		b, _ := io.ReadAll(io.LimitReader(httpResp.Body, maxErrorBody))                //nolint:errcheck // the status is the error; the body only adds detail, so a short read keeps what arrived
+		secs, _ := strconv.Atoi(strings.TrimSpace(httpResp.Header.Get("Retry-After"))) //nolint:errcheck // a Retry-After absent or not in seconds is no wait
 		return &APIError{RPC: rpc, Status: httpResp.StatusCode, Body: string(b), RetryAfter: time.Duration(max(secs, 0)) * time.Second}
 	}
 	limit := maxResponseBody

@@ -6,4 +6,23 @@ run:
 linters:
   default: none
   enable:
+    - errcheck
+    - forbidigo
     - govet
+    - nolintlint
+  settings:
+    errcheck:
+      check-blank: true
+      exclude-functions:
+        # Closing what was only read loses nothing the reader did not already see.
+        - (io.ReadCloser).Close
+        - (io/fs.File).Close
+    forbidigo:
+      analyze-types: true
+      forbid:
+        # A test gated on its environment fails under CI; a skip that stays says why.
+        - pattern: ^testing\.(T|B|F|TB)\.Skip(f|Now)?$
+          msg: fail the test, or keep the skip with its reason in a nolint comment
+    nolintlint:
+      require-explanation: true
+      require-specific: true
