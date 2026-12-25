@@ -296,9 +296,7 @@ func mergeKeys(a, b []string) []string {
 	return slices.Compact(slices.Sorted(slices.Values(slices.Concat(a, b))))
 }
 
-// describe is an item's evidence keys and its summary: only the paper's own
-// words for what is to be judged. The app composes the rest of an item's line
-// from its kind, tier, covers and evidence keys.
+// describe is an item's evidence keys and the paper's own words for it.
 func (r *reviewItems) describe(key []any, readings, atoms map[string]any) ([]string, string) {
 	parts := key[1:]
 	at := func(i int) string {
@@ -313,7 +311,7 @@ func (r *reviewItems) describe(key []any, readings, atoms map[string]any) ([]str
 		return []string{ref}, squeeze(str(mapOf(atoms[ref])["text"]))
 	case "reading":
 		reading := mapOf(readings[at(0)])
-		return strs(reading["atoms"]), plain(reading["value"])
+		return strs(reading["atoms"]), printed(reading["value"])
 	case "vocabEntry":
 		field, id := at(0), at(1)
 		if v := r.terms[field]; v != nil {
@@ -467,26 +465,17 @@ func readReviewLog(fsys fs.FS, dir string) (reviewLog, error) {
 	return out, nil
 }
 
-// squeeze is s with each run of white space one space.
 func squeeze(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-// plain is a value as its paper writes it: a scalar as is, a list or an
-// object as its values, in order or by key, joined by ", ".
-func plain(v any) string {
-	var parts []string
+// printed is a value as its paper prints it: its as_printed, else a scalar as written, else nothing.
+func printed(v any) string {
 	switch x := v.(type) {
 	case map[string]any:
-		for _, k := range sortedKeys(x) {
-			parts = append(parts, plain(x[k]))
-		}
+		return str(x["as_printed"])
 	case []any:
-		for _, item := range x {
-			parts = append(parts, plain(item))
-		}
-	default:
-		return text(v)
+		return ""
 	}
-	return strings.Join(nonEmpty(parts...), ", ")
+	return text(v)
 }
 
 func firstOfList(s []string) string {

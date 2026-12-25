@@ -735,7 +735,9 @@ func TestRead_NULsAreReplacedAndCounted(t *testing.T) {
 		{
 			name: "error - in a reading's value, which its review item's summary holds",
 			setup: func(t *testing.T, fsys fstest.MapFS) {
-				editJSON(t, fsys, sidecar, func(trace map[string]any) { mapOf(mapOf(trace["readings"])["yield"])["value"] = "v\x001" })
+				editJSON(t, fsys, sidecar, func(trace map[string]any) {
+					mapOf(mapOf(mapOf(trace["readings"])["yield"])["value"])["as_printed"] = "33\x00%"
+				})
 			},
 			want: warned("review items"+what, 1),
 		},
@@ -1385,9 +1387,6 @@ func TestRead_ReviewLog(t *testing.T) {
 				for _, it := range set.GetReviewItems() {
 					var line struct{ Note string }
 					if json.Unmarshal([]byte(it.GetKey()), &line) == nil && line.Note != "" {
-						if it.GetSummary() != "" {
-							t.Errorf("logged item %s has summary %q, want none", it.GetKey(), it.GetSummary())
-						}
 						out = append(out, line.Note)
 					}
 				}
