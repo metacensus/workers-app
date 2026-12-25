@@ -173,9 +173,6 @@ func (r *reviewItems) addPaper(paper string, trace map[string]any, rows []*row, 
 			}
 			if legacy == own && p.item.Kind == "conflict" {
 				p.item.EvidenceKeys = mergeKeys(p.item.EvidenceKeys, premiseAtoms(conflict))
-				if p.item.Summary == legacy+" conflict" {
-					p.item.Summary = str(conflict["kind"]) + " conflict"
-				}
 			}
 			p.item.Mandatory = p.item.Mandatory || (m != "" && legacy == m)
 			for _, c := range cells {
@@ -299,7 +296,9 @@ func mergeKeys(a, b []string) []string {
 	return slices.Compact(slices.Sorted(slices.Values(slices.Concat(a, b))))
 }
 
-// describe is an item's evidence keys and its summary for a person.
+// describe is an item's evidence keys and its summary: only the paper's own
+// words for what is to be judged. The app composes the rest of an item's line
+// from its kind, tier, covers and evidence keys.
 func (r *reviewItems) describe(key []any, readings, atoms map[string]any) ([]string, string) {
 	parts := key[1:]
 	at := func(i int) string {
@@ -311,36 +310,21 @@ func (r *reviewItems) describe(key []any, readings, atoms map[string]any) ([]str
 	switch str(key[0]) {
 	case "atom":
 		ref := at(0)
-		a := mapOf(atoms[ref])
-		quoted := compact(str(a["text"]))
-		if kind := str(a["kind"]); kind != "quote" {
-			where := strings.Join(nonEmpty(kind+" "+text(a[kind]), str(a["at"])), ", ")
-			return []string{ref}, where + ": " + quoted
-		}
-		return []string{ref}, "the passage " + quoted
+		return []string{ref}, squeeze(str(mapOf(atoms[ref])["text"]))
 	case "reading":
-		ref := at(0)
-		reading := mapOf(readings[ref])
-		return strs(reading["atoms"]), ref + " = " + pyJSON(reading["value"])
-	case "rule":
-		return nil, fmt.Sprintf("rule %s %s of %s", at(1), at(2), at(0))
+		reading := mapOf(readings[at(0)])
+		return strs(reading["atoms"]), plain(reading["value"])
 	case "vocabEntry":
-		field, id, version := at(0), at(1), at(2)
-		printed := id
+		field, id := at(0), at(1)
 		if v := r.terms[field]; v != nil {
 			for _, e := range v.GetEntries() {
 				if e.GetId() == id {
-					printed = firstOf(firstOfList(e.GetAliases()), e.GetLabel())
+					return nil, squeeze(firstOf(firstOfList(e.GetAliases()), e.GetLabel()))
 				}
 			}
 		}
-		return nil, fmt.Sprintf("%s is %s %s at %s", compact(printed), field, id, version)
-	case "value":
-		return nil, at(1) + " as extracted"
-	case "conflict":
-		return nil, at(0) + " conflict"
 	}
-	return nil, compact(key)
+	return nil, ""
 }
 
 // itemsOf is paper's set, or the run-wide set for "": its formal items
@@ -477,29 +461,32 @@ func readReviewLog(fsys fs.FS, dir string) (reviewLog, error) {
 			continue
 		}
 		seen[key] = true
-		item := &v1.ReviewItem{Key: key, Kind: kind, Summary: truncate(canonical(maps(rec, "kind")), 1000)}
+		item := &v1.ReviewItem{Key: key, Kind: kind}
 		out.items = append(out.items, loggedItem{paper: str(rec["paper"]), item: item})
 	}
 	return out, nil
 }
 
-// pyJSON is v as the engine's Python prints it: ", " and ": " between parts.
-func pyJSON(v any) string {
+// squeeze is s with each run of white space one space.
+func squeeze(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// plain is a value as its paper writes it: a scalar as is, a list or an
+// object as its values, in order or by key, joined by ", ".
+func plain(v any) string {
+	var parts []string
 	switch x := v.(type) {
 	case map[string]any:
-		parts := make([]string, 0, len(x))
 		for _, k := range sortedKeys(x) {
-			parts = append(parts, compact(k)+": "+pyJSON(x[k]))
+			parts = append(parts, plain(x[k]))
 		}
-		return "{" + strings.Join(parts, ", ") + "}"
 	case []any:
-		parts := make([]string, 0, len(x))
 		for _, item := range x {
-			parts = append(parts, pyJSON(item))
+			parts = append(parts, plain(item))
 		}
-		return "[" + strings.Join(parts, ", ") + "]"
+	default:
+		return text(v)
 	}
-	return compact(v)
+	return strings.Join(nonEmpty(parts...), ", ")
 }
 
 func firstOfList(s []string) string {
