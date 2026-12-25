@@ -9,6 +9,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/metacensus/library-api/go/auth"
 	v1 "github.com/metacensus/library-api/go/metacensus/v1"
 	"github.com/metacensus/library-api/go/server"
 	"github.com/metacensus/library-api/go/server/routes"
@@ -50,7 +51,7 @@ func newUserStore(origin string) *userStore {
 	}
 }
 
-func (s *userStore) EnrollUser(_ context.Context, record *v1.UserSigned, publicKey, _ string) error {
+func (s *userStore) CreateUser(_ context.Context, record *v1.UserSigned, publicKey string) error {
 	keyID := record.GetUserSignature().GetKeyId()
 	pub, err := signing.EnrolledKey(publicKey, keyID)
 	if err != nil {
@@ -145,7 +146,7 @@ func TestEnsureUser_LibraryAPIService(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			users := newUserStore(actOrigin)
 			mux := http.NewServeMux()
-			service.New(service.Config{Store: users}).Register(server.StdMux{ServeMux: mux}, &server.Runtime{Prefix: routes.Prefix})
+			service.New(service.Config{Store: users, Sessions: auth.NewMemorySessions(), Challenges: auth.NewMemoryChallenges(auth.ChallengeConfig{})}).Register(server.StdMux{ServeMux: mux}, &server.Runtime{Prefix: routes.Prefix})
 			srv := httptest.NewServer(mux)
 			t.Cleanup(srv.Close)
 
