@@ -13,3 +13,13 @@ version = "0.0.0-20250509224924-a7d9bf058dd5"
 ecosystem = "Go"
 license.ignore = true
 reason = "dependency of the codegen tool github.com/cludden/protoc-gen-go-temporal only; no code in this repository imports it; upstream carries no license"
+
+# The module's code is MIT (COPYING); OFL-1.1 covers only the Liberation Mono font its SVG formatter embeds.
+# It reaches this module through golangci-lint alone, a linter run here and never built into the worker.
+# Only its license is ignored; vulnerabilities are still checked.
+[[PackageOverrides]]
+name = "github.com/alecthomas/chroma/v2"
+version = "2.27.0"
+ecosystem = "Go"
+license.ignore = true
+reason = "MIT code; OFL-1.1 covers only an embedded font; reached through golangci-lint, a linter never built into the worker"
