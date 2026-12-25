@@ -1,4 +1,4 @@
-.PHONY: install-tools-gen install-tools-lint proto mocks gen lint-proto-check twf-check fmt vet test test-race lint vuln tidy-check check image run shared release-guard
+.PHONY: install-tools-gen install-tools-lint proto mocks gen lint-proto-check twf-check fmt fmt-check generated-paths vet test test-race lint vuln tidy-check check image run shared release-guard
 
 .DEFAULT_GOAL := help
 
@@ -17,11 +17,11 @@ TWF_VERSION := 0.17.0
 TWF := npx -y @temporal-architect/twf@$(TWF_VERSION)
 IMAGE ?= metacensus/workers-app-seed:local
 
-# help, latest and release come from metacensus/skills' make/release.mk
+# help, hooks, latest and release come from metacensus/skills' make/release.mk
 # at this commit; make fetches it into the gitignored .shared/ when it is missing.
 SHARED_REF      := 7e91843ab5a55d55c1b59f9fd2898996aa083c40
 SHARED          := .shared/$(SHARED_REF)
-HOOKS_DIR       :=
+HOOKS_DIR       := .githooks
 RELEASE_CONFIRM := About to tag and push $$TAG.
 # No default: a release names its TYPE or VERSION.
 TYPE            ?=
@@ -69,6 +69,10 @@ twf-check:
 fmt:
 	@gofmt -w $$(git ls-files '*.go' | grep -v '^gen/')
 
+## fmt-check — fail if gofmt would change anything (skip gen/)
+fmt-check:
+	@test -z "$$($$(GOTOOLCHAIN=$(GEN_TOOLCHAIN) go env GOROOT)/bin/gofmt -l $$(git ls-files '*.go' | grep -v '^gen/') | tee /dev/stderr)" || (echo 'gofmt dirty; run make fmt' && exit 1)
+
 ## vet — go vet
 vet:
 	@GOTOOLCHAIN=$(GEN_TOOLCHAIN) go vet ./...
@@ -83,7 +87,7 @@ test-race:
 
 ## lint — proto lint, fmt check, vet, golangci-lint, workflowcheck
 lint: lint-proto-check install-tools-lint vet
-	@test -z "$$(gofmt -l $$(git ls-files '*.go' | grep -v '^gen/') | tee /dev/stderr)"
+	@$(MAKE) fmt-check
 	@GOTOOLCHAIN=$(GEN_TOOLCHAIN) $(TOOL_PATH) golangci-lint run ./...
 	@GOTOOLCHAIN=$(GEN_TOOLCHAIN) $(TOOL_PATH) workflowcheck -config workflowcheck.config.yaml ./...
 
@@ -106,6 +110,10 @@ check: shared lint
 	@$(MAKE) twf-check
 	@$(MAKE) tidy-check
 	@GOTOOLCHAIN=$(GEN_TOOLCHAIN) go test -race -count=1 ./...
+
+# What `gen` writes, named once so the pre-commit hook and `gen` agree.
+generated-paths:
+	@echo gen proto/README.md mocks
 
 ## image — build the seed worker's image as IMAGE, stamped VERSION (default: the commit)
 image:
