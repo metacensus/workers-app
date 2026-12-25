@@ -14,4 +14,4 @@ The layout is [library-temporal-kube](https://github.com/metacensus/library-temp
 - `cmd/workers/<worker>/` each worker's entrypoint and Dockerfile
 - `datasets/<version>/` the seed's datasets, embedded in the image; a new dataset is a pull request and a release, with no code change
 
-The workers deploy from [terraform](https://github.com/metacensus/terraform); this repository builds and releases their images.
+The workers deploy from the organization's infrastructure repository; this repository builds and releases their images.

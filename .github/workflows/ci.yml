@@ -57,10 +57,10 @@ jobs:
 
       - name: Say why nothing is published
         if: github.event_name == 'push' && vars.MAIN_IMAGE_ROLE_ARN == ''
-        run: echo "::warning title=Not published::MAIN_IMAGE_ROLE_ARN is not set, so Publish is skipped. Set it to the push role from metacensus/terraform's aws/ (metacensus/terraform#433). gh variable set MAIN_IMAGE_ROLE_ARN --repo metacensus/workers-app --body <arn>"
+        run: echo "::warning title=Not published::MAIN_IMAGE_ROLE_ARN is not set, so Publish is skipped. Set it to the push role the infrastructure provides. gh variable set MAIN_IMAGE_ROLE_ARN --repo metacensus/workers-app --body <arn>"
 
   # A push to main publishes tags main and sha-<7>; a v* tag adds its
-  # version to the commit's sha- image. Skipped, not failed, until metacensus/terraform#433 gives the role.
+  # version to the commit's sha- image. Skipped, not failed, until the infrastructure gives the role.
   publish:
     name: Publish
     if: github.event_name == 'push' && vars.MAIN_IMAGE_ROLE_ARN != ''
@@ -157,7 +157,7 @@ jobs:
   # pull Always, the restart runs the image publish just moved main to. A run
   # for a commit that is no longer main's head moved nothing, so it skips this.
   # Skipped, not failed, until STAGING_ROLLOUT_ROLE_ARN is set to the role
-  # metacensus/terraform#433 creates.
+  # the infrastructure creates.
   restart-staging:
     name: Restart staging
     needs: publish
