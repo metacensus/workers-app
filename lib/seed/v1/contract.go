@@ -1,10 +1,11 @@
 package seed
 
-// This file is the seam between the activities and the parts of library-api's
-// records that are still moving: topic votes, members and PropSigned's author
-// (https://github.com/metacensus/library-api/issues/244). Each function answers
-// one question the activities ask of a record, so a contract change lands here
-// and nowhere else.
+// This file is the seam between the activities and library-api's records. Each
+// function answers one question the activities ask of a record: which request
+// adds a publication, whether a listed topic, paper or prop is the one being
+// loaded, which vote a user holds, and whether two votes say the same. The
+// activities read a record's fields only through these functions, so a change
+// to the records' shape lands here and nowhere else.
 //
 // A record whose removal is set holds no content; none of these matches it.
 
