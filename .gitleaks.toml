@@ -12,8 +12,11 @@ paths = [
 ]
 
 # goldenPassword is the value derived from the public test secret of bytes
-# 0x00 through 0x1f, pinned as a test vector.
+# 0x00 through 0x1f, pinned as a test vector. It sat in this commit's version
+# of the file.
 [[allowlists]]
 description = "seed identity test vector"
 targetRules = ["generic-api-key"]
+condition = "AND"
+commits = ["9cf5057b837fe9bcd80ed66e9438a8c776d5b706"]
 paths = ['''^lib/seed/v1/identity_test\.go$''']

@@ -9,6 +9,7 @@ license.override = ["Apache-2.0"]
 # Only its license is ignored; vulnerabilities are still checked.
 [[PackageOverrides]]
 name = "github.com/bergundy/nexus-proto-annotations"
+version = "0.0.0-20250509224924-a7d9bf058dd5"
 ecosystem = "Go"
 license.ignore = true
 reason = "dependency of the codegen tool github.com/cludden/protoc-gen-go-temporal only; no code in this repository imports it; upstream carries no license"

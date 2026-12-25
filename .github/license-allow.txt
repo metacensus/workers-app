@@ -32,5 +32,5 @@ Zlib
 BSL-1.0
 Unlicense
 CC0-1.0
+# segmentio/asm; MIT without the notice condition
 MIT-0
-BSD-2-Clause-Views
