@@ -243,8 +243,8 @@ func exported(t *testing.T) fs.FS {
 		t.Fatal(err)
 	}
 	for name, content := range map[string]string{
-		"manifest.json":                             string(manifest),
-		"formal-replay.json":                        `{}`,
+		"manifest.json":      string(manifest),
+		"formal-replay.json": `{}`,
 		"extractions/synthetic-workshop/extract.py": "\n",
 		"extractions/synthetic-workshop/check.json": `{"ok": true}`,
 		"judge/synthetic-workshop.jsonl":            "",
