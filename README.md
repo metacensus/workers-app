@@ -8,7 +8,7 @@ The Temporal workers of MetaCensus's App namespaces. Its one worker today, `seed
 
 - **Order and references.** Inputs carry dataset keys and the ids the server minted, never content or secrets. A child resolves a key to an id from the `Loaded` its parent passes it.
 - **Identity.** Each user's P-256 key comes from HKDF-SHA256 over the environment's seed secret, with the user's key in `info` ([`identity.go`](lib/seed/v1/identity.go)). A user signs and logs in as a software authenticator under the API's `ParticipantPolicy`, from `SIGNING_ORIGIN`. Losing or replacing the secret changes every identity, and the next load fails with `Seed.Conflict` on sign-up rather than duplicating anyone.
-- **The contract seam.** What moves with [library-api#244](https://github.com/metacensus/library-api/issues/244) (topic votes, members) lives in [`contract.go`](lib/seed/v1/contract.go).
+- **The contract seam.** [`contract.go`](lib/seed/v1/contract.go) answers the questions the activities ask of library-api's records: the request that adds a publication, whether a listed topic, paper or prop is the one being loaded, and a user's vote.
 - **Comparanda's results.** They are internal, so the image holds none: `results.key` names a zip of run folders in the worker's results bucket, `results.topic` the dataset topic they record into, and `results.files`, when set, a zip of the runs' papers' PDFs in the same bucket, each uploaded as the file of its publication's version of record. [`EnsureComparandaRun`](proto/seed/v1/seed.proto) says what a run records.
 - **Datasets.** `datasets/<version>/` is embedded in the image, so one release pins code and data. `TestEmbedded_Get` validates every version, and its users are `@example.org` only.
 
