@@ -1,0 +1,6 @@
+# deps.dev reads github.com/nexus-rpc/nexus-proto-annotations as UNKNOWN because its module ships no LICENSE file; the repository's LICENSE at the tagged version is MIT.
+[[PackageOverrides]]
+name = "github.com/nexus-rpc/nexus-proto-annotations"
+version = "0.1.0"
+ecosystem = "Go"
+license.override = ["MIT"]
