@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io/fs"
 	"regexp"
-	"slices"
 	"sort"
 	"strings"
 )
@@ -136,16 +135,6 @@ func mapOf(v any) map[string]any {
 	return m
 }
 
-func maps(m map[string]any, drop ...string) map[string]any {
-	out := map[string]any{}
-	for k, v := range m {
-		if !slices.Contains(drop, k) {
-			out[k] = v
-		}
-	}
-	return out
-}
-
 func sortedKeys[V any](m map[string]V) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
@@ -172,12 +161,4 @@ func nonEmpty(s ...string) []string {
 		}
 	}
 	return out
-}
-
-func truncate(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	return string(r[:n]) + "…"
 }

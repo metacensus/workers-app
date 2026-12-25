@@ -726,21 +726,20 @@ func TestRead_NULsAreReplacedAndCounted(t *testing.T) {
 			want: warned("cells"+what, 3),
 		},
 		{
-			name: "error - in a passage's place, which its review item's summary names",
+			name: "error - in a passage's text, which its review item's summary holds",
 			setup: func(t *testing.T, fsys fstest.MapFS) {
-				editJSON(t, fsys, sidecar, func(trace map[string]any) { mapOf(mapOf(trace["atoms"])["label"])["at"] = "row\x001" })
+				editJSON(t, fsys, sidecar, func(trace map[string]any) { mapOf(mapOf(trace["atoms"])["label"])["text"] = "AL\x0010" })
 			},
 			want: append(warned("evidence passages"+what, 1), warned("review items"+what, 1)...),
 		},
 		{
-			name: "error - in a rule's version, which a run-wide item's summary names",
+			name: "error - in a reading's value, which its review item's summary holds",
 			setup: func(t *testing.T, fsys fstest.MapFS) {
 				editJSON(t, fsys, sidecar, func(trace map[string]any) {
-					trace["review_item_keys"] = map[string]any{"rule:r": []any{"rule", "x", "r", "v\x001"}}
-					mapOf(mapOf(mapOf(trace["routes"])[rowKey])["material"].([]any)[0])["review_item_ids"] = []any{"rule:r"}
+					mapOf(mapOf(mapOf(trace["readings"])["yield"])["value"])["as_printed"] = "33\x00%"
 				})
 			},
-			want: []Warning{{What: "review items" + what, Count: 1}},
+			want: warned("review items"+what, 1),
 		},
 		{
 			name: "error - in a vocabulary",
@@ -897,7 +896,7 @@ func TestRead_AConflictWithNoMandatoryItemLoadsAsAnItem(t *testing.T) {
 	major := bareConflict(rebuilt, "major", cell)
 	major["mandatory_review_item_id"] = rebuilt
 	mixed := []*v1.ReviewItem{{Key: canonical([]any{"conflict", "a", []any{"route:a"}}), Kind: "conflict", Tier: "major",
-		Mandatory: true, Summary: "a conflict"}}
+		Mandatory: true}}
 	covers := func(fields ...string) (out []*v1.ReviewItem_Claim) {
 		for _, f := range fields {
 			out = append(out, &v1.ReviewItem_Claim{RowKey: rowKey, Field: f})
@@ -918,20 +917,20 @@ func TestRead_AConflictWithNoMandatoryItemLoadsAsAnItem(t *testing.T) {
 			conflicts: []any{bareConflict("conflict:c1", "minor", cell, "label", "counts", "ghost")},
 			keys:      map[string]any{"conflict:c1": []any{"conflict", "a", []any{"x"}}},
 			want: []*v1.ReviewItem{{Key: canonical([]any{"conflict", "a", []any{"x"}}), Kind: "conflict", Tier: "minor",
-				Summary: "a conflict", Covers: covers("material"), EvidenceKeys: []string{"counts", "label"}}},
+				Covers: covers("material"), EvidenceKeys: []string{"counts", "label"}}},
 			warnings: warned("review items cite evidence the result does not hold, and drop those citations", 1),
 		},
 		{
 			name:      "success - no key in the sidecar, rebuilt from its kind and routes",
 			conflicts: []any{bareConflict(rebuilt, "minor", cell)},
 			want: []*v1.ReviewItem{{Key: canonical([]any{"conflict", "a", []any{"route:a"}}), Kind: "conflict", Tier: "minor",
-				Summary: "a conflict", Covers: covers("material")}},
+				Covers: covers("material")}},
 		},
 		{
 			name:      "success - an id no key can be rebuilt from is keyed by itself and warned about",
 			conflicts: []any{bareConflict("conflict:c1", "minor", cell)},
 			want: []*v1.ReviewItem{{Key: canonical([]any{"conflict", "conflict:c1"}), Kind: "conflict", Tier: "minor",
-				Summary: "a conflict", Covers: covers("material")}},
+				Covers: covers("material")}},
 			warnings: warned("review items have no engine id this loader can rebuild, and are keyed by their legacy id", 1),
 		},
 		{
@@ -939,7 +938,7 @@ func TestRead_AConflictWithNoMandatoryItemLoadsAsAnItem(t *testing.T) {
 			conflicts: []any{bareConflict(rebuilt, "minor", cell)},
 			mandatory: []any{rebuilt},
 			want: []*v1.ReviewItem{{Key: canonical([]any{"conflict", "a", []any{"route:a"}}), Kind: "conflict", Tier: "minor",
-				Mandatory: true, Summary: "a conflict", Covers: covers("material")}},
+				Mandatory: true, Covers: covers("material")}},
 		},
 		{
 			name: "success - conflicts sharing an item merge their covers and atoms",
@@ -948,13 +947,13 @@ func TestRead_AConflictWithNoMandatoryItemLoadsAsAnItem(t *testing.T) {
 				bareConflict(rebuilt, "minor", note, "counts"),
 			},
 			want: []*v1.ReviewItem{{Key: canonical([]any{"conflict", "a", []any{"route:a"}}), Kind: "conflict", Tier: "minor",
-				Summary: "a conflict", Covers: covers("material", "sampling_note"), EvidenceKeys: []string{"counts", "label"}}},
+				Covers: covers("material", "sampling_note"), EvidenceKeys: []string{"counts", "label"}}},
 		},
 		{
 			name:      "success - rebuilt from its claim and the atom it is about",
 			conflicts: []any{bareConflict(stableID("conflict", byAtom[1:]...), "minor", cell, "label")},
 			want: []*v1.ReviewItem{{Key: canonical(byAtom), Kind: "conflict", Tier: "minor",
-				Summary: "a conflict", Covers: covers("material"), EvidenceKeys: []string{"label"}}},
+				Covers: covers("material"), EvidenceKeys: []string{"label"}}},
 		},
 		{
 			name: "success - rebuilt from the readings it is between",
@@ -964,7 +963,7 @@ func TestRead_AConflictWithNoMandatoryItemLoadsAsAnItem(t *testing.T) {
 				return c
 			}()},
 			want: []*v1.ReviewItem{{Key: canonical(byReadings), Kind: "conflict", Tier: "minor",
-				Summary: "a conflict", Covers: covers("material")}},
+				Covers: covers("material")}},
 		},
 		{
 			name: "success - it covers each cell it bears on, though its claim is none",
@@ -974,7 +973,7 @@ func TestRead_AConflictWithNoMandatoryItemLoadsAsAnItem(t *testing.T) {
 				return c
 			}()},
 			want: []*v1.ReviewItem{{Key: canonical([]any{"conflict", "a", []any{"route:a"}}), Kind: "conflict", Tier: "minor",
-				Summary: "a conflict", Covers: covers("material", "sampling_note")}},
+				Covers: covers("material", "sampling_note")}},
 			warnings: warned("claims about no cell of its result are not loaded: a 2", 2),
 		},
 		{
@@ -985,7 +984,7 @@ func TestRead_AConflictWithNoMandatoryItemLoadsAsAnItem(t *testing.T) {
 				return c
 			}()},
 			want: []*v1.ReviewItem{{Key: canonical([]any{"conflict", "a", []any{"route:a"}}), Kind: "conflict", Tier: "minor",
-				Summary: "a conflict", Covers: covers("material")}},
+				Covers: covers("material")}},
 		},
 		{
 			name:      "success - the conflict that makes a shared item mandatory settles its tier, before",
@@ -1014,8 +1013,8 @@ func TestRead_AConflictWithNoMandatoryItemLoadsAsAnItem(t *testing.T) {
 				return c
 			}()},
 			want: []*v1.ReviewItem{
-				{Key: canonical([]any{"conflict", "a", []any{"route:a"}}), Kind: "conflict", Tier: "minor", Summary: "a conflict", Covers: covers("material")},
-				{Key: canonical([]any{"conflict", "b", []any{"route:b"}}), Kind: "conflict", Tier: "major", Mandatory: true, Summary: "b conflict", Covers: covers("material")},
+				{Key: canonical([]any{"conflict", "a", []any{"route:a"}}), Kind: "conflict", Tier: "minor", Covers: covers("material")},
+				{Key: canonical([]any{"conflict", "b", []any{"route:b"}}), Kind: "conflict", Tier: "major", Mandatory: true, Covers: covers("material")},
 			},
 		},
 		{
@@ -1026,7 +1025,7 @@ func TestRead_AConflictWithNoMandatoryItemLoadsAsAnItem(t *testing.T) {
 				return c
 			}()},
 			want: []*v1.ReviewItem{{Key: canonical([]any{"conflict", "a", []any{"route:a"}}), Kind: "conflict", Tier: "minor",
-				Summary: "a conflict", Covers: covers("material")}},
+				Covers: covers("material")}},
 		},
 		{
 			name: "success - a conflict with a mandatory item loads as it does, once",
@@ -1036,7 +1035,7 @@ func TestRead_AConflictWithNoMandatoryItemLoadsAsAnItem(t *testing.T) {
 				return c
 			}()},
 			want: []*v1.ReviewItem{{Key: canonical([]any{"conflict", "a", []any{"route:a"}}), Kind: "conflict", Tier: "major",
-				Mandatory: true, Summary: "a conflict", Covers: covers("material")}},
+				Mandatory: true, Covers: covers("material")}},
 		},
 	}
 	for _, tt := range tests {
