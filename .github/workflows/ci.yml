@@ -84,7 +84,8 @@ jobs:
     name: Publish
     if: ${{ !cancelled() && github.event_name == 'push' && vars.MAIN_IMAGE_ROLE_ARN != '' && contains(fromJSON('["success","skipped"]'), needs.verify.result) && contains(fromJSON('["success","skipped"]'), needs.check.result) && contains(fromJSON('["success","skipped"]'), needs.image.result) }}
     needs: [verify, check, image]
-    runs-on: ubuntu-latest
+    # Native arm64, so the build reads the image job's cache and needs no QEMU.
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     outputs:
       current: ${{ steps.tag.outputs.current }}
