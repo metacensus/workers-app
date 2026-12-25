@@ -71,7 +71,7 @@ jobs:
       current: ${{ steps.tag.outputs.current }}
     # A newer run waits instead of cancelling, so it never stops a publish midway.
     concurrency:
-      group: ${{ github.workflow }}-publish
+      group: ${{ github.workflow }}-publish-${{ github.ref_type }}
       cancel-in-progress: false
     permissions:
       contents: read
