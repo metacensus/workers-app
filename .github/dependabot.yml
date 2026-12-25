@@ -6,6 +6,9 @@ updates:
       - "/tools"
     schedule:
       interval: "weekly"
+    # Our own modules move when they release, not on this schedule.
+    ignore:
+      - dependency-name: "github.com/metacensus/*"
     groups:
       gomod:
         applies-to: "version-updates"

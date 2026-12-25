@@ -1,4 +1,4 @@
-.PHONY: install-tools-gen install-tools-lint proto mocks gen lint-proto-check twf-check fmt fmt-check generated-paths vet test test-race lint vuln tidy-check check image run shared release-guard
+.PHONY: install-tools proto mocks gen lint-proto-check twf-check fmt fmt-check generated-paths vet test test-race lint vuln tidy-check check image run shared release-guard
 
 .DEFAULT_GOAL := help
 
@@ -9,8 +9,6 @@ $(error could not read the Go version from go.mod; refusing to run unpinned)
 endif
 TOOL_PATH := PATH="$(CURDIR)/.bin:$$PATH"
 
-GOLANGCI_LINT_VERSION := v2.14.0
-WORKFLOWCHECK_VERSION := v0.7.0
 GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.8.0
 # Run through npx at this version, as workers-chain does, so no install step can drift.
 TWF_VERSION := 0.17.0
@@ -33,31 +31,24 @@ shared: $(SHARED)/release.mk
 $(SHARED)/release.mk:
 	mkdir -p $(@D) && curl -fsSL https://raw.githubusercontent.com/metacensus/skills/$(SHARED_REF)/make/release.mk -o $@.tmp && mv $@.tmp $@
 
-## install-tools-gen — install buf, protoc plugins and mockery from tools/go.mod into .bin
-install-tools-gen:
+## install-tools — install buf, the protoc plugins, mockery, golangci-lint and workflowcheck from tools/go.mod into .bin
+install-tools:
 	@mkdir -p .bin
 	@cd tools && GOWORK=off GOTOOLCHAIN=$(GEN_TOOLCHAIN) GOBIN=$(CURDIR)/.bin go install tool
 
-## install-tools-lint — install golangci-lint and workflowcheck into .bin
-install-tools-lint: install-tools-gen
-	@test -x $(CURDIR)/.bin/golangci-lint || \
-		GOTOOLCHAIN=$(GEN_TOOLCHAIN) GOBIN=$(CURDIR)/.bin go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
-	@test -x $(CURDIR)/.bin/workflowcheck || \
-		GOTOOLCHAIN=$(GEN_TOOLCHAIN) GOBIN=$(CURDIR)/.bin go install go.temporal.io/sdk/contrib/tools/workflowcheck@$(WORKFLOWCHECK_VERSION)
-
 ## proto — regenerate protobuf code
-proto: install-tools-gen
+proto: install-tools
 	@$(TOOL_PATH) buf generate
 
 ## mocks — regenerate mocks
-mocks: install-tools-gen
+mocks: install-tools
 	@GOWORK=off GOTOOLCHAIN=$(GEN_TOOLCHAIN) $(TOOL_PATH) mockery
 
 ## gen — proto + mocks
 gen: proto mocks
 
 ## lint-proto-check — buf lint and format check
-lint-proto-check: install-tools-gen
+lint-proto-check: install-tools
 	@$(TOOL_PATH) buf lint
 	@$(TOOL_PATH) buf format -d --exit-code
 
@@ -86,7 +77,7 @@ test-race:
 	@GOTOOLCHAIN=$(GEN_TOOLCHAIN) go test -race -count=1 ./...
 
 ## lint — proto lint, fmt check, vet, golangci-lint, workflowcheck
-lint: lint-proto-check install-tools-lint vet
+lint: lint-proto-check install-tools vet
 	@$(MAKE) fmt-check
 	@GOTOOLCHAIN=$(GEN_TOOLCHAIN) $(TOOL_PATH) golangci-lint run ./...
 	@GOTOOLCHAIN=$(GEN_TOOLCHAIN) $(TOOL_PATH) workflowcheck -config workflowcheck.config.yaml ./...
