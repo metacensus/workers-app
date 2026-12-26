@@ -51,7 +51,10 @@ func newUserStore(origin string) *userStore {
 	}
 }
 
-func (s *userStore) CreateUser(_ context.Context, record *v1.UserSigned, publicKey string) error {
+func (s *userStore) CreateAccount(_ context.Context, record *v1.UserSigned, publicKey, credentialID, userHandle string) error {
+	if credentialID == "" || userHandle == "" {
+		return store.InvalidContent
+	}
 	keyID := record.GetUserSignature().GetKeyId()
 	pub, err := signing.EnrolledKey(publicKey, keyID)
 	if err != nil {
