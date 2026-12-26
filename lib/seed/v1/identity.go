@@ -136,6 +136,18 @@ func (id Identity) String() string { return "Identity{KeyID:" + id.KeyID + "}" }
 // GoString is String, for %#v.
 func (id Identity) GoString() string { return id.String() }
 
+// CredentialID is the credential id of the passkey this identity stands in
+// for, as SignUpRequest.credential_id carries it: its KeyID, which is
+// base64url and fixed by the key.
+func (id *Identity) CredentialID() string { return id.KeyID }
+
+// UserHandle is the account's user handle, as SignUpRequest.user_handle
+// carries it: base64url of the SHA-256 of KeyID, 32 bytes, fixed by the key.
+func (id *Identity) UserHandle() string {
+	sum := sha256.Sum256([]byte(id.KeyID))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
 // Sign signs content as a software authenticator would, at the time at, for
 // the origin a browser would name: a participant signature that
 // signing.ParticipantPolicy(origin) accepts. origin is as assert takes it.

@@ -443,3 +443,21 @@ func wrapLines(s string, n int) string {
 	b.WriteString(s + "\n")
 	return b.String()
 }
+
+func TestIdentity_PasskeyFields(t *testing.T) {
+	ids, err := seed.NewIdentities(bytes.Repeat([]byte{7}, seed.SecretSize))
+	if err != nil {
+		t.Fatalf("NewIdentities: %v", err)
+	}
+	id, err := ids.Derive("dana")
+	if err != nil {
+		t.Fatalf("Derive: %v", err)
+	}
+	if id.CredentialID() == "" {
+		t.Error("CredentialID is empty")
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(id.UserHandle())
+	if err != nil || len(raw) < 1 || len(raw) > 64 {
+		t.Errorf("UserHandle %q decodes to %d bytes, err %v; want 1 to 64 base64url bytes", id.UserHandle(), len(raw), err)
+	}
+}
