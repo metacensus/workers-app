@@ -195,6 +195,8 @@ func (a *Activities) signUp(ctx context.Context, user User, id *Identity) (strin
 		Interpretation: interp,
 		PublicKey:      id.PublicKey,
 		UserSignature:  sig,
+		CredentialId:   id.CredentialID(),
+		UserHandle:     id.UserHandle(),
 	})
 	if err != nil {
 		return "", fmt.Errorf("sign up: %w", err)

@@ -400,6 +400,8 @@ func TestActivities_EnsureUser(t *testing.T) {
 			id := actIdentity(t, "dana")
 			return proto.Equal(req.GetContent(), actDana) &&
 				req.GetPublicKey() == id.PublicKey &&
+				req.GetCredentialId() == id.CredentialID() &&
+				req.GetUserHandle() == id.UserHandle() &&
 				actSigned(t, "dana", req.GetContent(), req.GetInterpretation(), req.GetUserSignature())
 		})).Return(result, err).Once()
 	}
