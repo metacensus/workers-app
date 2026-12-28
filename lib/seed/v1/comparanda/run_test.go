@@ -37,6 +37,11 @@ const (
 
 var fixture = os.DirFS("testdata/synthetic-run")
 
+// fixture4 is fixture as the engine's format 4 manifest lays a run out: inline
+// quotes for evidence, no formal record or certificate, no rules file, and the
+// judge's rows under the branch.
+var fixture4 = os.DirFS("testdata/synthetic-run-4")
+
 func read(t *testing.T, fsys fs.FS) *Plan {
 	t.Helper()
 	p, err := Read(fsys, topic, map[string]string{"synthetic-workshop": paper})
@@ -230,6 +235,7 @@ func TestReadRun(t *testing.T) {
 		want []RunPaper
 	}{
 		{name: "success - the engine's layout", fsys: fixture, want: []RunPaper{{Key: "synthetic-workshop", Extracted: true}}},
+		{name: "success - format 4's layout", fsys: fixture4, want: []RunPaper{{Key: "synthetic-workshop", Extracted: true}}},
 		{name: "success - an export", fsys: exported(t), want: []RunPaper{{Key: "synthetic-workshop", Extracted: true}}},
 		{
 			name: "success - a paper the run failed",
@@ -1350,14 +1356,14 @@ func TestRead_ASelectionTheReviewSetDoesNotHoldIsWarnedAbout(t *testing.T) {
 }
 
 // folder is the fixture as a run folder in memory, to edit.
-func folder(t *testing.T) fstest.MapFS {
+func folder(t *testing.T, fsys fs.FS) fstest.MapFS {
 	t.Helper()
 	out := fstest.MapFS{}
-	err := fs.WalkDir(fixture, ".", func(name string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(fsys, ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		b, err := fs.ReadFile(fixture, name)
+		b, err := fs.ReadFile(fsys, name)
 		out[name] = &fstest.MapFile{Data: b}
 		return err
 	})
@@ -1377,6 +1383,11 @@ func TestRead_RefusesAManifestOfAnotherFormatOrAnUnfinishedRun(t *testing.T) {
 		{name: "error - a run that is not finished", edit: func(m map[string]any) { m["status"] = "other" }, wantErr: `status "other"`},
 		{name: "error - a manifest with no status", edit: func(m map[string]any) { delete(m, "status") }, wantErr: `status ""`},
 		{name: "error - another format", edit: func(m map[string]any) { m["format"] = "comparanda-method-manifest/2" }, wantErr: `format "comparanda-method-manifest/2"`},
+		{
+			name:    "error - a later format whose fields differ in type",
+			edit:    func(m map[string]any) { m["format"], m["code"] = "comparanda-method-manifest/5", "abc" },
+			wantErr: `format "comparanda-method-manifest/5"`,
+		},
 		{name: "error - a manifest with no format", edit: func(m map[string]any) { delete(m, "format") }, wantErr: `format ""`},
 	}
 	for _, tt := range tests {
@@ -1394,6 +1405,78 @@ func TestRead_RefusesAManifestOfAnotherFormatOrAnUnfinishedRun(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestReadManifest_Modified(t *testing.T) {
+	tests := []struct {
+		name    string
+		fsys    fs.FS
+		edit    func(m map[string]any)
+		want    bool
+		wantErr string
+	}{
+		{name: "success - format 1's clean source", fsys: fixture},
+		{
+			name: "success - format 1's edited source",
+			fsys: fixture,
+			edit: func(m map[string]any) { m["code"].(map[string]any)["git_dirty_src"] = true },
+			want: true,
+		},
+		{name: "success - format 4's clean source", fsys: fixture4},
+		{
+			name:    "error - format 4's unknown state",
+			fsys:    fixture4,
+			edit:    func(m map[string]any) { m["code"].(map[string]any)["source_state"] = "other" },
+			wantErr: `source_state "other"`,
+		},
+		{
+			name:    "error - format 4's empty state",
+			fsys:    fixture4,
+			edit:    func(m map[string]any) { delete(m["code"].(map[string]any), "source_state") },
+			wantErr: `source_state ""`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fsys := folder(t, tt.fsys)
+			if tt.edit != nil {
+				editJSON(t, fsys, "manifest.json", tt.edit)
+			}
+			m, err := readManifest(fsys)
+			switch {
+			case tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)):
+				t.Fatalf("readManifest = %v, want it to name %s", err, tt.wantErr)
+			case tt.wantErr == "" && err != nil:
+				t.Fatal(err)
+			case tt.wantErr == "" && m.modified != tt.want:
+				t.Errorf("modified = %v, want %v", m.modified, tt.want)
+			}
+			if run, err := ReadRun(fsys); tt.wantErr == "" && (err != nil || run.Identity.GetEngine().GetModified() != tt.want) {
+				t.Errorf("ReadRun = %v, %v, want Modified %v", run, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestRead_ReadsFormat4(t *testing.T) {
+	p := read(t, fixture4)
+	if len(p.Papers) != 1 {
+		t.Fatalf("papers = %d, want 1", len(p.Papers))
+	}
+	if diff := cmp.Diff(warned("the paper has no formal record, so its cells cite no atom and it has no review items", 1), p.Warnings); diff != "" {
+		t.Errorf("warnings (-want +got):\n%s", diff)
+	}
+	evidence := p.Papers[0].Result.GetEvidence()
+	if len(evidence) != 2 || evidence[0].GetKind() != v1.ResultEvidence_Quote || evidence[1].GetKind() != v1.ResultEvidence_Quote {
+		t.Errorf("evidence = %v, want two inline quotes", evidence)
+	}
+	want := []string{
+		"tables branches/curator-on/tables/synthetic-workshop/batchs.jsonl",
+		"judge branches/curator-on/judge/synthetic-workshop.jsonl",
+	}
+	if got := pinned(p.Run.GetPapers()[0].GetPins()); !slices.Equal(got, want) {
+		t.Errorf("pins = %v, want %v", got, want)
 	}
 }
 
@@ -1426,7 +1509,7 @@ func TestRead_RefusesAFinishedRunWithNoSavedCuratedState(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fsys := folder(t)
+			fsys := folder(t, fixture)
 			tt.setup(fsys)
 			_, readErr := Read(fsys, topic, map[string]string{"synthetic-workshop": paper})
 			_, runErr := ReadRun(fsys)

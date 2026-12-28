@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -74,7 +75,11 @@ type PaperRecords struct {
 	ReviewSet *v1.ReviewSetCreateRequest
 }
 
-// The run folder's manifest.json, as far as a record reads it.
+// The run folder's manifest.json, as far as a record reads it, of format 1 or
+// format 4. The two differ in how code states whether the source was edited
+// (git_dirty_src or source_state, which readManifest folds into modified), and
+// in what format 4 leaves out, identifiers and inputs.formal_rules, both
+// optional here.
 type manifest struct {
 	Format  string `json:"format"`
 	Status  string `json:"status"`
@@ -83,6 +88,7 @@ type manifest struct {
 	Code    struct {
 		GitSHA        string `json:"git_sha"`
 		GitDirtySrc   bool   `json:"git_dirty_src"`
+		SourceState   string `json:"source_state"`
 		SrcTreeSHA256 string `json:"src_tree_sha256"`
 	} `json:"code"`
 	Prompts map[string]map[string]string `json:"prompts"`
@@ -114,30 +120,56 @@ type manifest struct {
 		Status string `json:"status"`
 		Reason string `json:"reason"`
 	} `json:"failed_papers"`
+
+	// modified is whether the engine's source differed from its commit.
+	modified bool
 }
 
 const (
-	manifestFormat = "comparanda-method-manifest/1"
-	finished       = "finished"
+	formatOne  = "comparanda-method-manifest/1"
+	formatFour = "comparanda-method-manifest/4"
+	finished   = "finished"
 )
+
+// manifestFormats are the manifest formats this reads.
+var manifestFormats = []string{formatOne, formatFour}
+
+// sourceStates are the values of format 4's code.source_state this reads, each
+// with whether the source was modified.
+var sourceStates = map[string]bool{"clean": false}
 
 // formalFormats are the formats of formal.json this reads, beside a record
 // that names none.
 var formalFormats = []string{"f4-ir-v1", "f4-ir-v2", "f4-ir-v3"}
 
-// readManifest reads the folder's manifest.json, which must be of the format
-// this reads and of a finished run: any other would state something false.
+// readManifest reads the folder's manifest.json, which must be of a format
+// this reads, format 1 or format 4, and of a finished run: any other would state
+// something false. The format is decoded alone first, so a format whose fields
+// differ is refused by its name.
 func readManifest(fsys fs.FS) (*manifest, error) {
+	var head struct{ Format string }
+	if err := readJSON(fsys, "manifest.json", &head); err != nil {
+		return nil, err
+	}
+	if !slices.Contains(manifestFormats, head.Format) {
+		return nil, fmt.Errorf("manifest.json has format %q, not one of %q", head.Format, manifestFormats)
+	}
 	var m manifest
 	if err := readJSON(fsys, "manifest.json", &m); err != nil {
 		return nil, err
 	}
-	if m.Format != manifestFormat {
-		return nil, fmt.Errorf("manifest.json has format %q, not %q", m.Format, manifestFormat)
-	}
 	if m.Status != finished {
 		return nil, fmt.Errorf("manifest.json has status %q, not %q", m.Status, finished)
 	}
+	if m.Format == formatOne {
+		m.modified = m.Code.GitDirtySrc
+		return &m, nil
+	}
+	modified, ok := sourceStates[m.Code.SourceState]
+	if !ok {
+		return nil, fmt.Errorf("manifest.json has source_state %q, not one of %q", m.Code.SourceState, slices.Sorted(maps.Keys(sourceStates)))
+	}
+	m.modified = modified
 	return &m, nil
 }
 
@@ -444,7 +476,7 @@ func ReadRun(fsys fs.FS) (*Run, error) {
 	r.Identity = &v1.RunCreateRequest{
 		Name: firstOf(m.RunName, m.RunID),
 		Engine: &v1.RunEngine{
-			Name: engineName, Version: m.Code.GitSHA, Modified: m.Code.GitDirtySrc,
+			Name: engineName, Version: m.Code.GitSHA, Modified: m.modified,
 			SourceSha256: prefixed(m.Code.SrcTreeSHA256),
 		},
 		Frames: frames,
@@ -1036,6 +1068,7 @@ func paperPins(fsys fs.FS, dir, stateDir, paper string, shared []string) ([]*v1.
 		{"extractor", path.Join(edir, "extract.py")},
 		{"check", path.Join(edir, "check.json")},
 		{"judge", path.Join(dir, "judge", paper+".jsonl")},
+		{"judge", path.Join(stateDir, "judge", paper+".jsonl")},
 	} {
 		if err := p.glob(g.role, g.pattern); err != nil {
 			return nil, err

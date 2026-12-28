@@ -1,0 +1,50 @@
+{
+  "format": "comparanda-method-manifest/4",
+  "run_id": "synthetic-workshop-r1",
+  "run_name": "synthetic-workshop-r1",
+  "status": "finished",
+  "code": {
+    "git_sha": "0000000000000000000000000000000000000000",
+    "source_state": "clean",
+    "src_tree_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "prompts": {
+    "extractor": {
+      "composed": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+  },
+  "models": {
+    "extractor": {
+      "name": "synthetic-extractor",
+      "provider": "synthetic",
+      "model": "synthetic-model",
+      "thinking": "medium"
+    }
+  },
+  "papers": [
+    "synthetic-workshop"
+  ],
+  "inputs": {
+    "bundles": {
+      "synthetic-workshop": "a721b2c7fab22ef1ebce6ea121957fb49b5c4198eebc8d0722a2fb68f7b289db"
+    },
+    "seeds": {},
+    "authorities": {}
+  },
+  "schema": {
+    "start": {
+      "version": "s001"
+    },
+    "curator-on": {
+      "version": "s001",
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+  },
+  "papers_status": {
+    "synthetic-workshop": {
+      "survey": "passed",
+      "extract": "passed"
+    }
+  },
+  "failed_papers": {}
+}
