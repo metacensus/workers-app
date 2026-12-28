@@ -347,12 +347,51 @@ func TestIdentifiers(t *testing.T) {
 	entry := func(identifier, scheme string) map[string]any {
 		return map[string]any{"identifier": identifier, "scheme": scheme}
 	}
+	listed := func(entries ...map[string]any) func(map[string]any) {
+		return func(m map[string]any) {
+			m["format"] = formatFour
+			m["code"] = map[string]any{"source_state": "clean"}
+			list := []any{}
+			for _, e := range entries {
+				list = append(list, e)
+			}
+			m["paper_records"] = map[string]any{"synthetic-workshop": map[string]any{"identifiers": list}}
+		}
+	}
+	kind := func(kind, value string) map[string]any {
+		return map[string]any{"kind": kind, "value": value}
+	}
 	tests := []struct {
 		name    string
 		edit    func(manifest map[string]any)
 		want    map[string]*v1.Identifier
 		wantErr string
 	}{
+		{
+			name: "success - format 4's listed DOI",
+			edit: listed(kind("doi", "10.5555/synthetic.0001")),
+			want: map[string]*v1.Identifier{"synthetic-workshop": {Scheme: v1.Identifier_Doi, Value: "10.5555/synthetic.0001"}},
+		},
+		{
+			name: "success - format 4's first listed of several",
+			edit: listed(kind("pmcid", "PMC1234567"), kind("doi", "10.5555/synthetic.0001")),
+			want: map[string]*v1.Identifier{"synthetic-workshop": {Scheme: v1.Identifier_Pmcid, Value: "PMC1234567"}},
+		},
+		{
+			name: "success - format 4's empty list, by the PMID the id ends in",
+			edit: func(m map[string]any) {
+				listed(kind("doi", "10.5555/synthetic.0001"))(m)
+				m["papers"] = []any{"synthetic-workshop", pmidPaper}
+				m["paper_records"].(map[string]any)[pmidPaper] = map[string]any{"identifiers": []any{}}
+			},
+			want: map[string]*v1.Identifier{
+				"synthetic-workshop": {Scheme: v1.Identifier_Doi, Value: "10.5555/synthetic.0001"},
+				pmidPaper:            {Scheme: v1.Identifier_Pmid, Value: "12345678"},
+			},
+		},
+		{name: "error - format 4's empty list and no PMID", edit: listed(), wantErr: `paper "synthetic-workshop" has no identifier`},
+		{name: "error - format 4's unknown kind", edit: listed(kind("isbn", "x")), wantErr: `identifier "x" of scheme "isbn"`},
+		{name: "error - format 4's empty value", edit: listed(kind("doi", "")), wantErr: `identifier "" of scheme "doi"`},
 		{
 			name: "success - a DOI the manifest names",
 			edit: named(map[string]any{"synthetic-workshop": entry("10.5555/synthetic.0001", "doi")}),
