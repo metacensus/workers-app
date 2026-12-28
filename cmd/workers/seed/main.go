@@ -5,7 +5,6 @@ package main
 
 import (
 	"context"
-	"log"
 	"os"
 
 	"go.uber.org/fx"
@@ -19,7 +18,8 @@ import (
 func main() {
 	cfg, err := workers.LoadConfig(os.Getenv)
 	if err != nil {
-		log.Fatalf("configuration: %v", err)
+		workers.NewLogger().Error("configuration", "error", err)
+		os.Exit(1)
 	}
 	fx.New(app(cfg)).Run()
 }
@@ -30,6 +30,7 @@ func app(cfg *workers.Config) fx.Option {
 		fx.Supply(cfg),
 		fx.Provide(
 			environment,
+			workers.NewLogger,
 			activitiesConfig,
 			workers.NewTemporalClient,
 			workers.NewWorker,

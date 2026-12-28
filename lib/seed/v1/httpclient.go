@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/metacensus/library-api/go/contract"
+	"github.com/metacensus/library-api/go/kit"
 	v1 "github.com/metacensus/library-api/go/metacensus/v1"
 	"github.com/metacensus/library-api/go/server/routes"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -94,7 +95,8 @@ var _ Client = (*HTTPClient)(nil)
 
 // NewHTTPClient returns a client for the API at baseURL, an absolute http or
 // https origin; routes.Prefix and each route's path are appended to it. A nil
-// hc is an http.Client with a 30 second timeout.
+// hc is kit.NewClient with a two minute timeout, which sends each request's
+// request id to the API.
 func NewHTTPClient(baseURL string, hc *http.Client) (*HTTPClient, error) {
 	u, err := url.Parse(baseURL)
 	if err != nil {
@@ -104,7 +106,7 @@ func NewHTTPClient(baseURL string, hc *http.Client) (*HTTPClient, error) {
 		return nil, fmt.Errorf("%w: base URL %q is not an absolute http(s) URL", ErrInvalid, baseURL)
 	}
 	if hc == nil {
-		hc = &http.Client{Timeout: defaultTimeout}
+		hc = kit.NewClient(defaultTimeout)
 	}
 	return &HTTPClient{base: strings.TrimRight(baseURL, "/"), hc: hc, sleep: sleepCtx}, nil
 }
@@ -312,7 +314,7 @@ func (c *HTTPClient) send(ctx context.Context, rpc, token string, req, resp prot
 	defer httpResp.Body.Close()
 
 	if httpResp.StatusCode < 200 || httpResp.StatusCode > 299 {
-		b, _ := io.ReadAll(io.LimitReader(httpResp.Body, maxErrorBody))                //nolint:errcheck // the status is the error; the body only adds detail, so a short read keeps what arrived
+		b, _ := io.ReadAll(io.LimitReader(httpResp.Body, maxErrorBody))                //nolint:errcheck,forbidigo // the status is the error; the body only adds detail, so a short read keeps what arrived, and it is already bounded
 		secs, _ := strconv.Atoi(strings.TrimSpace(httpResp.Header.Get("Retry-After"))) //nolint:errcheck // a Retry-After absent or not in seconds is no wait
 		return &APIError{RPC: rpc, Status: httpResp.StatusCode, Body: string(b), RetryAfter: time.Duration(max(secs, 0)) * time.Second}
 	}
@@ -320,15 +322,15 @@ func (c *HTTPClient) send(ctx context.Context, rpc, token string, req, resp prot
 	if r, ok := req.(*v1.ReviewSetListRequest); ok && r.GetPaperId() == "" {
 		limit = maxReviewSetsBody
 	}
-	b, err := io.ReadAll(io.LimitReader(httpResp.Body, int64(limit)+1))
+	b, err := kit.ReadAll(httpResp.Body, int64(limit))
+	if errors.Is(err, kit.ErrTooLarge) {
+		return fmt.Errorf("%w: %s: response is over %d bytes", ErrInvalid, rpc, limit)
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return fmt.Errorf("seed: %s: %w", rpc, ctx.Err())
 		}
 		return fmt.Errorf("%w: %s: read response: %w", ErrUnavailable, rpc, err)
-	}
-	if len(b) > limit {
-		return fmt.Errorf("%w: %s: response is over %d bytes", ErrInvalid, rpc, limit)
 	}
 	if err := responseOptions.Unmarshal(b, resp); err != nil {
 		return fmt.Errorf("seed: %s: decode response: %w", rpc, err)

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/metacensus/library-api/go/contract"
+	"github.com/metacensus/library-api/go/kit"
 	v1 "github.com/metacensus/library-api/go/metacensus/v1"
 	"github.com/metacensus/library-api/go/server/routes"
 	"google.golang.org/protobuf/proto"
@@ -48,7 +49,7 @@ func newTestServer(t *testing.T, status int, resp string) (*httptest.Server, *se
 		s.accept = r.Header.Get("Accept")
 		s.ctype = r.Header.Get("Content-Type")
 		var err error
-		if s.body, err = io.ReadAll(r.Body); err != nil {
+		if s.body, err = kit.ReadAll(r.Body, 1<<20); err != nil {
 			t.Errorf("read request body: %v", err)
 		}
 		w.WriteHeader(status)
