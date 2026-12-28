@@ -211,10 +211,125 @@ func reencode(t *testing.T, from, to proto.Message) {
 	}
 }
 
-func TestPaperIDs_ListsTheRunsPapers(t *testing.T) {
-	got, err := PaperIDs(fixture)
-	if err != nil || !slices.Equal(got, []string{"synthetic-workshop"}) {
-		t.Errorf("PaperIDs = %v, %v", got, err)
+// withFailedPaper adds to fsys's manifest a paper the run failed to extract.
+func withFailedPaper(t *testing.T, fsys fs.FS) fs.FS {
+	t.Helper()
+	editJSON(t, fsys, "manifest.json", func(m map[string]any) {
+		m["papers"] = []any{"synthetic-workshop", failedPaper}
+		m["failed_papers"] = map[string]any{failedPaper: map[string]any{"status": "failed", "reason": "no tables"}}
+	})
+	return fsys
+}
+
+const failedPaper = "Failed_2019_1"
+
+func TestReadRun(t *testing.T) {
+	tests := []struct {
+		name string
+		fsys fs.FS
+		want []RunPaper
+	}{
+		{name: "success - the engine's layout", fsys: fixture, want: []RunPaper{{Key: "synthetic-workshop", Extracted: true}}},
+		{name: "success - an export", fsys: exported(t), want: []RunPaper{{Key: "synthetic-workshop", Extracted: true}}},
+		{
+			name: "success - a paper the run failed",
+			fsys: withFailedPaper(t, exported(t)),
+			want: []RunPaper{{Key: "synthetic-workshop", Extracted: true}, {Key: failedPaper}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ReadRun(tt.fsys)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(tt.want, got.Papers); diff != "" {
+				t.Errorf("Papers (-want +got):\n%s", diff)
+			}
+			plan, err := Read(tt.fsys, topic, map[string]string{"synthetic-workshop": paper, failedPaper: paper})
+			if err != nil {
+				t.Fatal(err)
+			}
+			same(t, "Identity", got.Identity, plan.Run, protocmp.IgnoreFields(&v1.RunCreateRequest{}, "topic_id", "papers"))
+			same(t, "Vocabularies", got.Vocabularies, plan.Vocabularies)
+		})
+	}
+}
+
+func TestReadPaper(t *testing.T) {
+	fsys := withFailedPaper(t, exported(t))
+	run, err := ReadRun(fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := Read(fsys, topic, map[string]string{"synthetic-workshop": paper, failedPaper: paper})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name    string
+		key     string
+		wantErr string
+	}{
+		{name: "success - an extracted paper", key: "synthetic-workshop"},
+		{name: "error - a paper the run failed", key: failedPaper, wantErr: `the run extracted no paper "Failed_2019_1"`},
+		{name: "error - no paper of the run", key: "Other_2019_2", wantErr: `the run extracted no paper "Other_2019_2"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := run.ReadPaper(tt.key)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("ReadPaper = %v, want it to name %s", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			same(t, "Result", got.Result, plan.Papers[0].Result, protocmp.IgnoreFields(&v1.ResultCreateRequest{}, "paper_id"))
+			same(t, "Pins", got.Pins, plan.Run.GetPapers()[0].GetPins())
+			if got.Result.GetPaperId() != "" {
+				t.Errorf("Result names paper %q, which is the plan's", got.Result.GetPaperId())
+			}
+		})
+	}
+}
+
+// TestPlan_ChangesNoRead: the loader plans a run under the engine's ids
+// before it writes and under the topic's after, from one read, and the
+// second plan is the first's but for the ids.
+func TestPlan_ChangesNoRead(t *testing.T) {
+	fsys := exported(t).(fstest.MapFS)
+	editJSON(t, fsys, table, func(row map[string]any) { row["sampling_note"] = "a\x00b" })
+	editJSON(t, fsys, sidecar, func(trace map[string]any) { mapOf(mapOf(trace["atoms"])["label"])["text"] = "AL\x0010" })
+	const store = "schema/s001/vocab/material.yaml"
+	fsys[store] = &fstest.MapFile{Data: []byte(strings.Replace(string(fsys[store].Data), "label: ", "label: \"a\\0b\" # ", 1))}
+	run, err := ReadRun(fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := run.ReadPaper("synthetic-workshop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := []*Paper{p}
+	first, err := run.Plan(topic, map[string]string{"synthetic-workshop": "synthetic-workshop"}, read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := run.Plan(topic, map[string]string{"synthetic-workshop": paper}, read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Warnings) == 0 {
+		t.Fatal("the plan warns of no NUL, so the test changes nothing a plan replaces")
+	}
+	ids := protocmp.IgnoreFields(&v1.RunPaper{}, "paper_id")
+	papers := cmp.Options{ids, protocmp.IgnoreFields(&v1.ResultCreateRequest{}, "paper_id"), protocmp.IgnoreFields(&v1.ReviewSetCreateRequest{}, "paper_id")}
+	same(t, "the second plan", second, first, papers)
+	if !replaceNUL(proto.Clone(p.Result).ProtoReflect()) {
+		t.Error("the read's result holds no NUL once planned")
 	}
 }
 
@@ -274,7 +389,11 @@ func TestIdentifiers(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			fsys := exported(t)
 			editJSON(t, fsys, "manifest.json", tt.edit)
-			got, err := Identifiers(fsys)
+			run, err := ReadRun(fsys)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := run.Identifiers()
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("Identifiers = %v, want it to name %s", err, tt.wantErr)
@@ -1265,8 +1384,8 @@ func TestRead_RefusesAManifestOfAnotherFormatOrAnUnfinishedRun(t *testing.T) {
 			fsys := exported(t)
 			editJSON(t, fsys, "manifest.json", tt.edit)
 			_, readErr := Read(fsys, topic, map[string]string{"synthetic-workshop": paper})
-			_, idsErr := PaperIDs(fsys)
-			for what, err := range map[string]error{"Read": readErr, "PaperIDs": idsErr} {
+			_, runErr := ReadRun(fsys)
+			for what, err := range map[string]error{"Read": readErr, "ReadRun": runErr} {
 				switch {
 				case tt.wantErr == "" && err != nil:
 					t.Errorf("%s = %v", what, err)
@@ -1310,8 +1429,8 @@ func TestRead_RefusesAFinishedRunWithNoSavedCuratedState(t *testing.T) {
 			fsys := folder(t)
 			tt.setup(fsys)
 			_, readErr := Read(fsys, topic, map[string]string{"synthetic-workshop": paper})
-			_, idsErr := PaperIDs(fsys)
-			for what, err := range map[string]error{"Read": readErr, "PaperIDs": idsErr} {
+			_, runErr := ReadRun(fsys)
+			for what, err := range map[string]error{"Read": readErr, "ReadRun": runErr} {
 				if (err != nil) != tt.fails || err != nil && !strings.Contains(err.Error(), "summary.json") {
 					t.Errorf("%s = %v, want an error naming summary.json: %v", what, err, tt.fails)
 				}
@@ -1366,8 +1485,8 @@ func TestRead_RefusesAnExportOfAnythingButTheWholeCuratedState(t *testing.T) {
 			fsys := exported(t)
 			tt.setup(t, fsys.(fstest.MapFS))
 			_, readErr := Read(fsys, topic, map[string]string{"synthetic-workshop": paper})
-			_, idsErr := PaperIDs(fsys)
-			for what, err := range map[string]error{"Read": readErr, "PaperIDs": idsErr} {
+			_, runErr := ReadRun(fsys)
+			for what, err := range map[string]error{"Read": readErr, "ReadRun": runErr} {
 				if (err != nil) != (tt.wantErr != "") || err != nil && !strings.Contains(err.Error(), tt.wantErr) {
 					t.Errorf("%s = %v, want an error naming %q", what, err, tt.wantErr)
 				}

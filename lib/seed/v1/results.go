@@ -84,22 +84,31 @@ func (a *Activities) ensureComparandaRun(ctx context.Context, in *pb.EnsureCompa
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
-	enginePapers, err := comparanda.PaperIDs(folder)
+	run, err := comparanda.ReadRun(folder)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
-	identifiers, err := comparanda.Identifiers(folder)
+	identifiers, err := run.Identifiers()
 	if err != nil {
 		return nil, fmt.Errorf("%w: run %s: %v", ErrInvalid, in.GetRun(), err)
 	}
-	// Read once under the engine's own ids, so a folder it refuses is refused
-	// before anything is written.
-	heartbeat(ctx)
-	own := make(map[string]string, len(enginePapers))
-	for _, p := range enginePapers {
-		own[p] = p
+	var read []*comparanda.Paper
+	own := make(map[string]string, len(run.Papers))
+	for _, p := range run.Papers {
+		own[p.Key] = p.Key
+		if !p.Extracted {
+			continue
+		}
+		heartbeat(ctx)
+		pr, err := run.ReadPaper(p.Key)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+		}
+		read = append(read, pr)
 	}
-	if _, err := comparanda.Read(folder, in.GetTopicId(), own); err != nil {
+	// Plan once under the engine's own ids, so a folder it refuses is refused
+	// before anything is written.
+	if _, err := run.Plan(in.GetTopicId(), own, read); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
 	var files fs.FS
@@ -109,22 +118,22 @@ func (a *Activities) ensureComparandaRun(ctx context.Context, in *pb.EnsureCompa
 		if err != nil {
 			return nil, err
 		}
-		for _, p := range enginePapers {
-			if err := checkPDF(fz, pdfPath(in.GetRun(), p)); err != nil {
-				return nil, fmt.Errorf("%w: %q, run %s's paper %q: %v", ErrInvalid, in.GetFiles(), in.GetRun(), p, err)
+		for _, p := range run.Papers {
+			if err := checkPDF(fz, pdfPath(in.GetRun(), p.Key)); err != nil {
+				return nil, fmt.Errorf("%w: %q, run %s's paper %q: %v", ErrInvalid, in.GetFiles(), in.GetRun(), p.Key, err)
 			}
 		}
 		files = fz
 	}
 	return authenticated(ctx, a, ds, topic.Author, func(s session) (*pb.Loaded, error) {
 		r := &runLoad{a: a, s: s, run: in.GetRun(), topicID: in.GetTopicId(), files: files, loaded: &pb.Loaded{}, engineOf: map[string]string{}, fileOf: map[string]string{}}
-		papers := make(map[string]string, len(enginePapers))
-		for _, p := range enginePapers {
-			if papers[p], err = r.ensurePaper(ctx, p, identifiers[p]); err != nil {
+		papers := make(map[string]string, len(run.Papers))
+		for _, p := range run.Papers {
+			if papers[p.Key], err = r.ensurePaper(ctx, p.Key, identifiers[p.Key]); err != nil {
 				return nil, err
 			}
 		}
-		plan, err := comparanda.Read(folder, in.GetTopicId(), papers)
+		plan, err := run.Plan(in.GetTopicId(), papers, read)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 		}
