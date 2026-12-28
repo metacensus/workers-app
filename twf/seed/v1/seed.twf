@@ -104,10 +104,33 @@ workflow LoadComparandaResults(dataset: DatasetVersion, results: ComparandaResul
 # write is find-or-create and the id is the folder's.
 workflow LoadComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id, name: RunName, files: Key) -> (Loaded):
 	id_scheme: "seed/load/results/{run}"
-	activity CheckComparandaRun(dataset, key, run, topic, topicId, name, files)
-	activity EnsureComparandaRun(dataset, key, run, topic, topicId, name, files) -> written
-	activity SealComparandaRun(dataset, key, run, topic, topicId, written.id(run + "/run"), written.papers) -> sealed
-	close complete(Loaded{written, sealed})
+	activity CheckComparandaRun(dataset, key, run, topic, topicId, name, files) -> index
+	# One paper at a time. A failed paper does not stop the next of its phase;
+	# a cancellation stops at once. The run is written only once every paper
+	# has its id, and sealed only once every paper's records are written.
+	papers = []
+	failed = []
+	for (paper in index.papers):
+		activity EnsureComparandaPaper(dataset, key, run, topic, topicId, name, files, paper) -> outcome
+		if (outcome.failed):
+			failed = failed + outcome.failure
+		else:
+			papers = papers + outcome.loaded
+	# Non-retryable, with the first failure's type and each failed paper named.
+	if (failed):
+		close fail(PapersFailed{failed})
+	activity EnsureComparandaRun(dataset, key, run, topic, topicId, name, files, papers.papersAndFiles) -> written
+	records = []
+	for (paper in index.extracted):
+		activity EnsureComparandaPaperRecords(dataset, key, run, topic, topicId, name, files, paper, papers.id(run + "/" + paper), written.id(run + "/run")) -> outcome
+		if (outcome.failed):
+			failed = failed + outcome.failure
+		else:
+			records = records + outcome.loaded
+	if (failed):
+		close fail(PapersFailed{failed})
+	activity SealComparandaRun(dataset, key, run, topic, topicId, name, files, written.id(run + "/run"), papers.papers) -> sealed
+	close complete(Loaded{papers, written, records, sealed})
 
 # Reads the dataset the worker was built with; keys and references only. An
 # excluded key that is no user of the dataset fails; the drop cascades through
@@ -145,19 +168,30 @@ activity SetVote(dataset: DatasetVersion, vote: Key, topicId: Id, propId: Id) ->
 activity IndexComparandaResults(key: Key) -> (ComparandaResultsIndex):
 	return results.index(key)
 
-# Refuses, with no API call, a folder the API would refuse only partway.
-activity CheckComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id, name: RunName, files: Key):
-	results.check(results.run(key, run), results.files(files, run), results.topic(key, topic) || datasets.topic(dataset, topic), topicId)
+# Refuses, with no API call, a folder the API would refuse only partway, and
+# names the run's papers and those it extracted, by engine id.
+activity CheckComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id, name: RunName, files: Key) -> (ComparandaRunIndex):
+	return results.check(results.run(key, run), results.files(files, run), results.topic(key, topic) || datasets.topic(dataset, topic), topicId)
 
-# As the topic's author, all but the run-wide set; heartbeats between writes.
-# Each paper's PDF, when files names an archive, becomes the file of its
-# publication's version of record.
-activity EnsureComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id, name: RunName, files: Key) -> (Loaded):
-	return api.recordRun(results.run(key, run), results.files(files, run), results.topic(key, topic) || datasets.topic(dataset, topic), topicId, name)
+# As the topic's author, one paper's publication and the topic's paper; its
+# PDF, when files names an archive, becomes the file of its publication's
+# version of record. Reads the run's own files, none of its papers' tables.
+activity EnsureComparandaPaper(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id, name: RunName, files: Key, paper: Key) -> (Loaded):
+	return api.recordPaper(results.paper(key, run, paper), results.files(files, run), results.topic(key, topic) || datasets.topic(dataset, topic), topicId)
+
+# The run, naming each paper and its file by the ids papers holds, then its
+# vocabularies; heartbeats between writes.
+activity EnsureComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id, name: RunName, files: Key, papers: Loaded) -> (Loaded):
+	return api.recordRun(results.run(key, run), results.topic(key, topic) || datasets.topic(dataset, topic), topicId, name, papers)
+
+# One extracted paper's result, then its review set, in the run of runId,
+# planned under the engine's ids: a paper's records carry no other paper's.
+activity EnsureComparandaPaperRecords(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id, name: RunName, files: Key, paper: Key, paperId: Id, runId: Id) -> (Loaded):
+	return api.recordPaperRecords(results.run(key, run), paper, results.topic(key, topic) || datasets.topic(dataset, topic), topicId, paperId, runId)
 
 # Reads the results back, then creates the run-wide set, which seals the run;
 # in a sealed run it compares the set and writes nothing.
-activity SealComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id, runId: Id, papers: Loaded) -> (Ensured):
+activity SealComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id, name: RunName, files: Key, runId: Id, papers: Loaded) -> (Ensured):
 	return api.sealRun(results.run(key, run), results.topic(key, topic) || datasets.topic(dataset, topic), topicId, runId, papers)
 
 # pseudo-twf(owner): image metacensus/workers-app-seed, Kubernetes namespace {environment} (the App
@@ -181,7 +215,9 @@ worker seed:
 	activity SetVote
 	activity IndexComparandaResults
 	activity CheckComparandaRun
+	activity EnsureComparandaPaper
 	activity EnsureComparandaRun
+	activity EnsureComparandaPaperRecords
 	activity SealComparandaRun
 
 # One Temporal namespace per environment, its client certificate's CN.

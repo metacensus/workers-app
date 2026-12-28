@@ -16,7 +16,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/metacensus/workers-app/gen/seed/v1"
-	"github.com/metacensus/workers-app/lib/seed/v1/comparanda"
+	seed "github.com/metacensus/workers-app/lib/seed/v1"
 	seedv1 "github.com/metacensus/workers-app/mocks/seed/v1"
 )
 
@@ -51,34 +51,52 @@ func resZipFrom(t *testing.T, dir, paper string) []byte {
 	return buf.Bytes()
 }
 
-func TestActivities_EnsureComparandaRun_Format4(t *testing.T) {
+// TestActivities_Comparanda_Format4 loads a format 4 run's paper, run and
+// records onto a run that holds them, as a format 1 run loads.
+func TestActivities_Comparanda_Format4(t *testing.T) {
 	b := resZipFrom(t, "comparanda/testdata/synthetic-run-4", resPaper)
-	zr, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan, err := comparanda.Read(mustSub(t, zr, resRun), actTopicID, map[string]string{resPaper: actPaperID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	k := func(kind, key, id string) *pb.Ensured {
-		return &pb.Ensured{Key: kind + "/" + resRun + "/" + key, Id: id, Outcome: pb.Outcome_OUTCOME_FOUND}
-	}
+	h := heldOf(resPlan(t, b))
+	vocab := h.vocabularies.GetItems()[0].GetName()
+	found := func(kind, key, id string) *pb.Ensured { return resItem(kind, key, id, pb.Outcome_OUTCOME_FOUND) }
+	run := resRunInput(nil)
 	tests := []struct {
-		name string
-		want *pb.Loaded
+		name  string
+		setup func(m *seedv1.MockClient)
+		load  func(a *seed.Activities) (*pb.Loaded, error)
+		want  *pb.Loaded
 	}{
 		{
-			name: "success - a format 4 run loads as a format 1 run does",
+			name: "success - the paper is found",
+			setup: func(m *seedv1.MockClient) {
+				m.EXPECT().CreatePublication(mock.Anything, actToken("dana"), mock.Anything).
+					Return(&v1.Publication{Id: actPubID, Recorded: timestamppb.New(actNow.Add(-time.Hour))}, nil).Once()
+				m.EXPECT().ListPapers(mock.Anything, actToken("dana"), mock.Anything).
+					Return(&v1.PaperList{Items: []*v1.Paper{actPaperOf(actPaperID, actPubID)}}, nil).Once()
+			},
+			load: func(a *seed.Activities) (*pb.Loaded, error) {
+				return a.EnsureComparandaPaper(context.Background(), &pb.ComparandaPaperInput{Run: run, Paper: resPaper})
+			},
+			want: &pb.Loaded{Items: []*pb.Ensured{found("publication", resPaper, actPubID), resPaperItem}},
+		},
+		{
+			name: "success - the run and its vocabulary are found",
+			setup: func(m *seedv1.MockClient) {
+				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.RunList{Items: []*v1.Run{h.run}}, nil).Once()
+				m.EXPECT().ListVocabularies(mock.Anything, actToken("dana"), mock.Anything).Return(h.vocabularies, nil).Once()
+			},
+			load: func(a *seed.Activities) (*pb.Loaded, error) {
+				return a.EnsureComparandaRun(context.Background(), &pb.ComparandaRunPapersInput{Run: run, Papers: []*pb.Ensured{resPaperItem}})
+			},
+			want: &pb.Loaded{Items: []*pb.Ensured{found("run", "run", resRunID), found("vocabulary", vocab, "vocabulary:a")}},
+		},
+		{
+			name:  "success - the paper's records are found",
+			setup: func(m *seedv1.MockClient) { h.expectPaper(m, "dana") },
+			load: func(a *seed.Activities) (*pb.Loaded, error) {
+				return a.EnsureComparandaPaperRecords(context.Background(), resRecordsInput(nil))
+			},
 			want: &pb.Loaded{
-				Items: []*pb.Ensured{
-					k("publication", resPaper, actPubID),
-					k("paper", resPaper, actPaperID),
-					k("run", "run", resRunID),
-					k("vocabulary", plan.Vocabularies[0].GetName(), "vocabulary:a"),
-					k("result", resPaper, "result:a"),
-					k("review-set", resPaper, "review-set:a"),
-				},
+				Items: []*pb.Ensured{found("result", resPaper, "result:a"), found("review-set", resPaper, "review-set:a")},
 				Warnings: []*pb.Warning{{
 					Key:   resRun + "/" + resPaper,
 					What:  "the paper has no formal record, so its cells cite no atom and it has no review items",
@@ -91,14 +109,8 @@ func TestActivities_EnsureComparandaRun_Format4(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			m := seedv1.NewMockClient(t)
 			actLogin(t, m, "dana", actToken("dana"))
-			m.EXPECT().CreatePublication(mock.Anything, actToken("dana"), mock.Anything).
-				Return(&v1.Publication{Id: actPubID, Recorded: timestamppb.New(actNow.Add(-time.Hour))}, nil).Once()
-			m.EXPECT().ListPapers(mock.Anything, actToken("dana"), mock.Anything).
-				Return(&v1.PaperList{Items: []*v1.Paper{actPaperOf(actPaperID, actPubID)}}, nil).Once()
-			heldOf(plan).expectFound(m)
-			a := resActivities(t, m, resArchives{b})
-			got, err := a.EnsureComparandaRun(context.Background(),
-				&pb.ComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID})
+			tt.setup(m)
+			got, err := tt.load(resActivities(t, m, resArchives{b}))
 			if err != nil {
 				t.Fatal(err)
 			}

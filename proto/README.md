@@ -21,13 +21,19 @@
         - [seed.v1.SetVote](#seed-v1-setvote-activity)
         - [seed.v1.IndexComparandaResults](#seed-v1-indexcomparandaresults-activity)
         - [seed.v1.CheckComparandaRun](#seed-v1-checkcomparandarun-activity)
+        - [seed.v1.EnsureComparandaPaper](#seed-v1-ensurecomparandapaper-activity)
         - [seed.v1.EnsureComparandaRun](#seed-v1-ensurecomparandarun-activity)
+        - [seed.v1.EnsureComparandaPaperRecords](#seed-v1-ensurecomparandapaperrecords-activity)
         - [seed.v1.SealComparandaRun](#seed-v1-sealcomparandarun-activity)
   - Messages
+    - [seed.v1.ComparandaPaperInput](#seed-v1-comparandapaperinput)
+    - [seed.v1.ComparandaPaperRecordsInput](#seed-v1-comparandapaperrecordsinput)
     - [seed.v1.ComparandaResults](#seed-v1-comparandaresults)
     - [seed.v1.ComparandaResults.RunNamesEntry](#seed-v1-comparandaresults-runnamesentry)
     - [seed.v1.ComparandaResultsIndex](#seed-v1-comparandaresultsindex)
+    - [seed.v1.ComparandaRunIndex](#seed-v1-comparandarunindex)
     - [seed.v1.ComparandaRunInput](#seed-v1-comparandaruninput)
+    - [seed.v1.ComparandaRunPapersInput](#seed-v1-comparandarunpapersinput)
     - [seed.v1.DatasetIndex](#seed-v1-datasetindex)
     - [seed.v1.EnsureInput](#seed-v1-ensureinput)
     - [seed.v1.EnsurePaperInput](#seed-v1-ensurepaperinput)
@@ -574,8 +580,14 @@ go_name: Warnings</pre></td>
 
 <pre>
 LoadComparandaRun records one run of the archive: CheckComparandaRun,
-then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
-so a rerun after a failure completes the run it left unsealed.
+then EnsureComparandaPaper for each of the run's papers, then
+EnsureComparandaRun, then EnsureComparandaPaperRecords for each paper it
+extracted, then SealComparandaRun, one activity at a time. A paper that
+fails does not stop the next of its phase; once the phase is done, the
+run fails non-retryably with the first failed paper's error type and a
+message naming each failed paper with its error, and is not sealed. A
+cancellation stops at once. Its id is its folder's, so a rerun after a
+failure completes the run it left unsealed.
 </pre>
 
 **Input:** [seed.v1.ComparandaRunInput](#seed-v1-comparandaruninput)
@@ -1350,14 +1362,14 @@ go_name: Topic</pre></td>
 
 <pre>
 CheckComparandaRun reads one run of the archive and refuses, before any
-write and with no API call, what the API would refuse only partway. Each
-of the run's papers has a publication identifier, the DOI, PMID, PMCID or
-arXiv ID its manifest names or else the PMID its engine id ends in
-("Author_2019_31234567"), each its own, or the run is Seed.Invalid. A
-folder the API would refuse only partway, a body over its cap among it, is
-Seed.Invalid, as is one that is not a finished run's, whole. When the
-input names a files archive, each of the run's papers must have its PDF
-there, or the run is Seed.Invalid.
+write and with no API call, what the API would refuse only partway, and
+names the run's papers. Each of the run's papers has a publication
+identifier, the DOI, PMID, PMCID or arXiv ID its manifest names or else
+the PMID its engine id ends in ("Author_2019_31234567"), each its own, or
+the run is Seed.Invalid. A folder the API would refuse only partway, a
+body over its cap among it, is Seed.Invalid, as is one that is not a
+finished run's, whole. When the input names a files archive, each of the
+run's papers must have its PDF there, or the run is Seed.Invalid.
 </pre>
 
 **Input:** [seed.v1.ComparandaRunInput](#seed-v1-comparandaruninput)
@@ -1424,6 +1436,33 @@ go_name: TopicId</pre></td>
 </tr>
 </table>
 
+**Output:** [seed.v1.ComparandaRunIndex](#seed-v1-comparandarunindex)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>extracted</td>
+<td>string</td>
+<td><pre>
+The papers it extracted, in papers' order.<br>
+
+json_name: extracted
+go_name: Extracted</pre></td>
+</tr><tr>
+<td>papers</td>
+<td>string</td>
+<td><pre>
+Every paper the run was given, then any it holds tables for.<br>
+
+json_name: papers
+go_name: Papers</pre></td>
+</tr>
+</table>
+
 **Defaults:**
 
 <table>
@@ -1436,27 +1475,19 @@ go_name: TopicId</pre></td>
 </table> 
 
 ---
-<a name="seed-v1-ensurecomparandarun-activity"></a>
-### seed.v1.EnsureComparandaRun
+<a name="seed-v1-ensurecomparandapaper-activity"></a>
+### seed.v1.EnsureComparandaPaper
 
 <pre>
-EnsureComparandaRun records one run of the archive as the topic's author,
-but for its run-wide review set. For each of the run's papers it adds the
-publication and finds or creates the topic's paper including it; when the
-input names a files archive, it then finds the publication's version of
-record, or creates it, and finds the version's file of the paper's PDF,
-or uploads it. Then it finds the run by its name, the input's or else the
-folder's, and recorder, Seed.Conflict when that run holds another engine,
-roles, pins, frames or papers, each paper's file id among them, than the
-load, or creates it; a run it creates names each paper's file. It
-compares each vocabulary, result and review set the run holds with the
-load's: one that differs is OUTCOME_DIFFERS in a sealed run, and in any
-other Seed.Conflict before a record is added to it. It creates each the
-run does not hold. What the folder holds that the API takes only in part
-loads without it and comes back in the output's warnings.
+EnsureComparandaPaper adds the publication of one of the run's papers as
+the topic's author and finds or creates the topic's paper including it;
+when the input names a files archive, it then finds the publication's
+version of record, or creates it, and finds the version's file of the
+paper's PDF, or uploads it. A paper the run does not hold is
+Seed.Invalid.
 </pre>
 
-**Input:** [seed.v1.ComparandaRunInput](#seed-v1-comparandaruninput)
+**Input:** [seed.v1.ComparandaPaperInput](#seed-v1-comparandapaperinput)
 
 <table>
 <tr>
@@ -1465,58 +1496,19 @@ loads without it and comes back in the output's warnings.
 <th>Description</th>
 </tr>
 <tr>
-<td>dataset</td>
+<td>paper</td>
 <td>string</td>
 <td><pre>
-json_name: dataset
-go_name: Dataset</pre></td>
-</tr><tr>
-<td>files</td>
-<td>string</td>
-<td><pre>
-As ComparandaResults.files.<br>
+One of CheckComparandaRun's papers.<br>
 
-json_name: files
-go_name: Files</pre></td>
-</tr><tr>
-<td>key</td>
-<td>string</td>
-<td><pre>
-As ComparandaResults.key.<br>
-
-json_name: key
-go_name: Key</pre></td>
-</tr><tr>
-<td>name</td>
-<td>string</td>
-<td><pre>
-The run's name; empty for its manifest's, as ComparandaResults.run_names.<br>
-
-json_name: name
-go_name: Name</pre></td>
+json_name: paper
+go_name: Paper</pre></td>
 </tr><tr>
 <td>run</td>
-<td>string</td>
+<td><a href="#seed-v1-comparandaruninput">seed.v1.ComparandaRunInput</a></td>
 <td><pre>
-The run's folder in the archive.<br>
-
 json_name: run
 go_name: Run</pre></td>
-</tr><tr>
-<td>topic</td>
-<td>string</td>
-<td><pre>
-The topic's key: the release's when it defines one, else
-ComparandaResults.topic.<br>
-
-json_name: topic
-go_name: Topic</pre></td>
-</tr><tr>
-<td>topic_id</td>
-<td>string</td>
-<td><pre>
-json_name: topicId
-go_name: TopicId</pre></td>
 </tr>
 </table>
 
@@ -1551,7 +1543,170 @@ go_name: Warnings</pre></td>
 <tr><td>retry_policy.max_attempts</td><td>10</td></tr>
 <tr><td>retry_policy.max_interval</td><td>1 minute</td></tr>
 <tr><td>schedule_to_close_timeout</td><td>2 minutes</td></tr>
-<tr><td>start_to_close_timeout</td><td>30 minutes</td></tr>
+<tr><td>start_to_close_timeout</td><td>10 minutes</td></tr>
+</table> 
+
+---
+<a name="seed-v1-ensurecomparandarun-activity"></a>
+### seed.v1.EnsureComparandaRun
+
+<pre>
+EnsureComparandaRun finds the run by its name, the input's or else the
+folder's, and recorder, Seed.Conflict when that run holds another engine,
+roles, pins, frames or papers, each paper's file id among them, than the
+load, or creates it, naming the papers and files the input's items
+carry; a paper of the run without an id there is Seed.Invalid. It
+compares each vocabulary the run holds with the load's: one that differs
+is OUTCOME_DIFFERS in a sealed run, and in any other Seed.Conflict before
+a vocabulary is added to it. It creates each the run does not hold. Its
+warnings are the run's own and those of the papers the run did not
+extract.
+</pre>
+
+**Input:** [seed.v1.ComparandaRunPapersInput](#seed-v1-comparandarunpapersinput)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>papers</td>
+<td><a href="#seed-v1-ensured">seed.v1.Ensured</a></td>
+<td><pre>
+EnsureComparandaPaper's paper and publication-file items.<br>
+
+json_name: papers
+go_name: Papers</pre></td>
+</tr><tr>
+<td>run</td>
+<td><a href="#seed-v1-comparandaruninput">seed.v1.ComparandaRunInput</a></td>
+<td><pre>
+json_name: run
+go_name: Run</pre></td>
+</tr>
+</table>
+
+**Output:** [seed.v1.Loaded](#seed-v1-loaded)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>items</td>
+<td><a href="#seed-v1-ensured">seed.v1.Ensured</a></td>
+<td><pre>
+json_name: items
+go_name: Items</pre></td>
+</tr><tr>
+<td>warnings</td>
+<td><a href="#seed-v1-warning">seed.v1.Warning</a></td>
+<td><pre>
+json_name: warnings
+go_name: Warnings</pre></td>
+</tr>
+</table>
+
+**Defaults:**
+
+<table>
+<tr><th>Name</th><th>Value</th></tr>
+<tr><td>heartbeat_timeout</td><td>2 minutes</td></tr>
+<tr><td>retry_policy.max_attempts</td><td>10</td></tr>
+<tr><td>retry_policy.max_interval</td><td>1 minute</td></tr>
+<tr><td>schedule_to_close_timeout</td><td>2 minutes</td></tr>
+<tr><td>start_to_close_timeout</td><td>10 minutes</td></tr>
+</table> 
+
+---
+<a name="seed-v1-ensurecomparandapaperrecords-activity"></a>
+### seed.v1.EnsureComparandaPaperRecords
+
+<pre>
+EnsureComparandaPaperRecords records one extracted paper's result and
+review set in the run of the input's id, Seed.Invalid when the topic
+holds no such run. It compares each the run holds with the load's: one
+that differs is OUTCOME_DIFFERS in a sealed run, and in any other
+Seed.Conflict before that paper's records are added. It creates each the
+run does not hold. What the paper's folder holds that the API takes only
+in part loads without it and comes back in the output's warnings.
+</pre>
+
+**Input:** [seed.v1.ComparandaPaperRecordsInput](#seed-v1-comparandapaperrecordsinput)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>paper</td>
+<td>string</td>
+<td><pre>
+One of CheckComparandaRun's extracted papers.<br>
+
+json_name: paper
+go_name: Paper</pre></td>
+</tr><tr>
+<td>paper_id</td>
+<td>string</td>
+<td><pre>
+json_name: paperId
+go_name: PaperId</pre></td>
+</tr><tr>
+<td>run</td>
+<td><a href="#seed-v1-comparandaruninput">seed.v1.ComparandaRunInput</a></td>
+<td><pre>
+json_name: run
+go_name: Run</pre></td>
+</tr><tr>
+<td>run_id</td>
+<td>string</td>
+<td><pre>
+The run EnsureComparandaRun found or created.<br>
+
+json_name: runId
+go_name: RunId</pre></td>
+</tr>
+</table>
+
+**Output:** [seed.v1.Loaded](#seed-v1-loaded)
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>items</td>
+<td><a href="#seed-v1-ensured">seed.v1.Ensured</a></td>
+<td><pre>
+json_name: items
+go_name: Items</pre></td>
+</tr><tr>
+<td>warnings</td>
+<td><a href="#seed-v1-warning">seed.v1.Warning</a></td>
+<td><pre>
+json_name: warnings
+go_name: Warnings</pre></td>
+</tr>
+</table>
+
+**Defaults:**
+
+<table>
+<tr><th>Name</th><th>Value</th></tr>
+<tr><td>heartbeat_timeout</td><td>2 minutes</td></tr>
+<tr><td>retry_policy.max_attempts</td><td>10</td></tr>
+<tr><td>retry_policy.max_interval</td><td>1 minute</td></tr>
+<tr><td>schedule_to_close_timeout</td><td>2 minutes</td></tr>
+<tr><td>start_to_close_timeout</td><td>10 minutes</td></tr>
 </table> 
 
 ---
@@ -1575,58 +1730,27 @@ OUTCOME_DIFFERS when it is not the load's, and writes nothing.
 <th>Description</th>
 </tr>
 <tr>
-<td>dataset</td>
-<td>string</td>
-<td><pre>
-json_name: dataset
-go_name: Dataset</pre></td>
-</tr><tr>
-<td>key</td>
-<td>string</td>
-<td><pre>
-As ComparandaResults.key.<br>
-
-json_name: key
-go_name: Key</pre></td>
-</tr><tr>
 <td>papers</td>
 <td><a href="#seed-v1-ensured">seed.v1.Ensured</a></td>
 <td><pre>
-EnsureComparandaRun's paper items, "paper/<run>/<engine paper id>".<br>
+EnsureComparandaPaper's paper items, "paper/<run>/<engine paper id>".<br>
 
 json_name: papers
 go_name: Papers</pre></td>
 </tr><tr>
 <td>run</td>
-<td>string</td>
+<td><a href="#seed-v1-comparandaruninput">seed.v1.ComparandaRunInput</a></td>
 <td><pre>
-The run's folder in the archive.<br>
-
 json_name: run
 go_name: Run</pre></td>
 </tr><tr>
 <td>run_id</td>
 <td>string</td>
 <td><pre>
-The run EnsureComparandaRun found or created.<br>
+As ComparandaPaperRecordsInput.run_id.<br>
 
 json_name: runId
 go_name: RunId</pre></td>
-</tr><tr>
-<td>topic</td>
-<td>string</td>
-<td><pre>
-The topic's key: the release's when it defines one, else
-ComparandaResults.topic.<br>
-
-json_name: topic
-go_name: Topic</pre></td>
-</tr><tr>
-<td>topic_id</td>
-<td>string</td>
-<td><pre>
-json_name: topicId
-go_name: TopicId</pre></td>
 </tr>
 </table>
 
@@ -1676,6 +1800,76 @@ go_name: Outcome</pre></td>
 
 <a name="seed-v1-messages"></a>
 ## Messages
+
+<a name="seed-v1-comparandapaperinput"></a>
+### seed.v1.ComparandaPaperInput
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>paper</td>
+<td>string</td>
+<td><pre>
+One of CheckComparandaRun's papers.<br>
+
+json_name: paper
+go_name: Paper</pre></td>
+</tr><tr>
+<td>run</td>
+<td><a href="#seed-v1-comparandaruninput">seed.v1.ComparandaRunInput</a></td>
+<td><pre>
+json_name: run
+go_name: Run</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-comparandapaperrecordsinput"></a>
+### seed.v1.ComparandaPaperRecordsInput
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>paper</td>
+<td>string</td>
+<td><pre>
+One of CheckComparandaRun's extracted papers.<br>
+
+json_name: paper
+go_name: Paper</pre></td>
+</tr><tr>
+<td>paper_id</td>
+<td>string</td>
+<td><pre>
+json_name: paperId
+go_name: PaperId</pre></td>
+</tr><tr>
+<td>run</td>
+<td><a href="#seed-v1-comparandaruninput">seed.v1.ComparandaRunInput</a></td>
+<td><pre>
+json_name: run
+go_name: Run</pre></td>
+</tr><tr>
+<td>run_id</td>
+<td>string</td>
+<td><pre>
+The run EnsureComparandaRun found or created.<br>
+
+json_name: runId
+go_name: RunId</pre></td>
+</tr>
+</table>
+
+
 
 <a name="seed-v1-comparandaresults"></a>
 ### seed.v1.ComparandaResults
@@ -1796,6 +1990,40 @@ go_name: Topic</pre></td>
 
 
 
+<a name="seed-v1-comparandarunindex"></a>
+### seed.v1.ComparandaRunIndex
+
+<pre>
+ComparandaRunIndex is a run's papers, by their engine ids.
+</pre>
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>extracted</td>
+<td>string</td>
+<td><pre>
+The papers it extracted, in papers' order.<br>
+
+json_name: extracted
+go_name: Extracted</pre></td>
+</tr><tr>
+<td>papers</td>
+<td>string</td>
+<td><pre>
+Every paper the run was given, then any it holds tables for.<br>
+
+json_name: papers
+go_name: Papers</pre></td>
+</tr>
+</table>
+
+
+
 <a name="seed-v1-comparandaruninput"></a>
 ### seed.v1.ComparandaRunInput
 
@@ -1858,6 +2086,34 @@ go_name: Topic</pre></td>
 <td><pre>
 json_name: topicId
 go_name: TopicId</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-comparandarunpapersinput"></a>
+### seed.v1.ComparandaRunPapersInput
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>papers</td>
+<td><a href="#seed-v1-ensured">seed.v1.Ensured</a></td>
+<td><pre>
+EnsureComparandaPaper's paper and publication-file items.<br>
+
+json_name: papers
+go_name: Papers</pre></td>
+</tr><tr>
+<td>run</td>
+<td><a href="#seed-v1-comparandaruninput">seed.v1.ComparandaRunInput</a></td>
+<td><pre>
+json_name: run
+go_name: Run</pre></td>
 </tr>
 </table>
 
@@ -2668,58 +2924,27 @@ go_name: Key</pre></td>
 <th>Description</th>
 </tr>
 <tr>
-<td>dataset</td>
-<td>string</td>
-<td><pre>
-json_name: dataset
-go_name: Dataset</pre></td>
-</tr><tr>
-<td>key</td>
-<td>string</td>
-<td><pre>
-As ComparandaResults.key.<br>
-
-json_name: key
-go_name: Key</pre></td>
-</tr><tr>
 <td>papers</td>
 <td><a href="#seed-v1-ensured">seed.v1.Ensured</a></td>
 <td><pre>
-EnsureComparandaRun's paper items, "paper/<run>/<engine paper id>".<br>
+EnsureComparandaPaper's paper items, "paper/<run>/<engine paper id>".<br>
 
 json_name: papers
 go_name: Papers</pre></td>
 </tr><tr>
 <td>run</td>
-<td>string</td>
+<td><a href="#seed-v1-comparandaruninput">seed.v1.ComparandaRunInput</a></td>
 <td><pre>
-The run's folder in the archive.<br>
-
 json_name: run
 go_name: Run</pre></td>
 </tr><tr>
 <td>run_id</td>
 <td>string</td>
 <td><pre>
-The run EnsureComparandaRun found or created.<br>
+As ComparandaPaperRecordsInput.run_id.<br>
 
 json_name: runId
 go_name: RunId</pre></td>
-</tr><tr>
-<td>topic</td>
-<td>string</td>
-<td><pre>
-The topic's key: the release's when it defines one, else
-ComparandaResults.topic.<br>
-
-json_name: topic
-go_name: Topic</pre></td>
-</tr><tr>
-<td>topic_id</td>
-<td>string</td>
-<td><pre>
-json_name: topicId
-go_name: TopicId</pre></td>
 </tr>
 </table>
 

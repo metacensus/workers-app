@@ -2,7 +2,6 @@ syntax = "proto3";
 
 package seed.v1;
 
-import "google/protobuf/empty.proto";
 import "temporal/v1/temporal.proto";
 
 option go_package = "github.com/metacensus/workers-app/gen/seed/v1;seedv1";
@@ -93,8 +92,14 @@ service Seed {
   }
 
   // LoadComparandaRun records one run of the archive: CheckComparandaRun,
-  // then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
-  // so a rerun after a failure completes the run it left unsealed.
+  // then EnsureComparandaPaper for each of the run's papers, then
+  // EnsureComparandaRun, then EnsureComparandaPaperRecords for each paper it
+  // extracted, then SealComparandaRun, one activity at a time. A paper that
+  // fails does not stop the next of its phase; once the phase is done, the
+  // run fails non-retryably with the first failed paper's error type and a
+  // message naming each failed paper with its error, and is not sealed. A
+  // cancellation stops at once. Its id is its folder's, so a rerun after a
+  // failure completes the run it left unsealed.
   rpc LoadComparandaRun(ComparandaRunInput) returns (Loaded) {
     option (temporal.v1.workflow) = {
       name: "seed.v1.LoadComparandaRun"
@@ -220,15 +225,15 @@ service Seed {
   }
 
   // CheckComparandaRun reads one run of the archive and refuses, before any
-  // write and with no API call, what the API would refuse only partway. Each
-  // of the run's papers has a publication identifier, the DOI, PMID, PMCID or
-  // arXiv ID its manifest names or else the PMID its engine id ends in
-  // ("Author_2019_31234567"), each its own, or the run is Seed.Invalid. A
-  // folder the API would refuse only partway, a body over its cap among it, is
-  // Seed.Invalid, as is one that is not a finished run's, whole. When the
-  // input names a files archive, each of the run's papers must have its PDF
-  // there, or the run is Seed.Invalid.
-  rpc CheckComparandaRun(ComparandaRunInput) returns (google.protobuf.Empty) {
+  // write and with no API call, what the API would refuse only partway, and
+  // names the run's papers. Each of the run's papers has a publication
+  // identifier, the DOI, PMID, PMCID or arXiv ID its manifest names or else
+  // the PMID its engine id ends in ("Author_2019_31234567"), each its own, or
+  // the run is Seed.Invalid. A folder the API would refuse only partway, a
+  // body over its cap among it, is Seed.Invalid, as is one that is not a
+  // finished run's, whole. When the input names a files archive, each of the
+  // run's papers must have its PDF there, or the run is Seed.Invalid.
+  rpc CheckComparandaRun(ComparandaRunInput) returns (ComparandaRunIndex) {
     option (temporal.v1.activity) = {
       name: "seed.v1.CheckComparandaRun"
       start_to_close_timeout: {seconds: 600}
@@ -240,24 +245,57 @@ service Seed {
     };
   }
 
-  // EnsureComparandaRun records one run of the archive as the topic's author,
-  // but for its run-wide review set. For each of the run's papers it adds the
-  // publication and finds or creates the topic's paper including it; when the
-  // input names a files archive, it then finds the publication's version of
-  // record, or creates it, and finds the version's file of the paper's PDF,
-  // or uploads it. Then it finds the run by its name, the input's or else the
+  // EnsureComparandaPaper adds the publication of one of the run's papers as
+  // the topic's author and finds or creates the topic's paper including it;
+  // when the input names a files archive, it then finds the publication's
+  // version of record, or creates it, and finds the version's file of the
+  // paper's PDF, or uploads it. A paper the run does not hold is
+  // Seed.Invalid.
+  rpc EnsureComparandaPaper(ComparandaPaperInput) returns (Loaded) {
+    option (temporal.v1.activity) = {
+      name: "seed.v1.EnsureComparandaPaper"
+      start_to_close_timeout: {seconds: 600}
+      heartbeat_timeout: {seconds: 120}
+      retry_policy: {
+        max_attempts: 10
+        max_interval: {seconds: 60}
+      }
+    };
+  }
+
+  // EnsureComparandaRun finds the run by its name, the input's or else the
   // folder's, and recorder, Seed.Conflict when that run holds another engine,
   // roles, pins, frames or papers, each paper's file id among them, than the
-  // load, or creates it; a run it creates names each paper's file. It
-  // compares each vocabulary, result and review set the run holds with the
-  // load's: one that differs is OUTCOME_DIFFERS in a sealed run, and in any
-  // other Seed.Conflict before a record is added to it. It creates each the
-  // run does not hold. What the folder holds that the API takes only in part
-  // loads without it and comes back in the output's warnings.
-  rpc EnsureComparandaRun(ComparandaRunInput) returns (Loaded) {
+  // load, or creates it, naming the papers and files the input's items
+  // carry; a paper of the run without an id there is Seed.Invalid. It
+  // compares each vocabulary the run holds with the load's: one that differs
+  // is OUTCOME_DIFFERS in a sealed run, and in any other Seed.Conflict before
+  // a vocabulary is added to it. It creates each the run does not hold. Its
+  // warnings are the run's own and those of the papers the run did not
+  // extract.
+  rpc EnsureComparandaRun(ComparandaRunPapersInput) returns (Loaded) {
     option (temporal.v1.activity) = {
       name: "seed.v1.EnsureComparandaRun"
-      start_to_close_timeout: {seconds: 1800}
+      start_to_close_timeout: {seconds: 600}
+      heartbeat_timeout: {seconds: 120}
+      retry_policy: {
+        max_attempts: 10
+        max_interval: {seconds: 60}
+      }
+    };
+  }
+
+  // EnsureComparandaPaperRecords records one extracted paper's result and
+  // review set in the run of the input's id, Seed.Invalid when the topic
+  // holds no such run. It compares each the run holds with the load's: one
+  // that differs is OUTCOME_DIFFERS in a sealed run, and in any other
+  // Seed.Conflict before that paper's records are added. It creates each the
+  // run does not hold. What the paper's folder holds that the API takes only
+  // in part loads without it and comes back in the output's warnings.
+  rpc EnsureComparandaPaperRecords(ComparandaPaperRecordsInput) returns (Loaded) {
+    option (temporal.v1.activity) = {
+      name: "seed.v1.EnsureComparandaPaperRecords"
+      start_to_close_timeout: {seconds: 600}
       heartbeat_timeout: {seconds: 120}
       retry_policy: {
         max_attempts: 10
@@ -548,18 +586,39 @@ message ComparandaRunInput {
   string files = 7;
 }
 
-message SealComparandaRunInput {
-  string dataset = 1;
-  // As ComparandaResults.key.
-  string key = 2;
-  // The run's folder in the archive.
-  string run = 3;
-  // The topic's key: the release's when it defines one, else
-  // ComparandaResults.topic.
-  string topic = 4;
-  string topic_id = 5;
+// ComparandaRunIndex is a run's papers, by their engine ids.
+message ComparandaRunIndex {
+  // Every paper the run was given, then any it holds tables for.
+  repeated string papers = 1;
+  // The papers it extracted, in papers' order.
+  repeated string extracted = 2;
+}
+
+message ComparandaPaperInput {
+  ComparandaRunInput run = 1;
+  // One of CheckComparandaRun's papers.
+  string paper = 2;
+}
+
+message ComparandaRunPapersInput {
+  ComparandaRunInput run = 1;
+  // EnsureComparandaPaper's paper and publication-file items.
+  repeated Ensured papers = 2;
+}
+
+message ComparandaPaperRecordsInput {
+  ComparandaRunInput run = 1;
+  // One of CheckComparandaRun's extracted papers.
+  string paper = 2;
+  string paper_id = 3;
   // The run EnsureComparandaRun found or created.
-  string run_id = 6;
-  // EnsureComparandaRun's paper items, "paper/<run>/<engine paper id>".
-  repeated Ensured papers = 7;
+  string run_id = 4;
+}
+
+message SealComparandaRunInput {
+  ComparandaRunInput run = 1;
+  // As ComparandaPaperRecordsInput.run_id.
+  string run_id = 2;
+  // EnsureComparandaPaper's paper items, "paper/<run>/<engine paper id>".
+  repeated Ensured papers = 3;
 }

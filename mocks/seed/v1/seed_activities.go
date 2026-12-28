@@ -23,21 +23,33 @@ func (_m *MockSeedActivities) EXPECT() *MockSeedActivities_Expecter {
 }
 
 // CheckComparandaRun provides a mock function with given fields: ctx, req
-func (_m *MockSeedActivities) CheckComparandaRun(ctx context.Context, req *seedv1.ComparandaRunInput) error {
+func (_m *MockSeedActivities) CheckComparandaRun(ctx context.Context, req *seedv1.ComparandaRunInput) (*seedv1.ComparandaRunIndex, error) {
 	ret := _m.Called(ctx, req)
 
 	if len(ret) == 0 {
 		panic("no return value specified for CheckComparandaRun")
 	}
 
-	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, *seedv1.ComparandaRunInput) error); ok {
+	var r0 *seedv1.ComparandaRunIndex
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, *seedv1.ComparandaRunInput) (*seedv1.ComparandaRunIndex, error)); ok {
+		return rf(ctx, req)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, *seedv1.ComparandaRunInput) *seedv1.ComparandaRunIndex); ok {
 		r0 = rf(ctx, req)
 	} else {
-		r0 = ret.Error(0)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*seedv1.ComparandaRunIndex)
+		}
 	}
 
-	return r0
+	if rf, ok := ret.Get(1).(func(context.Context, *seedv1.ComparandaRunInput) error); ok {
+		r1 = rf(ctx, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
 }
 
 // MockSeedActivities_CheckComparandaRun_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CheckComparandaRun'
@@ -59,18 +71,136 @@ func (_c *MockSeedActivities_CheckComparandaRun_Call) Run(run func(ctx context.C
 	return _c
 }
 
-func (_c *MockSeedActivities_CheckComparandaRun_Call) Return(_a0 error) *MockSeedActivities_CheckComparandaRun_Call {
-	_c.Call.Return(_a0)
+func (_c *MockSeedActivities_CheckComparandaRun_Call) Return(_a0 *seedv1.ComparandaRunIndex, _a1 error) *MockSeedActivities_CheckComparandaRun_Call {
+	_c.Call.Return(_a0, _a1)
 	return _c
 }
 
-func (_c *MockSeedActivities_CheckComparandaRun_Call) RunAndReturn(run func(context.Context, *seedv1.ComparandaRunInput) error) *MockSeedActivities_CheckComparandaRun_Call {
+func (_c *MockSeedActivities_CheckComparandaRun_Call) RunAndReturn(run func(context.Context, *seedv1.ComparandaRunInput) (*seedv1.ComparandaRunIndex, error)) *MockSeedActivities_CheckComparandaRun_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// EnsureComparandaPaper provides a mock function with given fields: ctx, req
+func (_m *MockSeedActivities) EnsureComparandaPaper(ctx context.Context, req *seedv1.ComparandaPaperInput) (*seedv1.Loaded, error) {
+	ret := _m.Called(ctx, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for EnsureComparandaPaper")
+	}
+
+	var r0 *seedv1.Loaded
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, *seedv1.ComparandaPaperInput) (*seedv1.Loaded, error)); ok {
+		return rf(ctx, req)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, *seedv1.ComparandaPaperInput) *seedv1.Loaded); ok {
+		r0 = rf(ctx, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*seedv1.Loaded)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, *seedv1.ComparandaPaperInput) error); ok {
+		r1 = rf(ctx, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockSeedActivities_EnsureComparandaPaper_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'EnsureComparandaPaper'
+type MockSeedActivities_EnsureComparandaPaper_Call struct {
+	*mock.Call
+}
+
+// EnsureComparandaPaper is a helper method to define mock.On call
+//   - ctx context.Context
+//   - req *seedv1.ComparandaPaperInput
+func (_e *MockSeedActivities_Expecter) EnsureComparandaPaper(ctx interface{}, req interface{}) *MockSeedActivities_EnsureComparandaPaper_Call {
+	return &MockSeedActivities_EnsureComparandaPaper_Call{Call: _e.mock.On("EnsureComparandaPaper", ctx, req)}
+}
+
+func (_c *MockSeedActivities_EnsureComparandaPaper_Call) Run(run func(ctx context.Context, req *seedv1.ComparandaPaperInput)) *MockSeedActivities_EnsureComparandaPaper_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(*seedv1.ComparandaPaperInput))
+	})
+	return _c
+}
+
+func (_c *MockSeedActivities_EnsureComparandaPaper_Call) Return(_a0 *seedv1.Loaded, _a1 error) *MockSeedActivities_EnsureComparandaPaper_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockSeedActivities_EnsureComparandaPaper_Call) RunAndReturn(run func(context.Context, *seedv1.ComparandaPaperInput) (*seedv1.Loaded, error)) *MockSeedActivities_EnsureComparandaPaper_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// EnsureComparandaPaperRecords provides a mock function with given fields: ctx, req
+func (_m *MockSeedActivities) EnsureComparandaPaperRecords(ctx context.Context, req *seedv1.ComparandaPaperRecordsInput) (*seedv1.Loaded, error) {
+	ret := _m.Called(ctx, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for EnsureComparandaPaperRecords")
+	}
+
+	var r0 *seedv1.Loaded
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, *seedv1.ComparandaPaperRecordsInput) (*seedv1.Loaded, error)); ok {
+		return rf(ctx, req)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, *seedv1.ComparandaPaperRecordsInput) *seedv1.Loaded); ok {
+		r0 = rf(ctx, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*seedv1.Loaded)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, *seedv1.ComparandaPaperRecordsInput) error); ok {
+		r1 = rf(ctx, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockSeedActivities_EnsureComparandaPaperRecords_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'EnsureComparandaPaperRecords'
+type MockSeedActivities_EnsureComparandaPaperRecords_Call struct {
+	*mock.Call
+}
+
+// EnsureComparandaPaperRecords is a helper method to define mock.On call
+//   - ctx context.Context
+//   - req *seedv1.ComparandaPaperRecordsInput
+func (_e *MockSeedActivities_Expecter) EnsureComparandaPaperRecords(ctx interface{}, req interface{}) *MockSeedActivities_EnsureComparandaPaperRecords_Call {
+	return &MockSeedActivities_EnsureComparandaPaperRecords_Call{Call: _e.mock.On("EnsureComparandaPaperRecords", ctx, req)}
+}
+
+func (_c *MockSeedActivities_EnsureComparandaPaperRecords_Call) Run(run func(ctx context.Context, req *seedv1.ComparandaPaperRecordsInput)) *MockSeedActivities_EnsureComparandaPaperRecords_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(*seedv1.ComparandaPaperRecordsInput))
+	})
+	return _c
+}
+
+func (_c *MockSeedActivities_EnsureComparandaPaperRecords_Call) Return(_a0 *seedv1.Loaded, _a1 error) *MockSeedActivities_EnsureComparandaPaperRecords_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockSeedActivities_EnsureComparandaPaperRecords_Call) RunAndReturn(run func(context.Context, *seedv1.ComparandaPaperRecordsInput) (*seedv1.Loaded, error)) *MockSeedActivities_EnsureComparandaPaperRecords_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // EnsureComparandaRun provides a mock function with given fields: ctx, req
-func (_m *MockSeedActivities) EnsureComparandaRun(ctx context.Context, req *seedv1.ComparandaRunInput) (*seedv1.Loaded, error) {
+func (_m *MockSeedActivities) EnsureComparandaRun(ctx context.Context, req *seedv1.ComparandaRunPapersInput) (*seedv1.Loaded, error) {
 	ret := _m.Called(ctx, req)
 
 	if len(ret) == 0 {
@@ -79,10 +209,10 @@ func (_m *MockSeedActivities) EnsureComparandaRun(ctx context.Context, req *seed
 
 	var r0 *seedv1.Loaded
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, *seedv1.ComparandaRunInput) (*seedv1.Loaded, error)); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, *seedv1.ComparandaRunPapersInput) (*seedv1.Loaded, error)); ok {
 		return rf(ctx, req)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, *seedv1.ComparandaRunInput) *seedv1.Loaded); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, *seedv1.ComparandaRunPapersInput) *seedv1.Loaded); ok {
 		r0 = rf(ctx, req)
 	} else {
 		if ret.Get(0) != nil {
@@ -90,7 +220,7 @@ func (_m *MockSeedActivities) EnsureComparandaRun(ctx context.Context, req *seed
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, *seedv1.ComparandaRunInput) error); ok {
+	if rf, ok := ret.Get(1).(func(context.Context, *seedv1.ComparandaRunPapersInput) error); ok {
 		r1 = rf(ctx, req)
 	} else {
 		r1 = ret.Error(1)
@@ -106,14 +236,14 @@ type MockSeedActivities_EnsureComparandaRun_Call struct {
 
 // EnsureComparandaRun is a helper method to define mock.On call
 //   - ctx context.Context
-//   - req *seedv1.ComparandaRunInput
+//   - req *seedv1.ComparandaRunPapersInput
 func (_e *MockSeedActivities_Expecter) EnsureComparandaRun(ctx interface{}, req interface{}) *MockSeedActivities_EnsureComparandaRun_Call {
 	return &MockSeedActivities_EnsureComparandaRun_Call{Call: _e.mock.On("EnsureComparandaRun", ctx, req)}
 }
 
-func (_c *MockSeedActivities_EnsureComparandaRun_Call) Run(run func(ctx context.Context, req *seedv1.ComparandaRunInput)) *MockSeedActivities_EnsureComparandaRun_Call {
+func (_c *MockSeedActivities_EnsureComparandaRun_Call) Run(run func(ctx context.Context, req *seedv1.ComparandaRunPapersInput)) *MockSeedActivities_EnsureComparandaRun_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(*seedv1.ComparandaRunInput))
+		run(args[0].(context.Context), args[1].(*seedv1.ComparandaRunPapersInput))
 	})
 	return _c
 }
@@ -123,7 +253,7 @@ func (_c *MockSeedActivities_EnsureComparandaRun_Call) Return(_a0 *seedv1.Loaded
 	return _c
 }
 
-func (_c *MockSeedActivities_EnsureComparandaRun_Call) RunAndReturn(run func(context.Context, *seedv1.ComparandaRunInput) (*seedv1.Loaded, error)) *MockSeedActivities_EnsureComparandaRun_Call {
+func (_c *MockSeedActivities_EnsureComparandaRun_Call) RunAndReturn(run func(context.Context, *seedv1.ComparandaRunPapersInput) (*seedv1.Loaded, error)) *MockSeedActivities_EnsureComparandaRun_Call {
 	_c.Call.Return(run)
 	return _c
 }

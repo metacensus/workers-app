@@ -55,17 +55,19 @@ var (
 
 // seed.v1.Seed activity names
 const (
-	CheckComparandaRunActivityName     = "seed.v1.CheckComparandaRun"
-	EnsureComparandaRunActivityName    = "seed.v1.EnsureComparandaRun"
-	EnsurePaperActivityName            = "seed.v1.EnsurePaper"
-	EnsurePropActivityName             = "seed.v1.EnsureProp"
-	EnsurePublicationActivityName      = "seed.v1.EnsurePublication"
-	EnsureTopicActivityName            = "seed.v1.EnsureTopic"
-	EnsureUserActivityName             = "seed.v1.EnsureUser"
-	IndexComparandaResultsActivityName = "seed.v1.IndexComparandaResults"
-	IndexDatasetActivityName           = "seed.v1.IndexDataset"
-	SealComparandaRunActivityName      = "seed.v1.SealComparandaRun"
-	SetVoteActivityName                = "seed.v1.SetVote"
+	CheckComparandaRunActivityName           = "seed.v1.CheckComparandaRun"
+	EnsureComparandaPaperActivityName        = "seed.v1.EnsureComparandaPaper"
+	EnsureComparandaPaperRecordsActivityName = "seed.v1.EnsureComparandaPaperRecords"
+	EnsureComparandaRunActivityName          = "seed.v1.EnsureComparandaRun"
+	EnsurePaperActivityName                  = "seed.v1.EnsurePaper"
+	EnsurePropActivityName                   = "seed.v1.EnsureProp"
+	EnsurePublicationActivityName            = "seed.v1.EnsurePublication"
+	EnsureTopicActivityName                  = "seed.v1.EnsureTopic"
+	EnsureUserActivityName                   = "seed.v1.EnsureUser"
+	IndexComparandaResultsActivityName       = "seed.v1.IndexComparandaResults"
+	IndexDatasetActivityName                 = "seed.v1.IndexDataset"
+	SealComparandaRunActivityName            = "seed.v1.SealComparandaRun"
+	SetVoteActivityName                      = "seed.v1.SetVote"
 )
 
 // SeedClient describes a client for a(n) seed.v1.Seed worker
@@ -87,8 +89,14 @@ type SeedClient interface {
 	GetLoadComparandaResults(ctx context.Context, workflowID string, runID string) LoadComparandaResultsRun
 
 	// LoadComparandaRun records one run of the archive: CheckComparandaRun,
-	// then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
-	// so a rerun after a failure completes the run it left unsealed.
+	// then EnsureComparandaPaper for each of the run's papers, then
+	// EnsureComparandaRun, then EnsureComparandaPaperRecords for each paper it
+	// extracted, then SealComparandaRun, one activity at a time. A paper that
+	// fails does not stop the next of its phase; once the phase is done, the
+	// run fails non-retryably with the first failed paper's error type and a
+	// message naming each failed paper with its error, and is not sealed. A
+	// cancellation stops at once. Its id is its folder's, so a rerun after a
+	// failure completes the run it left unsealed.
 	LoadComparandaRun(ctx context.Context, req *ComparandaRunInput, opts ...*LoadComparandaRunOptions) (*Loaded, error)
 
 	// LoadComparandaRunAsync starts a(n) seed.v1.LoadComparandaRun workflow and returns a handle to the workflow run
@@ -275,8 +283,14 @@ func (c *seedClient) GetLoadComparandaResults(ctx context.Context, workflowID st
 }
 
 // LoadComparandaRun records one run of the archive: CheckComparandaRun,
-// then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
-// so a rerun after a failure completes the run it left unsealed.
+// then EnsureComparandaPaper for each of the run's papers, then
+// EnsureComparandaRun, then EnsureComparandaPaperRecords for each paper it
+// extracted, then SealComparandaRun, one activity at a time. A paper that
+// fails does not stop the next of its phase; once the phase is done, the
+// run fails non-retryably with the first failed paper's error type and a
+// message naming each failed paper with its error, and is not sealed. A
+// cancellation stops at once. Its id is its folder's, so a rerun after a
+// failure completes the run it left unsealed.
 func (c *seedClient) LoadComparandaRun(ctx context.Context, req *ComparandaRunInput, options ...*LoadComparandaRunOptions) (*Loaded, error) {
 	run, err := c.LoadComparandaRunAsync(ctx, req, options...)
 	if err != nil {
@@ -286,8 +300,14 @@ func (c *seedClient) LoadComparandaRun(ctx context.Context, req *ComparandaRunIn
 }
 
 // LoadComparandaRun records one run of the archive: CheckComparandaRun,
-// then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
-// so a rerun after a failure completes the run it left unsealed.
+// then EnsureComparandaPaper for each of the run's papers, then
+// EnsureComparandaRun, then EnsureComparandaPaperRecords for each paper it
+// extracted, then SealComparandaRun, one activity at a time. A paper that
+// fails does not stop the next of its phase; once the phase is done, the
+// run fails non-retryably with the first failed paper's error type and a
+// message naming each failed paper with its error, and is not sealed. A
+// cancellation stops at once. Its id is its folder's, so a rerun after a
+// failure completes the run it left unsealed.
 func (c *seedClient) LoadComparandaRunAsync(ctx context.Context, req *ComparandaRunInput, options ...*LoadComparandaRunOptions) (LoadComparandaRunRun, error) {
 	var o *LoadComparandaRunOptions
 	if len(options) > 0 && options[0] != nil {
@@ -1845,8 +1865,14 @@ var (
 	// Loaded of the runs that loaded as its details.
 	LoadComparandaResultsFunction func(workflow.Context, *LoadComparandaResultsInput) (*Loaded, error)
 	// LoadComparandaRun records one run of the archive: CheckComparandaRun,
-	// then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
-	// so a rerun after a failure completes the run it left unsealed.
+	// then EnsureComparandaPaper for each of the run's papers, then
+	// EnsureComparandaRun, then EnsureComparandaPaperRecords for each paper it
+	// extracted, then SealComparandaRun, one activity at a time. A paper that
+	// fails does not stop the next of its phase; once the phase is done, the
+	// run fails non-retryably with the first failed paper's error type and a
+	// message naming each failed paper with its error, and is not sealed. A
+	// cancellation stops at once. Its id is its folder's, so a rerun after a
+	// failure completes the run it left unsealed.
 	LoadComparandaRunFunction func(workflow.Context, *ComparandaRunInput) (*Loaded, error)
 	// LoadDataset loads one dataset version: users, then topics, then
 	// publications and papers beside props and votes, then Comparanda's
@@ -1878,8 +1904,14 @@ type (
 		// Loaded of the runs that loaded as its details.
 		LoadComparandaResults(workflow.Context, *LoadComparandaResultsInput) (*Loaded, error)
 		// LoadComparandaRun records one run of the archive: CheckComparandaRun,
-		// then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
-		// so a rerun after a failure completes the run it left unsealed.
+		// then EnsureComparandaPaper for each of the run's papers, then
+		// EnsureComparandaRun, then EnsureComparandaPaperRecords for each paper it
+		// extracted, then SealComparandaRun, one activity at a time. A paper that
+		// fails does not stop the next of its phase; once the phase is done, the
+		// run fails non-retryably with the first failed paper's error type and a
+		// message naming each failed paper with its error, and is not sealed. A
+		// cancellation stops at once. Its id is its folder's, so a rerun after a
+		// failure completes the run it left unsealed.
 		LoadComparandaRun(workflow.Context, *ComparandaRunInput) (*Loaded, error)
 		// LoadDataset loads one dataset version: users, then topics, then
 		// publications and papers beside props and votes, then Comparanda's
@@ -1920,8 +1952,14 @@ func (f *seedWorkflowFunctions) LoadComparandaResults(ctx workflow.Context, req 
 }
 
 // LoadComparandaRun records one run of the archive: CheckComparandaRun,
-// then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
-// so a rerun after a failure completes the run it left unsealed.
+// then EnsureComparandaPaper for each of the run's papers, then
+// EnsureComparandaRun, then EnsureComparandaPaperRecords for each paper it
+// extracted, then SealComparandaRun, one activity at a time. A paper that
+// fails does not stop the next of its phase; once the phase is done, the
+// run fails non-retryably with the first failed paper's error type and a
+// message naming each failed paper with its error, and is not sealed. A
+// cancellation stops at once. Its id is its folder's, so a rerun after a
+// failure completes the run it left unsealed.
 func (f *seedWorkflowFunctions) LoadComparandaRun(ctx workflow.Context, req *ComparandaRunInput) (*Loaded, error) {
 	if LoadComparandaRunFunction == nil {
 		return nil, errors.New("LoadComparandaRun requires workflow registration via RegisterSeedWorkflows or RegisterLoadComparandaRunWorkflow")
@@ -1986,8 +2024,14 @@ type SeedWorkflows interface {
 	LoadComparandaResults(ctx workflow.Context, input *LoadComparandaResultsWorkflowInput) (LoadComparandaResultsWorkflow, error)
 
 	// LoadComparandaRun records one run of the archive: CheckComparandaRun,
-	// then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
-	// so a rerun after a failure completes the run it left unsealed.
+	// then EnsureComparandaPaper for each of the run's papers, then
+	// EnsureComparandaRun, then EnsureComparandaPaperRecords for each paper it
+	// extracted, then SealComparandaRun, one activity at a time. A paper that
+	// fails does not stop the next of its phase; once the phase is done, the
+	// run fails non-retryably with the first failed paper's error type and a
+	// message naming each failed paper with its error, and is not sealed. A
+	// cancellation stops at once. Its id is its folder's, so a rerun after a
+	// failure completes the run it left unsealed.
 	LoadComparandaRun(ctx workflow.Context, input *LoadComparandaRunWorkflowInput) (LoadComparandaRunWorkflow, error)
 
 	// LoadDataset loads one dataset version: users, then topics, then
@@ -2346,8 +2390,14 @@ type LoadComparandaRunWorkflowInput struct {
 }
 
 // LoadComparandaRun records one run of the archive: CheckComparandaRun,
-// then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
-// so a rerun after a failure completes the run it left unsealed.
+// then EnsureComparandaPaper for each of the run's papers, then
+// EnsureComparandaRun, then EnsureComparandaPaperRecords for each paper it
+// extracted, then SealComparandaRun, one activity at a time. A paper that
+// fails does not stop the next of its phase; once the phase is done, the
+// run fails non-retryably with the first failed paper's error type and a
+// message naming each failed paper with its error, and is not sealed. A
+// cancellation stops at once. Its id is its folder's, so a rerun after a
+// failure completes the run it left unsealed.
 //
 // workflow details: (name: "seed.v1.LoadComparandaRun", id: "seed/load/results/${! run }")
 type LoadComparandaRunWorkflow interface {
@@ -2356,8 +2406,14 @@ type LoadComparandaRunWorkflow interface {
 }
 
 // LoadComparandaRun records one run of the archive: CheckComparandaRun,
-// then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
-// so a rerun after a failure completes the run it left unsealed.
+// then EnsureComparandaPaper for each of the run's papers, then
+// EnsureComparandaRun, then EnsureComparandaPaperRecords for each paper it
+// extracted, then SealComparandaRun, one activity at a time. A paper that
+// fails does not stop the next of its phase; once the phase is done, the
+// run fails non-retryably with the first failed paper's error type and a
+// message naming each failed paper with its error, and is not sealed. A
+// cancellation stops at once. Its id is its folder's, so a rerun after a
+// failure completes the run it left unsealed.
 func LoadComparandaRunChild(ctx workflow.Context, req *ComparandaRunInput, options ...*LoadComparandaRunChildOptions) (*Loaded, error) {
 	childRun, err := LoadComparandaRunChildAsync(ctx, req, options...)
 	if err != nil {
@@ -2367,8 +2423,14 @@ func LoadComparandaRunChild(ctx workflow.Context, req *ComparandaRunInput, optio
 }
 
 // LoadComparandaRun records one run of the archive: CheckComparandaRun,
-// then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
-// so a rerun after a failure completes the run it left unsealed.
+// then EnsureComparandaPaper for each of the run's papers, then
+// EnsureComparandaRun, then EnsureComparandaPaperRecords for each paper it
+// extracted, then SealComparandaRun, one activity at a time. A paper that
+// fails does not stop the next of its phase; once the phase is done, the
+// run fails non-retryably with the first failed paper's error type and a
+// message naming each failed paper with its error, and is not sealed. A
+// cancellation stops at once. Its id is its folder's, so a rerun after a
+// failure completes the run it left unsealed.
 func LoadComparandaRunChildAsync(ctx workflow.Context, req *ComparandaRunInput, options ...*LoadComparandaRunChildOptions) (*LoadComparandaRunChildRun, error) {
 	var o *LoadComparandaRunChildOptions
 	if len(options) > 0 && options[0] != nil {
@@ -3962,31 +4024,44 @@ func (r *LoadUsersChildRun) WaitStart(ctx workflow.Context) (*workflow.Execution
 // SeedActivities describes available worker activities
 type SeedActivities interface {
 	// CheckComparandaRun reads one run of the archive and refuses, before any
-	// write and with no API call, what the API would refuse only partway. Each
-	// of the run's papers has a publication identifier, the DOI, PMID, PMCID or
-	// arXiv ID its manifest names or else the PMID its engine id ends in
-	// ("Author_2019_31234567"), each its own, or the run is Seed.Invalid. A
-	// folder the API would refuse only partway, a body over its cap among it, is
-	// Seed.Invalid, as is one that is not a finished run's, whole. When the
-	// input names a files archive, each of the run's papers must have its PDF
-	// there, or the run is Seed.Invalid.
-	CheckComparandaRun(ctx context.Context, req *ComparandaRunInput) error
+	// write and with no API call, what the API would refuse only partway, and
+	// names the run's papers. Each of the run's papers has a publication
+	// identifier, the DOI, PMID, PMCID or arXiv ID its manifest names or else
+	// the PMID its engine id ends in ("Author_2019_31234567"), each its own, or
+	// the run is Seed.Invalid. A folder the API would refuse only partway, a
+	// body over its cap among it, is Seed.Invalid, as is one that is not a
+	// finished run's, whole. When the input names a files archive, each of the
+	// run's papers must have its PDF there, or the run is Seed.Invalid.
+	CheckComparandaRun(ctx context.Context, req *ComparandaRunInput) (*ComparandaRunIndex, error)
 
-	// EnsureComparandaRun records one run of the archive as the topic's author,
-	// but for its run-wide review set. For each of the run's papers it adds the
-	// publication and finds or creates the topic's paper including it; when the
-	// input names a files archive, it then finds the publication's version of
-	// record, or creates it, and finds the version's file of the paper's PDF,
-	// or uploads it. Then it finds the run by its name, the input's or else the
+	// EnsureComparandaPaper adds the publication of one of the run's papers as
+	// the topic's author and finds or creates the topic's paper including it;
+	// when the input names a files archive, it then finds the publication's
+	// version of record, or creates it, and finds the version's file of the
+	// paper's PDF, or uploads it. A paper the run does not hold is
+	// Seed.Invalid.
+	EnsureComparandaPaper(ctx context.Context, req *ComparandaPaperInput) (*Loaded, error)
+
+	// EnsureComparandaPaperRecords records one extracted paper's result and
+	// review set in the run of the input's id, Seed.Invalid when the topic
+	// holds no such run. It compares each the run holds with the load's: one
+	// that differs is OUTCOME_DIFFERS in a sealed run, and in any other
+	// Seed.Conflict before that paper's records are added. It creates each the
+	// run does not hold. What the paper's folder holds that the API takes only
+	// in part loads without it and comes back in the output's warnings.
+	EnsureComparandaPaperRecords(ctx context.Context, req *ComparandaPaperRecordsInput) (*Loaded, error)
+
+	// EnsureComparandaRun finds the run by its name, the input's or else the
 	// folder's, and recorder, Seed.Conflict when that run holds another engine,
 	// roles, pins, frames or papers, each paper's file id among them, than the
-	// load, or creates it; a run it creates names each paper's file. It
-	// compares each vocabulary, result and review set the run holds with the
-	// load's: one that differs is OUTCOME_DIFFERS in a sealed run, and in any
-	// other Seed.Conflict before a record is added to it. It creates each the
-	// run does not hold. What the folder holds that the API takes only in part
-	// loads without it and comes back in the output's warnings.
-	EnsureComparandaRun(ctx context.Context, req *ComparandaRunInput) (*Loaded, error)
+	// load, or creates it, naming the papers and files the input's items
+	// carry; a paper of the run without an id there is Seed.Invalid. It
+	// compares each vocabulary the run holds with the load's: one that differs
+	// is OUTCOME_DIFFERS in a sealed run, and in any other Seed.Conflict before
+	// a vocabulary is added to it. It creates each the run does not hold. Its
+	// warnings are the run's own and those of the papers the run did not
+	// extract.
+	EnsureComparandaRun(ctx context.Context, req *ComparandaRunPapersInput) (*Loaded, error)
 
 	// EnsurePaper finds the paper by which the topic includes the publication,
 	// and creates it, unsigned, only when there is none.
@@ -4043,6 +4118,8 @@ type SeedActivities interface {
 // RegisterSeedActivities registers activities with a worker
 func RegisterSeedActivities(r worker.ActivityRegistry, activities SeedActivities) {
 	RegisterCheckComparandaRunActivity(r, activities.CheckComparandaRun)
+	RegisterEnsureComparandaPaperActivity(r, activities.EnsureComparandaPaper)
+	RegisterEnsureComparandaPaperRecordsActivity(r, activities.EnsureComparandaPaperRecords)
 	RegisterEnsureComparandaRunActivity(r, activities.EnsureComparandaRun)
 	RegisterEnsurePaperActivity(r, activities.EnsurePaper)
 	RegisterEnsurePropActivity(r, activities.EnsureProp)
@@ -4056,7 +4133,7 @@ func RegisterSeedActivities(r worker.ActivityRegistry, activities SeedActivities
 }
 
 // RegisterCheckComparandaRunActivity registers a seed.v1.CheckComparandaRun activity
-func RegisterCheckComparandaRunActivity(r worker.ActivityRegistry, fn func(context.Context, *ComparandaRunInput) error) {
+func RegisterCheckComparandaRunActivity(r worker.ActivityRegistry, fn func(context.Context, *ComparandaRunInput) (*ComparandaRunIndex, error)) {
 	r.RegisterActivityWithOptions(fn, activity.RegisterOptions{
 		Name: CheckComparandaRunActivityName,
 	})
@@ -4068,8 +4145,12 @@ type CheckComparandaRunFuture struct {
 }
 
 // Get blocks on the activity's completion, returning the response
-func (f *CheckComparandaRunFuture) Get(ctx workflow.Context) error {
-	return f.Future.Get(ctx, nil)
+func (f *CheckComparandaRunFuture) Get(ctx workflow.Context) (*ComparandaRunIndex, error) {
+	var resp ComparandaRunIndex
+	if err := f.Future.Get(ctx, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
 }
 
 // Select adds the activity's completion to the selector, callback can be nil
@@ -4082,27 +4163,27 @@ func (f *CheckComparandaRunFuture) Select(sel workflow.Selector, fn func(*CheckC
 }
 
 // CheckComparandaRun reads one run of the archive and refuses, before any
-// write and with no API call, what the API would refuse only partway. Each
-// of the run's papers has a publication identifier, the DOI, PMID, PMCID or
-// arXiv ID its manifest names or else the PMID its engine id ends in
-// ("Author_2019_31234567"), each its own, or the run is Seed.Invalid. A
-// folder the API would refuse only partway, a body over its cap among it, is
-// Seed.Invalid, as is one that is not a finished run's, whole. When the
-// input names a files archive, each of the run's papers must have its PDF
-// there, or the run is Seed.Invalid.
-func CheckComparandaRun(ctx workflow.Context, req *ComparandaRunInput, options ...*CheckComparandaRunActivityOptions) error {
+// write and with no API call, what the API would refuse only partway, and
+// names the run's papers. Each of the run's papers has a publication
+// identifier, the DOI, PMID, PMCID or arXiv ID its manifest names or else
+// the PMID its engine id ends in ("Author_2019_31234567"), each its own, or
+// the run is Seed.Invalid. A folder the API would refuse only partway, a
+// body over its cap among it, is Seed.Invalid, as is one that is not a
+// finished run's, whole. When the input names a files archive, each of the
+// run's papers must have its PDF there, or the run is Seed.Invalid.
+func CheckComparandaRun(ctx workflow.Context, req *ComparandaRunInput, options ...*CheckComparandaRunActivityOptions) (*ComparandaRunIndex, error) {
 	return CheckComparandaRunAsync(ctx, req, options...).Get(ctx)
 }
 
 // CheckComparandaRun reads one run of the archive and refuses, before any
-// write and with no API call, what the API would refuse only partway. Each
-// of the run's papers has a publication identifier, the DOI, PMID, PMCID or
-// arXiv ID its manifest names or else the PMID its engine id ends in
-// ("Author_2019_31234567"), each its own, or the run is Seed.Invalid. A
-// folder the API would refuse only partway, a body over its cap among it, is
-// Seed.Invalid, as is one that is not a finished run's, whole. When the
-// input names a files archive, each of the run's papers must have its PDF
-// there, or the run is Seed.Invalid.
+// write and with no API call, what the API would refuse only partway, and
+// names the run's papers. Each of the run's papers has a publication
+// identifier, the DOI, PMID, PMCID or arXiv ID its manifest names or else
+// the PMID its engine id ends in ("Author_2019_31234567"), each its own, or
+// the run is Seed.Invalid. A folder the API would refuse only partway, a
+// body over its cap among it, is Seed.Invalid, as is one that is not a
+// finished run's, whole. When the input names a files archive, each of the
+// run's papers must have its PDF there, or the run is Seed.Invalid.
 func CheckComparandaRunAsync(ctx workflow.Context, req *ComparandaRunInput, options ...*CheckComparandaRunActivityOptions) *CheckComparandaRunFuture {
 	var o *CheckComparandaRunActivityOptions
 	if len(options) > 0 && options[0] != nil {
@@ -4125,27 +4206,27 @@ func CheckComparandaRunAsync(ctx workflow.Context, req *ComparandaRunInput, opti
 }
 
 // CheckComparandaRun reads one run of the archive and refuses, before any
-// write and with no API call, what the API would refuse only partway. Each
-// of the run's papers has a publication identifier, the DOI, PMID, PMCID or
-// arXiv ID its manifest names or else the PMID its engine id ends in
-// ("Author_2019_31234567"), each its own, or the run is Seed.Invalid. A
-// folder the API would refuse only partway, a body over its cap among it, is
-// Seed.Invalid, as is one that is not a finished run's, whole. When the
-// input names a files archive, each of the run's papers must have its PDF
-// there, or the run is Seed.Invalid.
-func CheckComparandaRunLocal(ctx workflow.Context, req *ComparandaRunInput, options ...*CheckComparandaRunLocalActivityOptions) error {
+// write and with no API call, what the API would refuse only partway, and
+// names the run's papers. Each of the run's papers has a publication
+// identifier, the DOI, PMID, PMCID or arXiv ID its manifest names or else
+// the PMID its engine id ends in ("Author_2019_31234567"), each its own, or
+// the run is Seed.Invalid. A folder the API would refuse only partway, a
+// body over its cap among it, is Seed.Invalid, as is one that is not a
+// finished run's, whole. When the input names a files archive, each of the
+// run's papers must have its PDF there, or the run is Seed.Invalid.
+func CheckComparandaRunLocal(ctx workflow.Context, req *ComparandaRunInput, options ...*CheckComparandaRunLocalActivityOptions) (*ComparandaRunIndex, error) {
 	return CheckComparandaRunLocalAsync(ctx, req, options...).Get(ctx)
 }
 
 // CheckComparandaRun reads one run of the archive and refuses, before any
-// write and with no API call, what the API would refuse only partway. Each
-// of the run's papers has a publication identifier, the DOI, PMID, PMCID or
-// arXiv ID its manifest names or else the PMID its engine id ends in
-// ("Author_2019_31234567"), each its own, or the run is Seed.Invalid. A
-// folder the API would refuse only partway, a body over its cap among it, is
-// Seed.Invalid, as is one that is not a finished run's, whole. When the
-// input names a files archive, each of the run's papers must have its PDF
-// there, or the run is Seed.Invalid.
+// write and with no API call, what the API would refuse only partway, and
+// names the run's papers. Each of the run's papers has a publication
+// identifier, the DOI, PMID, PMCID or arXiv ID its manifest names or else
+// the PMID its engine id ends in ("Author_2019_31234567"), each its own, or
+// the run is Seed.Invalid. A folder the API would refuse only partway, a
+// body over its cap among it, is Seed.Invalid, as is one that is not a
+// finished run's, whole. When the input names a files archive, each of the
+// run's papers must have its PDF there, or the run is Seed.Invalid.
 func CheckComparandaRunLocalAsync(ctx workflow.Context, req *ComparandaRunInput, options ...*CheckComparandaRunLocalActivityOptions) *CheckComparandaRunFuture {
 	var o *CheckComparandaRunLocalActivityOptions
 	if len(options) > 0 && options[0] != nil {
@@ -4286,7 +4367,7 @@ type CheckComparandaRunLocalActivityOptions struct {
 	scheduleToCloseTimeout *time.Duration
 	startToCloseTimeout    *time.Duration
 	dc                     converter.DataConverter
-	fn                     func(context.Context, *ComparandaRunInput) error
+	fn                     func(context.Context, *ComparandaRunInput) (*ComparandaRunIndex, error)
 }
 
 // NewCheckComparandaRunLocalActivityOptions initializes a new CheckComparandaRunLocalActivityOptions value
@@ -4314,7 +4395,7 @@ func (o *CheckComparandaRunLocalActivityOptions) Build(ctx workflow.Context) (wo
 }
 
 // Local specifies a custom seed.v1.CheckComparandaRun implementation
-func (o *CheckComparandaRunLocalActivityOptions) Local(fn func(context.Context, *ComparandaRunInput) error) *CheckComparandaRunLocalActivityOptions {
+func (o *CheckComparandaRunLocalActivityOptions) Local(fn func(context.Context, *ComparandaRunInput) (*ComparandaRunIndex, error)) *CheckComparandaRunLocalActivityOptions {
 	o.fn = fn
 	return o
 }
@@ -4349,8 +4430,584 @@ func (o *CheckComparandaRunLocalActivityOptions) WithStartToCloseTimeout(d time.
 	return o
 }
 
+// RegisterEnsureComparandaPaperActivity registers a seed.v1.EnsureComparandaPaper activity
+func RegisterEnsureComparandaPaperActivity(r worker.ActivityRegistry, fn func(context.Context, *ComparandaPaperInput) (*Loaded, error)) {
+	r.RegisterActivityWithOptions(fn, activity.RegisterOptions{
+		Name: EnsureComparandaPaperActivityName,
+	})
+}
+
+// EnsureComparandaPaperFuture describes a(n) seed.v1.EnsureComparandaPaper activity execution
+type EnsureComparandaPaperFuture struct {
+	Future workflow.Future
+}
+
+// Get blocks on the activity's completion, returning the response
+func (f *EnsureComparandaPaperFuture) Get(ctx workflow.Context) (*Loaded, error) {
+	var resp Loaded
+	if err := f.Future.Get(ctx, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// Select adds the activity's completion to the selector, callback can be nil
+func (f *EnsureComparandaPaperFuture) Select(sel workflow.Selector, fn func(*EnsureComparandaPaperFuture)) workflow.Selector {
+	return sel.AddFuture(f.Future, func(workflow.Future) {
+		if fn != nil {
+			fn(f)
+		}
+	})
+}
+
+// EnsureComparandaPaper adds the publication of one of the run's papers as
+// the topic's author and finds or creates the topic's paper including it;
+// when the input names a files archive, it then finds the publication's
+// version of record, or creates it, and finds the version's file of the
+// paper's PDF, or uploads it. A paper the run does not hold is
+// Seed.Invalid.
+func EnsureComparandaPaper(ctx workflow.Context, req *ComparandaPaperInput, options ...*EnsureComparandaPaperActivityOptions) (*Loaded, error) {
+	return EnsureComparandaPaperAsync(ctx, req, options...).Get(ctx)
+}
+
+// EnsureComparandaPaper adds the publication of one of the run's papers as
+// the topic's author and finds or creates the topic's paper including it;
+// when the input names a files archive, it then finds the publication's
+// version of record, or creates it, and finds the version's file of the
+// paper's PDF, or uploads it. A paper the run does not hold is
+// Seed.Invalid.
+func EnsureComparandaPaperAsync(ctx workflow.Context, req *ComparandaPaperInput, options ...*EnsureComparandaPaperActivityOptions) *EnsureComparandaPaperFuture {
+	var o *EnsureComparandaPaperActivityOptions
+	if len(options) > 0 && options[0] != nil {
+		o = options[0]
+	} else {
+		o = NewEnsureComparandaPaperActivityOptions()
+	}
+	var err error
+	if ctx, err = o.Build(ctx); err != nil {
+		errF, errS := workflow.NewFuture(ctx)
+		errS.SetError(err)
+		return &EnsureComparandaPaperFuture{Future: errF}
+	}
+	activity := EnsureComparandaPaperActivityName
+	if o.dc != nil {
+		ctx = workflow.WithDataConverter(ctx, o.dc)
+	}
+	future := &EnsureComparandaPaperFuture{Future: workflow.ExecuteActivity(ctx, activity, req)}
+	return future
+}
+
+// EnsureComparandaPaper adds the publication of one of the run's papers as
+// the topic's author and finds or creates the topic's paper including it;
+// when the input names a files archive, it then finds the publication's
+// version of record, or creates it, and finds the version's file of the
+// paper's PDF, or uploads it. A paper the run does not hold is
+// Seed.Invalid.
+func EnsureComparandaPaperLocal(ctx workflow.Context, req *ComparandaPaperInput, options ...*EnsureComparandaPaperLocalActivityOptions) (*Loaded, error) {
+	return EnsureComparandaPaperLocalAsync(ctx, req, options...).Get(ctx)
+}
+
+// EnsureComparandaPaper adds the publication of one of the run's papers as
+// the topic's author and finds or creates the topic's paper including it;
+// when the input names a files archive, it then finds the publication's
+// version of record, or creates it, and finds the version's file of the
+// paper's PDF, or uploads it. A paper the run does not hold is
+// Seed.Invalid.
+func EnsureComparandaPaperLocalAsync(ctx workflow.Context, req *ComparandaPaperInput, options ...*EnsureComparandaPaperLocalActivityOptions) *EnsureComparandaPaperFuture {
+	var o *EnsureComparandaPaperLocalActivityOptions
+	if len(options) > 0 && options[0] != nil {
+		o = options[0]
+	} else {
+		o = NewEnsureComparandaPaperLocalActivityOptions()
+	}
+	var err error
+	if ctx, err = o.Build(ctx); err != nil {
+		errF, errS := workflow.NewFuture(ctx)
+		errS.SetError(err)
+		return &EnsureComparandaPaperFuture{Future: errF}
+	}
+	var activity any
+	if o.fn != nil {
+		activity = o.fn
+	} else {
+		activity = EnsureComparandaPaperActivityName
+	}
+	if o.dc != nil {
+		ctx = workflow.WithDataConverter(ctx, o.dc)
+	}
+	future := &EnsureComparandaPaperFuture{Future: workflow.ExecuteLocalActivity(ctx, activity, req)}
+	return future
+}
+
+// EnsureComparandaPaperActivityOptions provides configuration for a(n) seed.v1.EnsureComparandaPaper activity
+type EnsureComparandaPaperActivityOptions struct {
+	options                workflow.ActivityOptions
+	retryPolicy            *temporal.RetryPolicy
+	scheduleToCloseTimeout *time.Duration
+	startToCloseTimeout    *time.Duration
+	dc                     converter.DataConverter
+	heartbeatTimeout       *time.Duration
+	scheduleToStartTimeout *time.Duration
+	taskQueue              *string
+	waitForCancellation    *bool
+}
+
+// NewEnsureComparandaPaperActivityOptions initializes a new EnsureComparandaPaperActivityOptions value
+func NewEnsureComparandaPaperActivityOptions() *EnsureComparandaPaperActivityOptions {
+	return &EnsureComparandaPaperActivityOptions{}
+}
+
+// Build initializes a workflow.Context with appropriate ActivityOptions values derived from schema defaults and any user-defined overrides
+func (o *EnsureComparandaPaperActivityOptions) Build(ctx workflow.Context) (workflow.Context, error) {
+	opts := o.options
+	if v := o.heartbeatTimeout; v != nil {
+		opts.HeartbeatTimeout = *v
+	} else if opts.HeartbeatTimeout == 0 {
+		opts.HeartbeatTimeout = 120000000000 // 2 minutes
+	}
+	if v := o.retryPolicy; v != nil {
+		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
+	}
+	if v := o.scheduleToCloseTimeout; v != nil {
+		opts.ScheduleToCloseTimeout = *v
+	}
+	if v := o.scheduleToStartTimeout; v != nil {
+		opts.ScheduleToStartTimeout = *v
+	}
+	if v := o.startToCloseTimeout; v != nil {
+		opts.StartToCloseTimeout = *v
+	} else if opts.StartToCloseTimeout == 0 {
+		opts.StartToCloseTimeout = 600000000000 // 10 minutes
+	}
+	if v := o.taskQueue; v != nil {
+		opts.TaskQueue = *v
+	} else if opts.TaskQueue == "" {
+		opts.TaskQueue = SeedTaskQueue
+	}
+	if v := o.waitForCancellation; v != nil {
+		opts.WaitForCancellation = *v
+	}
+	return workflow.WithActivityOptions(ctx, opts), nil
+}
+
+// WithActivityOptions specifies an initial ActivityOptions value to which defaults will be applied
+func (o *EnsureComparandaPaperActivityOptions) WithActivityOptions(options workflow.ActivityOptions) *EnsureComparandaPaperActivityOptions {
+	o.options = options
+	return o
+}
+
+// WithDataConverter registers a DataConverter for the (local) activity
+func (o *EnsureComparandaPaperActivityOptions) WithDataConverter(dc converter.DataConverter) *EnsureComparandaPaperActivityOptions {
+	o.dc = dc
+	return o
+}
+
+// WithHeartbeatTimeout sets the HeartbeatTimeout value
+func (o *EnsureComparandaPaperActivityOptions) WithHeartbeatTimeout(d time.Duration) *EnsureComparandaPaperActivityOptions {
+	o.heartbeatTimeout = &d
+	return o
+}
+
+// WithRetryPolicy sets the RetryPolicy value
+func (o *EnsureComparandaPaperActivityOptions) WithRetryPolicy(policy *temporal.RetryPolicy) *EnsureComparandaPaperActivityOptions {
+	o.retryPolicy = policy
+	return o
+}
+
+// WithScheduleToCloseTimeout sets the ScheduleToCloseTimeout value
+func (o *EnsureComparandaPaperActivityOptions) WithScheduleToCloseTimeout(d time.Duration) *EnsureComparandaPaperActivityOptions {
+	o.scheduleToCloseTimeout = &d
+	return o
+}
+
+// WithScheduleToStartTimeout sets the ScheduleToStartTimeout value
+func (o *EnsureComparandaPaperActivityOptions) WithScheduleToStartTimeout(d time.Duration) *EnsureComparandaPaperActivityOptions {
+	o.scheduleToStartTimeout = &d
+	return o
+}
+
+// WithStartToCloseTimeout sets the StartToCloseTimeout value
+func (o *EnsureComparandaPaperActivityOptions) WithStartToCloseTimeout(d time.Duration) *EnsureComparandaPaperActivityOptions {
+	o.startToCloseTimeout = &d
+	return o
+}
+
+// WithTaskQueue sets the TaskQueue value
+func (o *EnsureComparandaPaperActivityOptions) WithTaskQueue(tq string) *EnsureComparandaPaperActivityOptions {
+	o.taskQueue = &tq
+	return o
+}
+
+// WithWaitForCancellation sets the WaitForCancellation value
+func (o *EnsureComparandaPaperActivityOptions) WithWaitForCancellation(wait bool) *EnsureComparandaPaperActivityOptions {
+	o.waitForCancellation = &wait
+	return o
+}
+
+// EnsureComparandaPaperLocalActivityOptions provides configuration for a(n) seed.v1.EnsureComparandaPaper activity
+type EnsureComparandaPaperLocalActivityOptions struct {
+	options                workflow.LocalActivityOptions
+	retryPolicy            *temporal.RetryPolicy
+	scheduleToCloseTimeout *time.Duration
+	startToCloseTimeout    *time.Duration
+	dc                     converter.DataConverter
+	fn                     func(context.Context, *ComparandaPaperInput) (*Loaded, error)
+}
+
+// NewEnsureComparandaPaperLocalActivityOptions initializes a new EnsureComparandaPaperLocalActivityOptions value
+func NewEnsureComparandaPaperLocalActivityOptions() *EnsureComparandaPaperLocalActivityOptions {
+	return &EnsureComparandaPaperLocalActivityOptions{}
+}
+
+// Build initializes a workflow.Context with appropriate LocalActivityOptions values derived from schema defaults and any user-defined overrides
+func (o *EnsureComparandaPaperLocalActivityOptions) Build(ctx workflow.Context) (workflow.Context, error) {
+	opts := o.options
+	if v := o.retryPolicy; v != nil {
+		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
+	}
+	if v := o.scheduleToCloseTimeout; v != nil {
+		opts.ScheduleToCloseTimeout = *v
+	}
+	if v := o.startToCloseTimeout; v != nil {
+		opts.StartToCloseTimeout = *v
+	} else if opts.StartToCloseTimeout == 0 {
+		opts.StartToCloseTimeout = 600000000000 // 10 minutes
+	}
+	return workflow.WithLocalActivityOptions(ctx, opts), nil
+}
+
+// Local specifies a custom seed.v1.EnsureComparandaPaper implementation
+func (o *EnsureComparandaPaperLocalActivityOptions) Local(fn func(context.Context, *ComparandaPaperInput) (*Loaded, error)) *EnsureComparandaPaperLocalActivityOptions {
+	o.fn = fn
+	return o
+}
+
+// WithLocalActivityOptions specifies an initial LocalActivityOptions value to which defaults will be applied
+func (o *EnsureComparandaPaperLocalActivityOptions) WithLocalActivityOptions(options workflow.LocalActivityOptions) *EnsureComparandaPaperLocalActivityOptions {
+	o.options = options
+	return o
+}
+
+// WithDataConverter registers a DataConverter for the (local) activity
+func (o *EnsureComparandaPaperLocalActivityOptions) WithDataConverter(dc converter.DataConverter) *EnsureComparandaPaperLocalActivityOptions {
+	o.dc = dc
+	return o
+}
+
+// WithRetryPolicy sets the RetryPolicy value
+func (o *EnsureComparandaPaperLocalActivityOptions) WithRetryPolicy(policy *temporal.RetryPolicy) *EnsureComparandaPaperLocalActivityOptions {
+	o.retryPolicy = policy
+	return o
+}
+
+// WithScheduleToCloseTimeout sets the ScheduleToCloseTimeout value
+func (o *EnsureComparandaPaperLocalActivityOptions) WithScheduleToCloseTimeout(d time.Duration) *EnsureComparandaPaperLocalActivityOptions {
+	o.scheduleToCloseTimeout = &d
+	return o
+}
+
+// WithStartToCloseTimeout sets the StartToCloseTimeout value
+func (o *EnsureComparandaPaperLocalActivityOptions) WithStartToCloseTimeout(d time.Duration) *EnsureComparandaPaperLocalActivityOptions {
+	o.startToCloseTimeout = &d
+	return o
+}
+
+// RegisterEnsureComparandaPaperRecordsActivity registers a seed.v1.EnsureComparandaPaperRecords activity
+func RegisterEnsureComparandaPaperRecordsActivity(r worker.ActivityRegistry, fn func(context.Context, *ComparandaPaperRecordsInput) (*Loaded, error)) {
+	r.RegisterActivityWithOptions(fn, activity.RegisterOptions{
+		Name: EnsureComparandaPaperRecordsActivityName,
+	})
+}
+
+// EnsureComparandaPaperRecordsFuture describes a(n) seed.v1.EnsureComparandaPaperRecords activity execution
+type EnsureComparandaPaperRecordsFuture struct {
+	Future workflow.Future
+}
+
+// Get blocks on the activity's completion, returning the response
+func (f *EnsureComparandaPaperRecordsFuture) Get(ctx workflow.Context) (*Loaded, error) {
+	var resp Loaded
+	if err := f.Future.Get(ctx, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// Select adds the activity's completion to the selector, callback can be nil
+func (f *EnsureComparandaPaperRecordsFuture) Select(sel workflow.Selector, fn func(*EnsureComparandaPaperRecordsFuture)) workflow.Selector {
+	return sel.AddFuture(f.Future, func(workflow.Future) {
+		if fn != nil {
+			fn(f)
+		}
+	})
+}
+
+// EnsureComparandaPaperRecords records one extracted paper's result and
+// review set in the run of the input's id, Seed.Invalid when the topic
+// holds no such run. It compares each the run holds with the load's: one
+// that differs is OUTCOME_DIFFERS in a sealed run, and in any other
+// Seed.Conflict before that paper's records are added. It creates each the
+// run does not hold. What the paper's folder holds that the API takes only
+// in part loads without it and comes back in the output's warnings.
+func EnsureComparandaPaperRecords(ctx workflow.Context, req *ComparandaPaperRecordsInput, options ...*EnsureComparandaPaperRecordsActivityOptions) (*Loaded, error) {
+	return EnsureComparandaPaperRecordsAsync(ctx, req, options...).Get(ctx)
+}
+
+// EnsureComparandaPaperRecords records one extracted paper's result and
+// review set in the run of the input's id, Seed.Invalid when the topic
+// holds no such run. It compares each the run holds with the load's: one
+// that differs is OUTCOME_DIFFERS in a sealed run, and in any other
+// Seed.Conflict before that paper's records are added. It creates each the
+// run does not hold. What the paper's folder holds that the API takes only
+// in part loads without it and comes back in the output's warnings.
+func EnsureComparandaPaperRecordsAsync(ctx workflow.Context, req *ComparandaPaperRecordsInput, options ...*EnsureComparandaPaperRecordsActivityOptions) *EnsureComparandaPaperRecordsFuture {
+	var o *EnsureComparandaPaperRecordsActivityOptions
+	if len(options) > 0 && options[0] != nil {
+		o = options[0]
+	} else {
+		o = NewEnsureComparandaPaperRecordsActivityOptions()
+	}
+	var err error
+	if ctx, err = o.Build(ctx); err != nil {
+		errF, errS := workflow.NewFuture(ctx)
+		errS.SetError(err)
+		return &EnsureComparandaPaperRecordsFuture{Future: errF}
+	}
+	activity := EnsureComparandaPaperRecordsActivityName
+	if o.dc != nil {
+		ctx = workflow.WithDataConverter(ctx, o.dc)
+	}
+	future := &EnsureComparandaPaperRecordsFuture{Future: workflow.ExecuteActivity(ctx, activity, req)}
+	return future
+}
+
+// EnsureComparandaPaperRecords records one extracted paper's result and
+// review set in the run of the input's id, Seed.Invalid when the topic
+// holds no such run. It compares each the run holds with the load's: one
+// that differs is OUTCOME_DIFFERS in a sealed run, and in any other
+// Seed.Conflict before that paper's records are added. It creates each the
+// run does not hold. What the paper's folder holds that the API takes only
+// in part loads without it and comes back in the output's warnings.
+func EnsureComparandaPaperRecordsLocal(ctx workflow.Context, req *ComparandaPaperRecordsInput, options ...*EnsureComparandaPaperRecordsLocalActivityOptions) (*Loaded, error) {
+	return EnsureComparandaPaperRecordsLocalAsync(ctx, req, options...).Get(ctx)
+}
+
+// EnsureComparandaPaperRecords records one extracted paper's result and
+// review set in the run of the input's id, Seed.Invalid when the topic
+// holds no such run. It compares each the run holds with the load's: one
+// that differs is OUTCOME_DIFFERS in a sealed run, and in any other
+// Seed.Conflict before that paper's records are added. It creates each the
+// run does not hold. What the paper's folder holds that the API takes only
+// in part loads without it and comes back in the output's warnings.
+func EnsureComparandaPaperRecordsLocalAsync(ctx workflow.Context, req *ComparandaPaperRecordsInput, options ...*EnsureComparandaPaperRecordsLocalActivityOptions) *EnsureComparandaPaperRecordsFuture {
+	var o *EnsureComparandaPaperRecordsLocalActivityOptions
+	if len(options) > 0 && options[0] != nil {
+		o = options[0]
+	} else {
+		o = NewEnsureComparandaPaperRecordsLocalActivityOptions()
+	}
+	var err error
+	if ctx, err = o.Build(ctx); err != nil {
+		errF, errS := workflow.NewFuture(ctx)
+		errS.SetError(err)
+		return &EnsureComparandaPaperRecordsFuture{Future: errF}
+	}
+	var activity any
+	if o.fn != nil {
+		activity = o.fn
+	} else {
+		activity = EnsureComparandaPaperRecordsActivityName
+	}
+	if o.dc != nil {
+		ctx = workflow.WithDataConverter(ctx, o.dc)
+	}
+	future := &EnsureComparandaPaperRecordsFuture{Future: workflow.ExecuteLocalActivity(ctx, activity, req)}
+	return future
+}
+
+// EnsureComparandaPaperRecordsActivityOptions provides configuration for a(n) seed.v1.EnsureComparandaPaperRecords activity
+type EnsureComparandaPaperRecordsActivityOptions struct {
+	options                workflow.ActivityOptions
+	retryPolicy            *temporal.RetryPolicy
+	scheduleToCloseTimeout *time.Duration
+	startToCloseTimeout    *time.Duration
+	dc                     converter.DataConverter
+	heartbeatTimeout       *time.Duration
+	scheduleToStartTimeout *time.Duration
+	taskQueue              *string
+	waitForCancellation    *bool
+}
+
+// NewEnsureComparandaPaperRecordsActivityOptions initializes a new EnsureComparandaPaperRecordsActivityOptions value
+func NewEnsureComparandaPaperRecordsActivityOptions() *EnsureComparandaPaperRecordsActivityOptions {
+	return &EnsureComparandaPaperRecordsActivityOptions{}
+}
+
+// Build initializes a workflow.Context with appropriate ActivityOptions values derived from schema defaults and any user-defined overrides
+func (o *EnsureComparandaPaperRecordsActivityOptions) Build(ctx workflow.Context) (workflow.Context, error) {
+	opts := o.options
+	if v := o.heartbeatTimeout; v != nil {
+		opts.HeartbeatTimeout = *v
+	} else if opts.HeartbeatTimeout == 0 {
+		opts.HeartbeatTimeout = 120000000000 // 2 minutes
+	}
+	if v := o.retryPolicy; v != nil {
+		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
+	}
+	if v := o.scheduleToCloseTimeout; v != nil {
+		opts.ScheduleToCloseTimeout = *v
+	}
+	if v := o.scheduleToStartTimeout; v != nil {
+		opts.ScheduleToStartTimeout = *v
+	}
+	if v := o.startToCloseTimeout; v != nil {
+		opts.StartToCloseTimeout = *v
+	} else if opts.StartToCloseTimeout == 0 {
+		opts.StartToCloseTimeout = 600000000000 // 10 minutes
+	}
+	if v := o.taskQueue; v != nil {
+		opts.TaskQueue = *v
+	} else if opts.TaskQueue == "" {
+		opts.TaskQueue = SeedTaskQueue
+	}
+	if v := o.waitForCancellation; v != nil {
+		opts.WaitForCancellation = *v
+	}
+	return workflow.WithActivityOptions(ctx, opts), nil
+}
+
+// WithActivityOptions specifies an initial ActivityOptions value to which defaults will be applied
+func (o *EnsureComparandaPaperRecordsActivityOptions) WithActivityOptions(options workflow.ActivityOptions) *EnsureComparandaPaperRecordsActivityOptions {
+	o.options = options
+	return o
+}
+
+// WithDataConverter registers a DataConverter for the (local) activity
+func (o *EnsureComparandaPaperRecordsActivityOptions) WithDataConverter(dc converter.DataConverter) *EnsureComparandaPaperRecordsActivityOptions {
+	o.dc = dc
+	return o
+}
+
+// WithHeartbeatTimeout sets the HeartbeatTimeout value
+func (o *EnsureComparandaPaperRecordsActivityOptions) WithHeartbeatTimeout(d time.Duration) *EnsureComparandaPaperRecordsActivityOptions {
+	o.heartbeatTimeout = &d
+	return o
+}
+
+// WithRetryPolicy sets the RetryPolicy value
+func (o *EnsureComparandaPaperRecordsActivityOptions) WithRetryPolicy(policy *temporal.RetryPolicy) *EnsureComparandaPaperRecordsActivityOptions {
+	o.retryPolicy = policy
+	return o
+}
+
+// WithScheduleToCloseTimeout sets the ScheduleToCloseTimeout value
+func (o *EnsureComparandaPaperRecordsActivityOptions) WithScheduleToCloseTimeout(d time.Duration) *EnsureComparandaPaperRecordsActivityOptions {
+	o.scheduleToCloseTimeout = &d
+	return o
+}
+
+// WithScheduleToStartTimeout sets the ScheduleToStartTimeout value
+func (o *EnsureComparandaPaperRecordsActivityOptions) WithScheduleToStartTimeout(d time.Duration) *EnsureComparandaPaperRecordsActivityOptions {
+	o.scheduleToStartTimeout = &d
+	return o
+}
+
+// WithStartToCloseTimeout sets the StartToCloseTimeout value
+func (o *EnsureComparandaPaperRecordsActivityOptions) WithStartToCloseTimeout(d time.Duration) *EnsureComparandaPaperRecordsActivityOptions {
+	o.startToCloseTimeout = &d
+	return o
+}
+
+// WithTaskQueue sets the TaskQueue value
+func (o *EnsureComparandaPaperRecordsActivityOptions) WithTaskQueue(tq string) *EnsureComparandaPaperRecordsActivityOptions {
+	o.taskQueue = &tq
+	return o
+}
+
+// WithWaitForCancellation sets the WaitForCancellation value
+func (o *EnsureComparandaPaperRecordsActivityOptions) WithWaitForCancellation(wait bool) *EnsureComparandaPaperRecordsActivityOptions {
+	o.waitForCancellation = &wait
+	return o
+}
+
+// EnsureComparandaPaperRecordsLocalActivityOptions provides configuration for a(n) seed.v1.EnsureComparandaPaperRecords activity
+type EnsureComparandaPaperRecordsLocalActivityOptions struct {
+	options                workflow.LocalActivityOptions
+	retryPolicy            *temporal.RetryPolicy
+	scheduleToCloseTimeout *time.Duration
+	startToCloseTimeout    *time.Duration
+	dc                     converter.DataConverter
+	fn                     func(context.Context, *ComparandaPaperRecordsInput) (*Loaded, error)
+}
+
+// NewEnsureComparandaPaperRecordsLocalActivityOptions initializes a new EnsureComparandaPaperRecordsLocalActivityOptions value
+func NewEnsureComparandaPaperRecordsLocalActivityOptions() *EnsureComparandaPaperRecordsLocalActivityOptions {
+	return &EnsureComparandaPaperRecordsLocalActivityOptions{}
+}
+
+// Build initializes a workflow.Context with appropriate LocalActivityOptions values derived from schema defaults and any user-defined overrides
+func (o *EnsureComparandaPaperRecordsLocalActivityOptions) Build(ctx workflow.Context) (workflow.Context, error) {
+	opts := o.options
+	if v := o.retryPolicy; v != nil {
+		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
+	}
+	if v := o.scheduleToCloseTimeout; v != nil {
+		opts.ScheduleToCloseTimeout = *v
+	}
+	if v := o.startToCloseTimeout; v != nil {
+		opts.StartToCloseTimeout = *v
+	} else if opts.StartToCloseTimeout == 0 {
+		opts.StartToCloseTimeout = 600000000000 // 10 minutes
+	}
+	return workflow.WithLocalActivityOptions(ctx, opts), nil
+}
+
+// Local specifies a custom seed.v1.EnsureComparandaPaperRecords implementation
+func (o *EnsureComparandaPaperRecordsLocalActivityOptions) Local(fn func(context.Context, *ComparandaPaperRecordsInput) (*Loaded, error)) *EnsureComparandaPaperRecordsLocalActivityOptions {
+	o.fn = fn
+	return o
+}
+
+// WithLocalActivityOptions specifies an initial LocalActivityOptions value to which defaults will be applied
+func (o *EnsureComparandaPaperRecordsLocalActivityOptions) WithLocalActivityOptions(options workflow.LocalActivityOptions) *EnsureComparandaPaperRecordsLocalActivityOptions {
+	o.options = options
+	return o
+}
+
+// WithDataConverter registers a DataConverter for the (local) activity
+func (o *EnsureComparandaPaperRecordsLocalActivityOptions) WithDataConverter(dc converter.DataConverter) *EnsureComparandaPaperRecordsLocalActivityOptions {
+	o.dc = dc
+	return o
+}
+
+// WithRetryPolicy sets the RetryPolicy value
+func (o *EnsureComparandaPaperRecordsLocalActivityOptions) WithRetryPolicy(policy *temporal.RetryPolicy) *EnsureComparandaPaperRecordsLocalActivityOptions {
+	o.retryPolicy = policy
+	return o
+}
+
+// WithScheduleToCloseTimeout sets the ScheduleToCloseTimeout value
+func (o *EnsureComparandaPaperRecordsLocalActivityOptions) WithScheduleToCloseTimeout(d time.Duration) *EnsureComparandaPaperRecordsLocalActivityOptions {
+	o.scheduleToCloseTimeout = &d
+	return o
+}
+
+// WithStartToCloseTimeout sets the StartToCloseTimeout value
+func (o *EnsureComparandaPaperRecordsLocalActivityOptions) WithStartToCloseTimeout(d time.Duration) *EnsureComparandaPaperRecordsLocalActivityOptions {
+	o.startToCloseTimeout = &d
+	return o
+}
+
 // RegisterEnsureComparandaRunActivity registers a seed.v1.EnsureComparandaRun activity
-func RegisterEnsureComparandaRunActivity(r worker.ActivityRegistry, fn func(context.Context, *ComparandaRunInput) (*Loaded, error)) {
+func RegisterEnsureComparandaRunActivity(r worker.ActivityRegistry, fn func(context.Context, *ComparandaRunPapersInput) (*Loaded, error)) {
 	r.RegisterActivityWithOptions(fn, activity.RegisterOptions{
 		Name: EnsureComparandaRunActivityName,
 	})
@@ -4379,39 +5036,31 @@ func (f *EnsureComparandaRunFuture) Select(sel workflow.Selector, fn func(*Ensur
 	})
 }
 
-// EnsureComparandaRun records one run of the archive as the topic's author,
-// but for its run-wide review set. For each of the run's papers it adds the
-// publication and finds or creates the topic's paper including it; when the
-// input names a files archive, it then finds the publication's version of
-// record, or creates it, and finds the version's file of the paper's PDF,
-// or uploads it. Then it finds the run by its name, the input's or else the
+// EnsureComparandaRun finds the run by its name, the input's or else the
 // folder's, and recorder, Seed.Conflict when that run holds another engine,
 // roles, pins, frames or papers, each paper's file id among them, than the
-// load, or creates it; a run it creates names each paper's file. It
-// compares each vocabulary, result and review set the run holds with the
-// load's: one that differs is OUTCOME_DIFFERS in a sealed run, and in any
-// other Seed.Conflict before a record is added to it. It creates each the
-// run does not hold. What the folder holds that the API takes only in part
-// loads without it and comes back in the output's warnings.
-func EnsureComparandaRun(ctx workflow.Context, req *ComparandaRunInput, options ...*EnsureComparandaRunActivityOptions) (*Loaded, error) {
+// load, or creates it, naming the papers and files the input's items
+// carry; a paper of the run without an id there is Seed.Invalid. It
+// compares each vocabulary the run holds with the load's: one that differs
+// is OUTCOME_DIFFERS in a sealed run, and in any other Seed.Conflict before
+// a vocabulary is added to it. It creates each the run does not hold. Its
+// warnings are the run's own and those of the papers the run did not
+// extract.
+func EnsureComparandaRun(ctx workflow.Context, req *ComparandaRunPapersInput, options ...*EnsureComparandaRunActivityOptions) (*Loaded, error) {
 	return EnsureComparandaRunAsync(ctx, req, options...).Get(ctx)
 }
 
-// EnsureComparandaRun records one run of the archive as the topic's author,
-// but for its run-wide review set. For each of the run's papers it adds the
-// publication and finds or creates the topic's paper including it; when the
-// input names a files archive, it then finds the publication's version of
-// record, or creates it, and finds the version's file of the paper's PDF,
-// or uploads it. Then it finds the run by its name, the input's or else the
+// EnsureComparandaRun finds the run by its name, the input's or else the
 // folder's, and recorder, Seed.Conflict when that run holds another engine,
 // roles, pins, frames or papers, each paper's file id among them, than the
-// load, or creates it; a run it creates names each paper's file. It
-// compares each vocabulary, result and review set the run holds with the
-// load's: one that differs is OUTCOME_DIFFERS in a sealed run, and in any
-// other Seed.Conflict before a record is added to it. It creates each the
-// run does not hold. What the folder holds that the API takes only in part
-// loads without it and comes back in the output's warnings.
-func EnsureComparandaRunAsync(ctx workflow.Context, req *ComparandaRunInput, options ...*EnsureComparandaRunActivityOptions) *EnsureComparandaRunFuture {
+// load, or creates it, naming the papers and files the input's items
+// carry; a paper of the run without an id there is Seed.Invalid. It
+// compares each vocabulary the run holds with the load's: one that differs
+// is OUTCOME_DIFFERS in a sealed run, and in any other Seed.Conflict before
+// a vocabulary is added to it. It creates each the run does not hold. Its
+// warnings are the run's own and those of the papers the run did not
+// extract.
+func EnsureComparandaRunAsync(ctx workflow.Context, req *ComparandaRunPapersInput, options ...*EnsureComparandaRunActivityOptions) *EnsureComparandaRunFuture {
 	var o *EnsureComparandaRunActivityOptions
 	if len(options) > 0 && options[0] != nil {
 		o = options[0]
@@ -4432,39 +5081,31 @@ func EnsureComparandaRunAsync(ctx workflow.Context, req *ComparandaRunInput, opt
 	return future
 }
 
-// EnsureComparandaRun records one run of the archive as the topic's author,
-// but for its run-wide review set. For each of the run's papers it adds the
-// publication and finds or creates the topic's paper including it; when the
-// input names a files archive, it then finds the publication's version of
-// record, or creates it, and finds the version's file of the paper's PDF,
-// or uploads it. Then it finds the run by its name, the input's or else the
+// EnsureComparandaRun finds the run by its name, the input's or else the
 // folder's, and recorder, Seed.Conflict when that run holds another engine,
 // roles, pins, frames or papers, each paper's file id among them, than the
-// load, or creates it; a run it creates names each paper's file. It
-// compares each vocabulary, result and review set the run holds with the
-// load's: one that differs is OUTCOME_DIFFERS in a sealed run, and in any
-// other Seed.Conflict before a record is added to it. It creates each the
-// run does not hold. What the folder holds that the API takes only in part
-// loads without it and comes back in the output's warnings.
-func EnsureComparandaRunLocal(ctx workflow.Context, req *ComparandaRunInput, options ...*EnsureComparandaRunLocalActivityOptions) (*Loaded, error) {
+// load, or creates it, naming the papers and files the input's items
+// carry; a paper of the run without an id there is Seed.Invalid. It
+// compares each vocabulary the run holds with the load's: one that differs
+// is OUTCOME_DIFFERS in a sealed run, and in any other Seed.Conflict before
+// a vocabulary is added to it. It creates each the run does not hold. Its
+// warnings are the run's own and those of the papers the run did not
+// extract.
+func EnsureComparandaRunLocal(ctx workflow.Context, req *ComparandaRunPapersInput, options ...*EnsureComparandaRunLocalActivityOptions) (*Loaded, error) {
 	return EnsureComparandaRunLocalAsync(ctx, req, options...).Get(ctx)
 }
 
-// EnsureComparandaRun records one run of the archive as the topic's author,
-// but for its run-wide review set. For each of the run's papers it adds the
-// publication and finds or creates the topic's paper including it; when the
-// input names a files archive, it then finds the publication's version of
-// record, or creates it, and finds the version's file of the paper's PDF,
-// or uploads it. Then it finds the run by its name, the input's or else the
+// EnsureComparandaRun finds the run by its name, the input's or else the
 // folder's, and recorder, Seed.Conflict when that run holds another engine,
 // roles, pins, frames or papers, each paper's file id among them, than the
-// load, or creates it; a run it creates names each paper's file. It
-// compares each vocabulary, result and review set the run holds with the
-// load's: one that differs is OUTCOME_DIFFERS in a sealed run, and in any
-// other Seed.Conflict before a record is added to it. It creates each the
-// run does not hold. What the folder holds that the API takes only in part
-// loads without it and comes back in the output's warnings.
-func EnsureComparandaRunLocalAsync(ctx workflow.Context, req *ComparandaRunInput, options ...*EnsureComparandaRunLocalActivityOptions) *EnsureComparandaRunFuture {
+// load, or creates it, naming the papers and files the input's items
+// carry; a paper of the run without an id there is Seed.Invalid. It
+// compares each vocabulary the run holds with the load's: one that differs
+// is OUTCOME_DIFFERS in a sealed run, and in any other Seed.Conflict before
+// a vocabulary is added to it. It creates each the run does not hold. Its
+// warnings are the run's own and those of the papers the run did not
+// extract.
+func EnsureComparandaRunLocalAsync(ctx workflow.Context, req *ComparandaRunPapersInput, options ...*EnsureComparandaRunLocalActivityOptions) *EnsureComparandaRunFuture {
 	var o *EnsureComparandaRunLocalActivityOptions
 	if len(options) > 0 && options[0] != nil {
 		o = options[0]
@@ -4530,7 +5171,7 @@ func (o *EnsureComparandaRunActivityOptions) Build(ctx workflow.Context) (workfl
 	if v := o.startToCloseTimeout; v != nil {
 		opts.StartToCloseTimeout = *v
 	} else if opts.StartToCloseTimeout == 0 {
-		opts.StartToCloseTimeout = 1800000000000 // 30 minutes
+		opts.StartToCloseTimeout = 600000000000 // 10 minutes
 	}
 	if v := o.taskQueue; v != nil {
 		opts.TaskQueue = *v
@@ -4604,7 +5245,7 @@ type EnsureComparandaRunLocalActivityOptions struct {
 	scheduleToCloseTimeout *time.Duration
 	startToCloseTimeout    *time.Duration
 	dc                     converter.DataConverter
-	fn                     func(context.Context, *ComparandaRunInput) (*Loaded, error)
+	fn                     func(context.Context, *ComparandaRunPapersInput) (*Loaded, error)
 }
 
 // NewEnsureComparandaRunLocalActivityOptions initializes a new EnsureComparandaRunLocalActivityOptions value
@@ -4626,13 +5267,13 @@ func (o *EnsureComparandaRunLocalActivityOptions) Build(ctx workflow.Context) (w
 	if v := o.startToCloseTimeout; v != nil {
 		opts.StartToCloseTimeout = *v
 	} else if opts.StartToCloseTimeout == 0 {
-		opts.StartToCloseTimeout = 1800000000000 // 30 minutes
+		opts.StartToCloseTimeout = 600000000000 // 10 minutes
 	}
 	return workflow.WithLocalActivityOptions(ctx, opts), nil
 }
 
 // Local specifies a custom seed.v1.EnsureComparandaRun implementation
-func (o *EnsureComparandaRunLocalActivityOptions) Local(fn func(context.Context, *ComparandaRunInput) (*Loaded, error)) *EnsureComparandaRunLocalActivityOptions {
+func (o *EnsureComparandaRunLocalActivityOptions) Local(fn func(context.Context, *ComparandaRunPapersInput) (*Loaded, error)) *EnsureComparandaRunLocalActivityOptions {
 	o.fn = fn
 	return o
 }
