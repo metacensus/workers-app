@@ -78,8 +78,8 @@ type PaperRecords struct {
 // The run folder's manifest.json, as far as a record reads it, of format 1 or
 // format 4. The two differ in how code states whether the source was edited
 // (git_dirty_src or source_state, which readManifest folds into modified), and
-// in what format 4 leaves out, identifiers and inputs.formal_rules, both
-// optional here.
+// in where each carries a paper's identifiers (identifiers or paper_records)
+// and in what format 4 leaves out, inputs.formal_rules, optional here.
 type manifest struct {
 	Format  string `json:"format"`
 	Status  string `json:"status"`
@@ -98,12 +98,20 @@ type manifest struct {
 		Thinking string `json:"thinking"`
 	} `json:"models"`
 	Papers []string `json:"papers"`
-	// Identifiers are papers' publication identifiers, by paper id; a paper
-	// whose bundle named none is absent.
+	// Identifiers are format 1's papers' publication identifiers, by paper
+	// id; a paper whose bundle named none is absent.
 	Identifiers map[string]struct {
 		Identifier string `json:"identifier"`
 		Scheme     string `json:"scheme"`
 	} `json:"identifiers"`
+	// PaperRecords are format 4's per-paper records, by paper id, of which
+	// this reads each paper's identifiers.
+	PaperRecords map[string]struct {
+		Identifiers []struct {
+			Kind  string `json:"kind"`
+			Value string `json:"value"`
+		} `json:"identifiers"`
+	} `json:"paper_records"`
 	Inputs struct {
 		Bundles     map[string]string `json:"bundles"`
 		Seeds       map[string]string `json:"seeds"`
@@ -334,20 +342,23 @@ var identifierSchemes = map[string]v1.Identifier_Scheme{
 var paperPMID = regexp.MustCompile(`^.+_\d{4}_([1-9]\d{0,8})$`)
 
 // Identifiers are the publication identifiers of the run's papers, by key:
-// the one the manifest's identifiers name, else the PMID the key ends in. A
-// paper with neither is an error, as are two sharing one.
+// the one the manifest names, else the PMID the key ends in. Format 1 names
+// one in identifiers; format 4 lists them in the paper's paper_records entry,
+// and the first listed is the paper's, in the list's own order. A paper with
+// neither is an error, as are two sharing one, and so is a listed kind the
+// API does not hold or an empty value.
 func (r *Run) Identifiers() (map[string]*v1.Identifier, error) {
 	out := make(map[string]*v1.Identifier, len(r.Papers))
 	byIdentifier := make(map[string]string, len(r.Papers))
 	for _, rp := range r.Papers {
 		p := rp.Key
 		var id *v1.Identifier
-		if named, ok := r.m.Identifiers[p]; ok {
-			scheme, known := identifierSchemes[named.Scheme]
-			if !known || named.Identifier == "" {
-				return nil, fmt.Errorf("manifest.json names paper %q's identifier %q of scheme %q, and needs one of doi, pmid, pmcid or arxiv", p, named.Identifier, named.Scheme)
-			}
-			id = &v1.Identifier{Scheme: scheme, Value: named.Identifier}
+		named, err := r.named(p)
+		if err != nil {
+			return nil, err
+		}
+		if named != nil {
+			id = named
 		} else if pmid := paperPMID.FindStringSubmatch(p); pmid != nil {
 			id = &v1.Identifier{Scheme: v1.Identifier_Pmid, Value: pmid[1]}
 		} else {
@@ -360,6 +371,30 @@ func (r *Run) Identifiers() (map[string]*v1.Identifier, error) {
 		out[p], byIdentifier[key] = id, p
 	}
 	return out, nil
+}
+
+// named is the identifier the manifest gives paper p, nil when it gives none.
+func (r *Run) named(p string) (*v1.Identifier, error) {
+	type entry struct{ value, scheme string }
+	var entries []entry
+	if r.m.Format == formatFour {
+		for _, e := range r.m.PaperRecords[p].Identifiers {
+			entries = append(entries, entry{e.Value, e.Kind})
+		}
+	} else if e, ok := r.m.Identifiers[p]; ok {
+		entries = append(entries, entry{e.Identifier, e.Scheme})
+	}
+	var first *v1.Identifier
+	for _, e := range entries {
+		scheme, known := identifierSchemes[e.scheme]
+		if !known || e.value == "" {
+			return nil, fmt.Errorf("manifest.json names paper %q's identifier %q of scheme %q, and needs one of doi, pmid, pmcid or arxiv", p, e.value, e.scheme)
+		}
+		if first == nil {
+			first = &v1.Identifier{Scheme: scheme, Value: e.value}
+		}
+	}
+	return first, nil
 }
 
 // listPapers are the papers the manifest lists, then any others tablesDir
