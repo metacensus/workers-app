@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"go.temporal.io/sdk/client"
+	tlog "go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
 	"go.uber.org/fx"
@@ -24,12 +25,8 @@ import (
 
 // NewTemporalClient dials the worker's namespace over mTLS when the TLS paths
 // are set, and in plaintext when none is.
-func NewTemporalClient(lc fx.Lifecycle, cfg *Config) (client.Client, error) {
-	opts := client.Options{
-		HostPort:           cfg.TemporalAddress,
-		Namespace:          cfg.TemporalNamespace,
-		ContextPropagators: []workflow.ContextPropagator{propagate.RequestID()},
-	}
+func NewTemporalClient(lc fx.Lifecycle, cfg *Config, logger *slog.Logger) (client.Client, error) {
+	opts := clientOptions(cfg, logger)
 	if cfg.TLSCertPath != "" {
 		tlsCfg, err := loadTLS(cfg)
 		if err != nil {
@@ -43,6 +40,17 @@ func NewTemporalClient(lc fx.Lifecycle, cfg *Config) (client.Client, error) {
 	}
 	lc.Append(fx.StopHook(c.Close))
 	return c, nil
+}
+
+// clientOptions are the client's address and namespace, the request id's
+// propagator and the SDK's logger, which writes through logger.
+func clientOptions(cfg *Config, logger *slog.Logger) client.Options {
+	return client.Options{
+		HostPort:           cfg.TemporalAddress,
+		Namespace:          cfg.TemporalNamespace,
+		Logger:             tlog.NewStructuredLogger(logger),
+		ContextPropagators: []workflow.ContextPropagator{propagate.RequestID()},
+	}
 }
 
 func loadTLS(cfg *Config) (*tls.Config, error) {

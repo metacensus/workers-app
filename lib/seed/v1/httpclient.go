@@ -95,7 +95,8 @@ var _ Client = (*HTTPClient)(nil)
 
 // NewHTTPClient returns a client for the API at baseURL, an absolute http or
 // https origin; routes.Prefix and each route's path are appended to it. A nil
-// hc is an http.Client with a 30 second timeout.
+// hc is kit.NewClient with a two minute timeout, which sends each request's
+// request id to the API.
 func NewHTTPClient(baseURL string, hc *http.Client) (*HTTPClient, error) {
 	u, err := url.Parse(baseURL)
 	if err != nil {
@@ -105,7 +106,7 @@ func NewHTTPClient(baseURL string, hc *http.Client) (*HTTPClient, error) {
 		return nil, fmt.Errorf("%w: base URL %q is not an absolute http(s) URL", ErrInvalid, baseURL)
 	}
 	if hc == nil {
-		hc = &http.Client{Timeout: defaultTimeout}
+		hc = kit.NewClient(defaultTimeout)
 	}
 	return &HTTPClient{base: strings.TrimRight(baseURL, "/"), hc: hc, sleep: sleepCtx}, nil
 }
