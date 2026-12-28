@@ -1,9 +1,12 @@
 package seed
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
@@ -60,6 +63,12 @@ func (w *Workflows) LoadPropsAndVotes(_ workflow.Context, in *pb.LoadPropsAndVot
 // results archive.
 func (w *Workflows) LoadComparandaResults(_ workflow.Context, in *pb.LoadComparandaResultsWorkflowInput) (pb.LoadComparandaResultsWorkflow, error) {
 	return &loadComparandaResults{req: in.Req}, nil
+}
+
+// LoadComparandaRun constructs the workflow that checks, records, then seals
+// one run of a results archive.
+func (w *Workflows) LoadComparandaRun(_ workflow.Context, in *pb.LoadComparandaRunWorkflowInput) (pb.LoadComparandaRunWorkflow, error) {
+	return &loadComparandaRun{req: in.Req}, nil
 }
 
 type loadDataset struct {
@@ -140,8 +149,10 @@ type loadComparandaResults struct {
 	req *pb.LoadComparandaResultsInput
 }
 
-// Execute indexes the archive's runs, then records each in turn in the topic
-// the input names.
+// Execute indexes the archive's runs, then loads each in turn, in a child of
+// its own, in the topic the input names. A failed run does not stop the next;
+// once every run is done, the load fails if any did, with the first failure's
+// type and the runs that loaded as its details.
 func (l *loadComparandaResults) Execute(ctx workflow.Context) (*pb.Loaded, error) {
 	results := l.req.GetResults()
 	topicID, err := idOf(l.req.GetTopics(), "topic", results.GetTopic())
@@ -161,8 +172,10 @@ func (l *loadComparandaResults) Execute(ctx workflow.Context) (*pb.Loaded, error
 		}
 	}
 	loaded := &pb.Loaded{}
+	var failed []string
+	var firstType string
 	for _, run := range index.GetRuns() {
-		got, err := pb.EnsureComparandaRun(ctx, &pb.EnsureComparandaRunInput{
+		got, err := pb.LoadComparandaRunChild(ctx, &pb.ComparandaRunInput{
 			Dataset: l.req.GetDataset(),
 			Key:     results.GetKey(),
 			Run:     run,
@@ -171,13 +184,69 @@ func (l *loadComparandaResults) Execute(ctx workflow.Context) (*pb.Loaded, error
 			Name:    results.GetRunNames()[run],
 			Files:   results.GetFiles(),
 		})
-		if err != nil {
+		if temporal.IsCanceledError(err) {
 			return nil, err
+		}
+		if err != nil {
+			// The run's own error, not the child's wrapping of it.
+			errType, msg := ErrTypeUnavailable, err.Error()
+			var appErr *temporal.ApplicationError
+			if errors.As(err, &appErr) {
+				errType, msg = appErr.Type(), appErr.Message()
+			}
+			failed = append(failed, run+": "+msg)
+			firstType = cmp.Or(firstType, errType)
+			continue
 		}
 		loaded.Items = append(loaded.Items, got.GetItems()...)
 		loaded.Warnings = append(loaded.Warnings, got.GetWarnings()...)
 	}
+	if len(failed) > 0 {
+		return nil, temporal.NewNonRetryableApplicationError(
+			fmt.Sprintf("seed: %d of %d runs of %s failed: %s", len(failed), len(index.GetRuns()), results.GetKey(), strings.Join(failed, "; ")),
+			firstType, nil, loaded)
+	}
 	return loaded, nil
+}
+
+type loadComparandaRun struct {
+	req *pb.ComparandaRunInput
+}
+
+// Execute checks the run, records it, then seals it with the run id and
+// papers the record names.
+func (l *loadComparandaRun) Execute(ctx workflow.Context) (*pb.Loaded, error) {
+	if err := pb.CheckComparandaRun(ctx, l.req); err != nil {
+		return nil, err
+	}
+	written, err := pb.EnsureComparandaRun(ctx, l.req)
+	if err != nil {
+		return nil, err
+	}
+	run := l.req.GetRun()
+	runID, err := idOf(written, "run", run+"/run")
+	if err != nil {
+		return nil, err
+	}
+	in := &pb.SealComparandaRunInput{
+		Dataset: l.req.GetDataset(),
+		Key:     l.req.GetKey(),
+		Run:     run,
+		Topic:   l.req.GetTopic(),
+		TopicId: l.req.GetTopicId(),
+		RunId:   runID,
+	}
+	for _, item := range written.GetItems() {
+		if strings.HasPrefix(item.GetKey(), "paper/"+run+"/") {
+			in.Papers = append(in.Papers, item)
+		}
+	}
+	sealed, err := pb.SealComparandaRun(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	written.Items = append(written.Items, sealed)
+	return written, nil
 }
 
 type loadUsers struct{ req *pb.LoadUsersInput }

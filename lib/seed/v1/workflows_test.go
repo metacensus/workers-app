@@ -8,8 +8,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/workflow"
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
 
@@ -129,10 +131,65 @@ func loadedDataset(outcome pb.Outcome) *pb.LoadDatasetOutput {
 	}
 }
 
-// execute runs the workflow name on a worker serving workerEnv, against
-// activities set up by setup, and returns its result or its error. Every
-// workflow is the real one, so children run for real.
-func execute[Out proto.Message](t *testing.T, workerEnv pb.Environment, setup func(*mocks.MockSeedActivities), name string, input proto.Message) (Out, error) {
+// resultsKey is the release archive the results cases load.
+const resultsKey = "release/runs.zip"
+
+// runInput is the input of the child loading run of resultsKey into dpyd.
+func runInput(run, name, files string) *pb.ComparandaRunInput {
+	return &pb.ComparandaRunInput{Dataset: testDataset, Key: resultsKey, Run: run, Topic: "dpyd", TopicId: topicID, Name: name, Files: files}
+}
+
+// runPaper is the paper item the mocked EnsureComparandaRun writes of run.
+func runPaper(run string) *pb.Ensured {
+	return ensured("paper", run+"/p1", paperID, pb.Outcome_OUTCOME_FOUND)
+}
+
+// runWritten is what the mocked EnsureComparandaRun writes of run.
+func runWritten(run string) *pb.Loaded {
+	return &pb.Loaded{
+		Items: []*pb.Ensured{
+			ensured("publication", run+"/p1", pubID, pb.Outcome_OUTCOME_FOUND),
+			runPaper(run),
+			ensured("run", run+"/run", "run:"+run, pb.Outcome_OUTCOME_CREATED),
+			ensured("result", run+"/p1", "result:"+run, pb.Outcome_OUTCOME_CREATED),
+		},
+		Warnings: []*pb.Warning{{Key: run, What: "w", Count: 2}},
+	}
+}
+
+// runSealed is the run-wide set the mocked SealComparandaRun creates of run.
+func runSealed(run string) *pb.Ensured {
+	return ensured("review-set", run+"/run", "review-set:"+run, pb.Outcome_OUTCOME_CREATED)
+}
+
+// sealInput is the seal of run after runWritten: its run id and paper items.
+func sealInput(run string) *pb.SealComparandaRunInput {
+	return &pb.SealComparandaRunInput{Dataset: testDataset, Key: resultsKey, Run: run, Topic: "dpyd", TopicId: topicID, RunId: "run:" + run, Papers: []*pb.Ensured{runPaper(run)}}
+}
+
+// runLoaded is what the child of run returns once it is sealed.
+func runLoaded(run string) *pb.Loaded {
+	out := runWritten(run)
+	out.Items = append(out.Items, runSealed(run))
+	return out
+}
+
+// protoArg matches an argument proto.Equal to want.
+func protoArg[M proto.Message](want M) any {
+	return mock.MatchedBy(func(got M) bool { return proto.Equal(want, got) })
+}
+
+// expectRun expects the child of in to check, write, then seal its run.
+func expectRun(m *mocks.MockSeedActivities, in *pb.ComparandaRunInput) {
+	m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(nil).Once()
+	m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(in)).Return(runWritten(in.GetRun()), nil).Once()
+	m.EXPECT().SealComparandaRun(mock.Anything, protoArg(sealInput(in.GetRun()))).Return(runSealed(in.GetRun()), nil).Once()
+}
+
+// newEnv is a test environment of a worker serving workerEnv, against
+// activities set up by setup. Every workflow is the real one, so children run
+// for real.
+func newEnv(t *testing.T, workerEnv pb.Environment, setup func(*mocks.MockSeedActivities)) *testsuite.TestWorkflowEnvironment {
 	t.Helper()
 	var suite testsuite.WorkflowTestSuite
 	env := suite.NewTestWorkflowEnvironment()
@@ -146,7 +203,19 @@ func execute[Out proto.Message](t *testing.T, workerEnv pb.Environment, setup fu
 	wf, err := seed.NewWorkflows(workerEnv)
 	require.NoError(t, err)
 	pb.RegisterSeedWorkflows(env, wf)
+	return env
+}
 
+// execute runs the workflow name in newEnv's environment and returns its
+// result or its error.
+func execute[Out proto.Message](t *testing.T, workerEnv pb.Environment, setup func(*mocks.MockSeedActivities), name string, input proto.Message) (Out, error) {
+	t.Helper()
+	return executeIn[Out](t, newEnv(t, workerEnv, setup), name, input)
+}
+
+// executeIn runs the workflow name in env and returns its result or its error.
+func executeIn[Out proto.Message](t *testing.T, env *testsuite.TestWorkflowEnvironment, name string, input proto.Message) (Out, error) {
+	t.Helper()
 	env.ExecuteWorkflow(name, input)
 	require.True(t, env.IsWorkflowCompleted())
 
@@ -207,6 +276,7 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 		setup       func(*mocks.MockSeedActivities)
 		want        *pb.LoadDatasetOutput
 		wantErrType string
+		wantErrIn   string // a part of the error's message
 	}{
 		{
 			name:      "error - input names another environment than the worker serves",
@@ -308,29 +378,27 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 		{
 			name:      "success - results load after the dataset, run by run, into the named topic, each under its input name if it has one, with the files archive",
 			workerEnv: staging,
-			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: "release/runs.zip", Topic: "dpyd", RunNames: map[string]string{"a": "a-2"}, Files: "release/files.zip"}},
+			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: resultsKey, Topic: "dpyd", RunNames: map[string]string{"a": "a-2"}, Files: "release/files.zip"}},
 			setup: func(m *mocks.MockSeedActivities) {
 				expectUsersAndTopics(m, pb.Outcome_OUTCOME_FOUND)
 				expectPublicationsAndPapers(m, pb.Outcome_OUTCOME_FOUND)
 				expectPropsAndVotes(m, pb.Outcome_OUTCOME_FOUND)
-				m.EXPECT().IndexComparandaResults(mock.Anything, &pb.IndexComparandaResultsInput{Key: "release/runs.zip"}).
+				m.EXPECT().IndexComparandaResults(mock.Anything, &pb.IndexComparandaResultsInput{Key: resultsKey}).
 					Return(&pb.ComparandaResultsIndex{Runs: []string{"a", "b"}}, nil).Once()
-				for run, name := range map[string]string{"a": "a-2", "b": ""} {
-					m.EXPECT().EnsureComparandaRun(mock.Anything, &pb.EnsureComparandaRunInput{Dataset: testDataset, Key: "release/runs.zip", Run: run, Topic: "dpyd", TopicId: topicID, Name: name, Files: "release/files.zip"}).
-						Return(&pb.Loaded{Items: []*pb.Ensured{ensured("run", run+"/run", "run:"+run, pb.Outcome_OUTCOME_CREATED)}, Warnings: []*pb.Warning{{Key: run, What: "w", Count: 2}}}, nil).Once()
-				}
+				expectRun(m, runInput("a", "a-2", "release/files.zip"))
+				expectRun(m, runInput("b", "", "release/files.zip"))
 			},
 			want: func() *pb.LoadDatasetOutput {
 				out := loadedDataset(pb.Outcome_OUTCOME_FOUND)
-				out.Results = loaded(ensured("run", "a/run", "run:a", pb.Outcome_OUTCOME_CREATED), ensured("run", "b/run", "run:b", pb.Outcome_OUTCOME_CREATED))
-				out.Results.Warnings = []*pb.Warning{{Key: "a", What: "w", Count: 2}, {Key: "b", What: "w", Count: 2}}
+				a, b := runLoaded("a"), runLoaded("b")
+				out.Results = &pb.Loaded{Items: append(a.Items, b.Items...), Warnings: append(a.Warnings, b.Warnings...)}
 				return out
 			}(),
 		},
 		{
 			name:      "error - results name a topic the load does not write, and nothing is written",
 			workerEnv: staging,
-			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: "release/runs.zip", Topic: "missing"}},
+			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: resultsKey, Topic: "missing"}},
 			setup: func(m *mocks.MockSeedActivities) {
 				m.EXPECT().IndexDataset(mock.Anything, mock.Anything).Return(datasetIndex(), nil).Once()
 			},
@@ -339,7 +407,7 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 		{
 			name:      "error - run_names names no folder of the archive, and no run is started",
 			workerEnv: staging,
-			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: "release/runs.zip", Topic: "dpyd", RunNames: map[string]string{"typo": "a-2"}}},
+			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: resultsKey, Topic: "dpyd", RunNames: map[string]string{"typo": "a-2"}}},
 			setup: func(m *mocks.MockSeedActivities) {
 				expectUsersAndTopics(m, pb.Outcome_OUTCOME_FOUND)
 				expectPublicationsAndPapers(m, pb.Outcome_OUTCOME_FOUND)
@@ -349,18 +417,19 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 			wantErrType: seed.ErrTypeInvalid,
 		},
 		{
-			name:      "error - a run fails and the next is not started",
+			name:      "error - a run fails, the next still loads, and the load fails with the failed run's type, naming it",
 			workerEnv: staging,
-			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: "release/runs.zip", Topic: "dpyd"}},
+			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: resultsKey, Topic: "dpyd"}},
 			setup: func(m *mocks.MockSeedActivities) {
 				expectUsersAndTopics(m, pb.Outcome_OUTCOME_FOUND)
 				expectPublicationsAndPapers(m, pb.Outcome_OUTCOME_FOUND)
 				expectPropsAndVotes(m, pb.Outcome_OUTCOME_FOUND)
 				m.EXPECT().IndexComparandaResults(mock.Anything, mock.Anything).Return(&pb.ComparandaResultsIndex{Runs: []string{"a", "b"}}, nil).Once()
-				m.EXPECT().EnsureComparandaRun(mock.Anything, mock.MatchedBy(func(r *pb.EnsureComparandaRunInput) bool { return r.GetRun() == "a" })).
-					Return(nil, failure(seed.ErrTypeInvalid)).Once()
+				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(runInput("a", "", ""))).Return(failure(seed.ErrTypeInvalid)).Once()
+				expectRun(m, runInput("b", "", ""))
 			},
 			wantErrType: seed.ErrTypeInvalid,
+			wantErrIn:   "1 of 2 runs of " + resultsKey + " failed: a: boom",
 		},
 		{
 			name:      "success - excluded users reach the index and its drops are reported",
@@ -436,6 +505,183 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 			if tt.wantErrType != "" {
 				require.Error(t, err)
 				requireErrType(t, err, tt.wantErrType)
+				assert.ErrorContains(t, err, tt.wantErrIn)
+				return
+			}
+			require.NoError(t, err)
+			requireProtoEqual(t, tt.want, got)
+		})
+	}
+}
+
+func TestWorkflows_LoadComparandaRun(t *testing.T) {
+	unavailable := temporal.NewApplicationError("api down", seed.ErrTypeUnavailable)
+	in := runInput("a", "", "")
+	tests := []struct {
+		name        string
+		setup       func(*mocks.MockSeedActivities)
+		want        *pb.Loaded
+		wantErrType string
+	}{
+		{
+			name:  "success - checks, writes, then seals with the run id and paper items",
+			setup: func(m *mocks.MockSeedActivities) { expectRun(m, in) },
+			want:  runLoaded("a"),
+		},
+		{
+			name: "success - a write retried after the API was unavailable is sealed once",
+			setup: func(m *mocks.MockSeedActivities) {
+				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(nil).Once()
+				m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(in)).Return(nil, unavailable).Once()
+				m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(in)).Return(runWritten("a"), nil).Once()
+				m.EXPECT().SealComparandaRun(mock.Anything, protoArg(sealInput("a"))).Return(runSealed("a"), nil).Once()
+			},
+			want: runLoaded("a"),
+		},
+		{
+			name: "error - the check refuses and nothing is written",
+			setup: func(m *mocks.MockSeedActivities) {
+				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(failure(seed.ErrTypeInvalid)).Once()
+			},
+			wantErrType: seed.ErrTypeInvalid,
+		},
+		{
+			name: "error - the write fails and the run is not sealed",
+			setup: func(m *mocks.MockSeedActivities) {
+				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(nil).Once()
+				m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(in)).Return(nil, failure(seed.ErrTypeConflict)).Once()
+			},
+			wantErrType: seed.ErrTypeConflict,
+		},
+		{
+			name: "error - the write names no run id and the run is not sealed",
+			setup: func(m *mocks.MockSeedActivities) {
+				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(nil).Once()
+				m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(in)).Return(loaded(runPaper("a")), nil).Once()
+			},
+			wantErrType: seed.ErrTypeUnknownKey,
+		},
+		{
+			name: "error - the seal fails",
+			setup: func(m *mocks.MockSeedActivities) {
+				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(nil).Once()
+				m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(in)).Return(runWritten("a"), nil).Once()
+				m.EXPECT().SealComparandaRun(mock.Anything, protoArg(sealInput("a"))).Return(nil, failure(seed.ErrTypeInvalid)).Once()
+			},
+			wantErrType: seed.ErrTypeInvalid,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := execute[*pb.Loaded](t, pb.Environment_ENVIRONMENT_STAGING, tt.setup, pb.LoadComparandaRunWorkflowName, in)
+			if tt.wantErrType != "" {
+				require.Error(t, err)
+				requireErrType(t, err, tt.wantErrType)
+				return
+			}
+			require.NoError(t, err)
+			requireProtoEqual(t, tt.want, got)
+		})
+	}
+}
+
+func TestWorkflows_LoadComparandaResults(t *testing.T) {
+	topics := loaded(ensured("topic", "dpyd", topicID, pb.Outcome_OUTCOME_FOUND))
+	index := func(m *mocks.MockSeedActivities) {
+		m.EXPECT().IndexComparandaResults(mock.Anything, &pb.IndexComparandaResultsInput{Key: resultsKey}).
+			Return(&pb.ComparandaResultsIndex{Runs: []string{"a", "b"}}, nil).Once()
+	}
+	tests := []struct {
+		name         string
+		runNames     map[string]string
+		setup        func(*mocks.MockSeedActivities)
+		wantChildren []string
+		want         *pb.Loaded
+		wantErrType  string
+		wantErrIn    string // a part of the error's message
+		wantDetails  *pb.Loaded
+		wantCanceled bool
+	}{
+		{
+			name:     "error - run_names names no folder of the archive, and no child starts",
+			runNames: map[string]string{"typo": "a-2"},
+			setup:    index,
+			// The mock fails the test on any activity a child would run.
+			wantErrType: seed.ErrTypeInvalid,
+		},
+		{
+			name: "success - each run loads in a child named by its folder, in the archive's order",
+			setup: func(m *mocks.MockSeedActivities) {
+				index(m)
+				expectRun(m, runInput("a", "", ""))
+				expectRun(m, runInput("b", "", ""))
+			},
+			wantChildren: []string{"seed/load/results/a", "seed/load/results/b"},
+			want: func() *pb.Loaded {
+				a, b := runLoaded("a"), runLoaded("b")
+				return &pb.Loaded{Items: append(a.Items, b.Items...), Warnings: append(a.Warnings, b.Warnings...)}
+			}(),
+		},
+		{
+			name: "error - a failed run does not stop the next, and the runs that loaded are the details",
+			setup: func(m *mocks.MockSeedActivities) {
+				index(m)
+				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(runInput("a", "", ""))).Return(failure(seed.ErrTypeInvalid)).Once()
+				expectRun(m, runInput("b", "", ""))
+			},
+			wantChildren: []string{"seed/load/results/a", "seed/load/results/b"},
+			wantErrType:  seed.ErrTypeInvalid,
+			wantErrIn:    "1 of 2 runs of " + resultsKey + " failed: a: boom",
+			wantDetails:  runLoaded("b"),
+		},
+		{
+			name: "error - every run fails, and the load takes the first failure's type",
+			setup: func(m *mocks.MockSeedActivities) {
+				index(m)
+				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(runInput("a", "", ""))).Return(nil).Once()
+				m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(runInput("a", "", ""))).Return(nil, failure(seed.ErrTypeConflict)).Once()
+				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(runInput("b", "", ""))).Return(failure(seed.ErrTypeInvalid)).Once()
+			},
+			wantChildren: []string{"seed/load/results/a", "seed/load/results/b"},
+			wantErrType:  seed.ErrTypeConflict,
+			wantErrIn:    "2 of 2 runs of " + resultsKey + " failed: a: boom; b: boom",
+			wantDetails:  &pb.Loaded{},
+		},
+		{
+			name: "error - a canceled run stops the load, and the next is not started",
+			setup: func(m *mocks.MockSeedActivities) {
+				index(m)
+				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(runInput("a", "", ""))).Return(temporal.NewCanceledError()).Once()
+			},
+			wantChildren: []string{"seed/load/results/a"},
+			wantCanceled: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := newEnv(t, pb.Environment_ENVIRONMENT_STAGING, tt.setup)
+			var children []string
+			env.SetOnChildWorkflowStartedListener(func(info *workflow.Info, _ workflow.Context, _ converter.EncodedValues) {
+				children = append(children, info.WorkflowExecution.ID)
+			})
+			input := &pb.LoadComparandaResultsInput{Dataset: testDataset, Results: &pb.ComparandaResults{Key: resultsKey, Topic: "dpyd", RunNames: tt.runNames}, Topics: topics}
+			got, err := executeIn[*pb.Loaded](t, env, pb.LoadComparandaResultsWorkflowName, input)
+			assert.Equal(t, tt.wantChildren, children)
+			if tt.wantCanceled {
+				require.True(t, temporal.IsCanceledError(err), "not a cancellation: %v", err)
+				return
+			}
+			if tt.wantErrType != "" {
+				require.Error(t, err)
+				requireErrType(t, err, tt.wantErrType)
+				assert.ErrorContains(t, err, tt.wantErrIn)
+				if tt.wantDetails != nil {
+					var appErr *temporal.ApplicationError
+					require.True(t, errors.As(err, &appErr))
+					details := &pb.Loaded{}
+					require.NoError(t, appErr.Details(details))
+					requireProtoEqual(t, tt.wantDetails, details)
+				}
 				return
 			}
 			require.NoError(t, err)

@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -53,8 +54,102 @@ func (a *Activities) indexComparandaResults(ctx context.Context, in *pb.IndexCom
 	return out, nil
 }
 
+// runRead is one run folder of an archive, read whole, and the dataset whose
+// topic it records into.
+type runRead struct {
+	ds          *Dataset
+	author      string
+	run         *comparanda.Run
+	identifiers map[string]*v1.Identifier
+	// read is each extracted paper's folder.
+	read []*comparanda.Paper
+}
+
+// readRun reads the run folder of the archive at key, refusing a folder that
+// is not a finished run's, whole.
+func (a *Activities) readRun(ctx context.Context, dataset, topicKey, key, run, topicID string) (*runRead, error) {
+	ds, err := a.datasets.Get(dataset)
+	if err != nil {
+		return nil, err
+	}
+	topic, err := ds.Topic(topicKey)
+	if err != nil {
+		return nil, err
+	}
+	if topicID == "" || run == "" {
+		return nil, fmt.Errorf("%w: a run needs its folder and a topic id", ErrInvalid)
+	}
+	heartbeat(ctx)
+	zr, err := a.archives.open(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	heartbeat(ctx)
+	folder, err := fs.Sub(zr, run)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	rr := &runRead{ds: ds, author: topic.Author}
+	if rr.run, err = comparanda.ReadRun(folder); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	if rr.identifiers, err = rr.run.Identifiers(); err != nil {
+		return nil, fmt.Errorf("%w: run %s: %v", ErrInvalid, run, err)
+	}
+	for _, p := range rr.run.Papers {
+		if !p.Extracted {
+			continue
+		}
+		heartbeat(ctx)
+		pr, err := rr.run.ReadPaper(p.Key)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+		}
+		rr.read = append(rr.read, pr)
+	}
+	return rr, nil
+}
+
+// CheckComparandaRun: see seed.proto.
+func (a *Activities) CheckComparandaRun(ctx context.Context, in *pb.ComparandaRunInput) error {
+	if err := a.checkComparandaRun(ctx, in); err != nil {
+		return fail("check run", in.GetRun(), err)
+	}
+	return nil
+}
+
+func (a *Activities) checkComparandaRun(ctx context.Context, in *pb.ComparandaRunInput) error {
+	rr, err := a.readRun(ctx, in.GetDataset(), in.GetTopic(), in.GetKey(), in.GetRun(), in.GetTopicId())
+	if err != nil {
+		return err
+	}
+	// Planned under the engine's own ids, a folder Plan refuses is refused
+	// before anything is written.
+	own := make(map[string]string, len(rr.run.Papers))
+	for _, p := range rr.run.Papers {
+		own[p.Key] = p.Key
+	}
+	if _, err := rr.run.Plan(in.GetTopicId(), own, rr.read); err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	if in.GetFiles() == "" {
+		return nil
+	}
+	heartbeat(ctx)
+	fz, err := a.archives.open(ctx, in.GetFiles())
+	if err != nil {
+		return err
+	}
+	for _, p := range rr.run.Papers {
+		if err := checkPDF(fz, pdfPath(in.GetRun(), p.Key)); err != nil {
+			return fmt.Errorf("%w: %q, run %s's paper %q: %v", ErrInvalid, in.GetFiles(), in.GetRun(), p.Key, err)
+		}
+	}
+	return nil
+}
+
 // EnsureComparandaRun: see seed.proto.
-func (a *Activities) EnsureComparandaRun(ctx context.Context, in *pb.EnsureComparandaRunInput) (*pb.Loaded, error) {
+func (a *Activities) EnsureComparandaRun(ctx context.Context, in *pb.ComparandaRunInput) (*pb.Loaded, error) {
 	out, err := a.ensureComparandaRun(ctx, in)
 	if err != nil {
 		return nil, fail("ensure run", in.GetRun(), err)
@@ -62,78 +157,27 @@ func (a *Activities) EnsureComparandaRun(ctx context.Context, in *pb.EnsureCompa
 	return out, nil
 }
 
-func (a *Activities) ensureComparandaRun(ctx context.Context, in *pb.EnsureComparandaRunInput) (*pb.Loaded, error) {
-	ds, err := a.datasets.Get(in.GetDataset())
+func (a *Activities) ensureComparandaRun(ctx context.Context, in *pb.ComparandaRunInput) (*pb.Loaded, error) {
+	rr, err := a.readRun(ctx, in.GetDataset(), in.GetTopic(), in.GetKey(), in.GetRun(), in.GetTopicId())
 	if err != nil {
 		return nil, err
-	}
-	topic, err := ds.Topic(in.GetTopic())
-	if err != nil {
-		return nil, err
-	}
-	if in.GetTopicId() == "" || in.GetRun() == "" {
-		return nil, fmt.Errorf("%w: a run needs its folder and a topic id", ErrInvalid)
-	}
-	heartbeat(ctx)
-	zr, err := a.archives.open(ctx, in.GetKey())
-	if err != nil {
-		return nil, err
-	}
-	heartbeat(ctx)
-	folder, err := fs.Sub(zr, in.GetRun())
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
-	}
-	run, err := comparanda.ReadRun(folder)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
-	}
-	identifiers, err := run.Identifiers()
-	if err != nil {
-		return nil, fmt.Errorf("%w: run %s: %v", ErrInvalid, in.GetRun(), err)
-	}
-	var read []*comparanda.Paper
-	own := make(map[string]string, len(run.Papers))
-	for _, p := range run.Papers {
-		own[p.Key] = p.Key
-		if !p.Extracted {
-			continue
-		}
-		heartbeat(ctx)
-		pr, err := run.ReadPaper(p.Key)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
-		}
-		read = append(read, pr)
-	}
-	// Plan once under the engine's own ids, so a folder it refuses is refused
-	// before anything is written.
-	if _, err := run.Plan(in.GetTopicId(), own, read); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
 	var files fs.FS
 	if in.GetFiles() != "" {
 		heartbeat(ctx)
-		fz, err := a.archives.open(ctx, in.GetFiles())
-		if err != nil {
+		if files, err = a.archives.open(ctx, in.GetFiles()); err != nil {
 			return nil, err
 		}
-		for _, p := range run.Papers {
-			if err := checkPDF(fz, pdfPath(in.GetRun(), p.Key)); err != nil {
-				return nil, fmt.Errorf("%w: %q, run %s's paper %q: %v", ErrInvalid, in.GetFiles(), in.GetRun(), p.Key, err)
-			}
-		}
-		files = fz
 	}
-	return authenticated(ctx, a, ds, topic.Author, func(s session) (*pb.Loaded, error) {
+	return authenticated(ctx, a, rr.ds, rr.author, func(s session) (*pb.Loaded, error) {
 		r := &runLoad{a: a, s: s, run: in.GetRun(), topicID: in.GetTopicId(), files: files, loaded: &pb.Loaded{}, engineOf: map[string]string{}, fileOf: map[string]string{}}
-		papers := make(map[string]string, len(run.Papers))
-		for _, p := range run.Papers {
-			if papers[p.Key], err = r.ensurePaper(ctx, p.Key, identifiers[p.Key]); err != nil {
+		papers := make(map[string]string, len(rr.run.Papers))
+		for _, p := range rr.run.Papers {
+			if papers[p.Key], err = r.ensurePaper(ctx, p.Key, rr.identifiers[p.Key]); err != nil {
 				return nil, err
 			}
 		}
-		plan, err := run.Plan(in.GetTopicId(), papers, read)
+		plan, err := rr.run.Plan(in.GetTopicId(), papers, rr.read)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 		}
@@ -151,6 +195,48 @@ func (a *Activities) ensureComparandaRun(ctx context.Context, in *pb.EnsureCompa
 			return nil, err
 		}
 		return r.loaded, nil
+	})
+}
+
+// SealComparandaRun: see seed.proto.
+func (a *Activities) SealComparandaRun(ctx context.Context, in *pb.SealComparandaRunInput) (*pb.Ensured, error) {
+	out, err := a.sealComparandaRun(ctx, in)
+	if err != nil {
+		return nil, fail("seal run", in.GetRun(), err)
+	}
+	return out, nil
+}
+
+func (a *Activities) sealComparandaRun(ctx context.Context, in *pb.SealComparandaRunInput) (*pb.Ensured, error) {
+	if in.GetRunId() == "" {
+		return nil, fmt.Errorf("%w: a seal needs the run's id", ErrInvalid)
+	}
+	rr, err := a.readRun(ctx, in.GetDataset(), in.GetTopic(), in.GetKey(), in.GetRun(), in.GetTopicId())
+	if err != nil {
+		return nil, err
+	}
+	ids := make(map[string]string, len(in.GetPapers()))
+	for _, p := range in.GetPapers() {
+		ids[p.GetKey()] = p.GetId()
+	}
+	papers := make(map[string]string, len(rr.run.Papers))
+	for _, p := range rr.run.Papers {
+		if papers[p.Key] = ids["paper/"+in.GetRun()+"/"+p.Key]; papers[p.Key] == "" {
+			return nil, fmt.Errorf("%w: run %s's paper %q has no id", ErrInvalid, in.GetRun(), p.Key)
+		}
+	}
+	plan, err := rr.run.Plan(in.GetTopicId(), papers, rr.read)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	plan.RunWide.RunId = in.GetRunId()
+	return authenticated(ctx, a, rr.ds, rr.author, func(s session) (*pb.Ensured, error) {
+		r := &runLoad{a: a, s: s, run: in.GetRun(), topicID: in.GetTopicId(), runID: in.GetRunId()}
+		id, outcome, err := r.seal(ctx, plan)
+		if err != nil {
+			return nil, err
+		}
+		return ensured("review-set", r.run+"/run", id, outcome), nil
 	})
 }
 
@@ -175,6 +261,8 @@ type runLoad struct {
 	run     string
 	topicID string
 	runID   string
+	// sealed is whether the run holds its run-wide set.
+	sealed bool
 	// files holds each paper's PDF at pdfPath; nil when the load names none.
 	files  fs.FS
 	loaded *pb.Loaded
@@ -326,8 +414,7 @@ func (r *runLoad) ensureFile(ctx context.Context, enginePaper, publicationID str
 }
 
 // record finds the run by name and recorder, or creates it, then creates
-// each record the run does not hold, the run-wide set last, and reads its
-// results back.
+// each record but the run-wide set the run does not hold.
 func (r *runLoad) record(ctx context.Context, plan *comparanda.Plan) error {
 	stop := heartbeatEvery(ctx, 30*time.Second) // a whole run's records can outlast the heartbeat timeout
 	defer stop()
@@ -341,7 +428,6 @@ func (r *runLoad) record(ctx context.Context, plan *comparanda.Plan) error {
 		p.Result.TopicId, p.Result.RunId = r.topicID, r.runID
 		p.ReviewSet.RunId = r.runID
 	}
-	plan.RunWide.RunId = r.runID
 	held, err := r.heldRecords(ctx, plan)
 	if err != nil {
 		return err
@@ -378,24 +464,12 @@ func (r *runLoad) record(ctx context.Context, plan *comparanda.Plan) error {
 		}
 		r.add("review-set", key, got.GetId(), pb.Outcome_OUTCOME_CREATED)
 	}
-	if have, ok := held[runWide]; ok {
-		r.add("review-set", "run", have.id, have.outcome)
-	} else {
-		got, err := r.a.client.CreateReviewSet(ctx, r.s.token, plan.RunWide)
-		if err != nil {
-			return fmt.Errorf("create the run-wide review set: %w", err)
-		}
-		r.add("review-set", "run", got.GetId(), pb.Outcome_OUTCOME_CREATED)
-	}
-	return r.readBack(ctx, plan, held)
+	return nil
 }
 
 // recordKey is a record's kind and its name in the run: a vocabulary's name,
 // or the paper id of a result or review set.
 type recordKey struct{ kind, name string }
-
-// runWide is the review set that names no paper, which completes the run.
-var runWide = recordKey{kind: "review-set"}
 
 type heldRecord struct {
 	id      string
@@ -403,8 +477,8 @@ type heldRecord struct {
 }
 
 // heldRecords are the plan's records the run already holds. One that differs
-// in a run not yet complete is Seed.Conflict: the rest of the plan would
-// complete the run with records of two loads.
+// in a run not yet sealed is Seed.Conflict: the rest of the plan would seal
+// the run with records of two loads.
 func (r *runLoad) heldRecords(ctx context.Context, plan *comparanda.Plan) (map[recordKey]heldRecord, error) {
 	out := map[recordKey]heldRecord{}
 	var differing []string
@@ -412,7 +486,7 @@ func (r *runLoad) heldRecords(ctx context.Context, plan *comparanda.Plan) (map[r
 		o := pb.Outcome_OUTCOME_FOUND
 		if !same {
 			o = pb.Outcome_OUTCOME_DIFFERS
-			differing = append(differing, k.kind+" "+cmp.Or(r.engineOf[k.name], k.name, "run"))
+			differing = append(differing, k.kind+" "+cmp.Or(r.engineOf[k.name], k.name))
 		}
 		out[k] = heldRecord{id: id, outcome: o}
 	}
@@ -454,38 +528,78 @@ func (r *runLoad) heldRecords(ctx context.Context, plan *comparanda.Plan) (map[r
 		}))
 	}
 
-	// compareSet adds the first held set of l's paper. Only the whole list,
-	// which an empty paper id asks for, holds the run-wide set.
-	compareSet := func(l *v1.ReviewSetCreateRequest) error {
-		got, err := r.a.client.ListReviewSets(ctx, r.s.token, &v1.ReviewSetListRequest{TopicId: r.topicID, RunId: r.runID, PaperId: l.GetPaperId()})
-		if err != nil {
-			return fmt.Errorf("list review sets: %w", err)
-		}
-		for _, h := range got.GetItems() {
-			if h.GetPaperId() == l.GetPaperId() {
-				add(recordKey{"review-set", h.GetPaperId()}, h.GetId(), proto.Equal(h, &v1.ReviewSet{
-					Id: h.GetId(), Recorded: h.GetRecorded(), TopicId: l.GetTopicId(), RunId: l.GetRunId(), PaperId: l.GetPaperId(), ReviewItems: l.GetReviewItems(),
-				}))
-				break
-			}
-		}
-		return nil
-	}
 	for _, p := range plan.Papers {
-		if err := compareSet(p.ReviewSet); err != nil {
+		h, err := r.heldSet(ctx, p.ReviewSet.GetPaperId())
+		if err != nil {
 			return nil, err
 		}
-	}
-	// A run lacking any other record has no run-wide set.
-	if len(out) == len(plan.Vocabularies)+2*len(plan.Papers) {
-		if err := compareSet(plan.RunWide); err != nil {
-			return nil, err
+		if h != nil {
+			add(recordKey{"review-set", h.GetPaperId()}, h.GetId(), sameSet(h, p.ReviewSet))
 		}
 	}
-	if _, complete := out[runWide]; !complete && len(differing) > 0 {
-		return nil, fmt.Errorf("%w: run %s is not complete, and holds records other than its load's, which needs a new run name: %s", ErrConflict, plan.Run.GetName(), strings.Join(differing, ", "))
+	if !r.sealed && len(differing) > 0 {
+		return nil, fmt.Errorf("%w: run %s is not sealed, and holds records other than its load's, which needs a new run name: %s", ErrConflict, plan.Run.GetName(), strings.Join(differing, ", "))
 	}
 	return out, nil
+}
+
+// heldSet is the run's first review set of the paper, nil when it holds none;
+// an empty paper id asks for the run-wide set.
+func (r *runLoad) heldSet(ctx context.Context, paperID string) (*v1.ReviewSet, error) {
+	got, err := r.a.client.ListReviewSets(ctx, r.s.token, &v1.ReviewSetListRequest{TopicId: r.topicID, RunId: r.runID, PaperId: paperID})
+	if err != nil {
+		return nil, fmt.Errorf("list review sets: %w", err)
+	}
+	for _, h := range got.GetItems() {
+		if h.GetPaperId() == paperID {
+			return h, nil
+		}
+	}
+	return nil, nil
+}
+
+// sameSet is whether the held set h is the one l would create.
+func sameSet(h *v1.ReviewSet, l *v1.ReviewSetCreateRequest) bool {
+	return proto.Equal(h, &v1.ReviewSet{
+		Id: h.GetId(), Recorded: h.GetRecorded(), TopicId: l.GetTopicId(), RunId: l.GetRunId(), PaperId: l.GetPaperId(), ReviewItems: l.GetReviewItems(),
+	})
+}
+
+// seal finds the run of r's id. In a sealed run it compares the run-wide set
+// with the plan's; in any other it reads the results back, then creates the
+// set. It returns the set's id and what it did.
+func (r *runLoad) seal(ctx context.Context, plan *comparanda.Plan) (string, pb.Outcome, error) {
+	runs, err := r.a.client.ListRuns(ctx, r.s.token, &v1.RunListRequest{TopicId: r.topicID})
+	if err != nil {
+		return "", 0, fmt.Errorf("list runs: %w", err)
+	}
+	i := slices.IndexFunc(runs.GetItems(), func(it *v1.Run) bool { return it.GetId() == r.runID })
+	if i < 0 {
+		return "", 0, fmt.Errorf("%w: topic %s holds no run %s", ErrNotFound, r.topicID, r.runID)
+	}
+	if runs.GetItems()[i].GetSeal() != nil {
+		h, err := r.heldSet(ctx, "")
+		if err != nil {
+			return "", 0, err
+		}
+		if h == nil {
+			return "", 0, fmt.Errorf("%w: run %s is sealed and holds no run-wide set", ErrInvalid, r.run)
+		}
+		if !sameSet(h, plan.RunWide) {
+			return h.GetId(), pb.Outcome_OUTCOME_DIFFERS, nil
+		}
+		return h.GetId(), pb.Outcome_OUTCOME_FOUND, nil
+	}
+	if err := r.readBack(ctx, plan); err != nil {
+		return "", 0, err
+	}
+	stop := heartbeatEvery(ctx, 30*time.Second) // sealing a run can outlast the heartbeat timeout
+	got, err := r.a.client.CreateReviewSet(ctx, r.s.token, plan.RunWide)
+	stop()
+	if err != nil {
+		return "", 0, fmt.Errorf("create the run-wide review set: %w", err)
+	}
+	return got.GetId(), pb.Outcome_OUTCOME_CREATED, nil
 }
 
 // ensureRun finds the topic's run of the plan's name that the recorder
@@ -506,7 +620,7 @@ func (r *runLoad) ensureRun(ctx context.Context, req *v1.RunCreateRequest) error
 			if !proto.Equal(held, req) {
 				return fmt.Errorf("%w: run %s holds another engine, roles, pins, frames or papers than its load", ErrConflict, req.GetName())
 			}
-			r.runID = it.GetId()
+			r.runID, r.sealed = it.GetId(), it.GetSeal() != nil
 			r.add("run", "run", r.runID, pb.Outcome_OUTCOME_FOUND)
 			return nil
 		}
@@ -521,8 +635,8 @@ func (r *runLoad) ensureRun(ctx context.Context, req *v1.RunCreateRequest) error
 }
 
 // readBack lists the run's results and refuses unless it holds one per
-// extracted paper, each with the plan's rows but where it is known to differ.
-func (r *runLoad) readBack(ctx context.Context, plan *comparanda.Plan, held map[recordKey]heldRecord) error {
+// extracted paper, each with the plan's rows.
+func (r *runLoad) readBack(ctx context.Context, plan *comparanda.Plan) error {
 	results, err := r.a.client.ListResults(ctx, r.s.token, &v1.ResultListRequest{TopicId: r.topicID, RunId: r.runID})
 	if err != nil {
 		return fmt.Errorf("read back results: %w", err)
@@ -535,9 +649,6 @@ func (r *runLoad) readBack(ctx context.Context, plan *comparanda.Plan, held map[
 		return fmt.Errorf("%w: run %s holds %d results, and its folder %d", ErrInvalid, r.run, len(rows), len(plan.Papers))
 	}
 	for _, p := range plan.Papers {
-		if held[recordKey{"result", p.Result.GetPaperId()}].outcome == pb.Outcome_OUTCOME_DIFFERS {
-			continue
-		}
 		if got, want := rows[p.Result.GetPaperId()], len(p.Result.GetRows()); int(got) != want {
 			return fmt.Errorf("%w: run %s holds %d rows of paper %s, and its folder %d", ErrInvalid, r.run, got, p.Result.GetPaperId(), want)
 		}

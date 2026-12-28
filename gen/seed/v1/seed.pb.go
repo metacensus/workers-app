@@ -10,6 +10,7 @@ import (
 	_ "github.com/cludden/protoc-gen-go-temporal/gen/temporal/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	emptypb "google.golang.org/protobuf/types/known/emptypb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -1651,7 +1652,7 @@ func (x *ComparandaResultsIndex) GetRuns() []string {
 	return nil
 }
 
-type EnsureComparandaRunInput struct {
+type ComparandaRunInput struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Dataset string                 `protobuf:"bytes,1,opt,name=dataset,proto3" json:"dataset,omitempty"`
 	// As ComparandaResults.key.
@@ -1669,20 +1670,20 @@ type EnsureComparandaRunInput struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *EnsureComparandaRunInput) Reset() {
-	*x = EnsureComparandaRunInput{}
+func (x *ComparandaRunInput) Reset() {
+	*x = ComparandaRunInput{}
 	mi := &file_seed_v1_seed_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *EnsureComparandaRunInput) String() string {
+func (x *ComparandaRunInput) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*EnsureComparandaRunInput) ProtoMessage() {}
+func (*ComparandaRunInput) ProtoMessage() {}
 
-func (x *EnsureComparandaRunInput) ProtoReflect() protoreflect.Message {
+func (x *ComparandaRunInput) ProtoReflect() protoreflect.Message {
 	mi := &file_seed_v1_seed_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1694,65 +1695,162 @@ func (x *EnsureComparandaRunInput) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use EnsureComparandaRunInput.ProtoReflect.Descriptor instead.
-func (*EnsureComparandaRunInput) Descriptor() ([]byte, []int) {
+// Deprecated: Use ComparandaRunInput.ProtoReflect.Descriptor instead.
+func (*ComparandaRunInput) Descriptor() ([]byte, []int) {
 	return file_seed_v1_seed_proto_rawDescGZIP(), []int{24}
 }
 
-func (x *EnsureComparandaRunInput) GetDataset() string {
+func (x *ComparandaRunInput) GetDataset() string {
 	if x != nil {
 		return x.Dataset
 	}
 	return ""
 }
 
-func (x *EnsureComparandaRunInput) GetKey() string {
+func (x *ComparandaRunInput) GetKey() string {
 	if x != nil {
 		return x.Key
 	}
 	return ""
 }
 
-func (x *EnsureComparandaRunInput) GetRun() string {
+func (x *ComparandaRunInput) GetRun() string {
 	if x != nil {
 		return x.Run
 	}
 	return ""
 }
 
-func (x *EnsureComparandaRunInput) GetTopic() string {
+func (x *ComparandaRunInput) GetTopic() string {
 	if x != nil {
 		return x.Topic
 	}
 	return ""
 }
 
-func (x *EnsureComparandaRunInput) GetTopicId() string {
+func (x *ComparandaRunInput) GetTopicId() string {
 	if x != nil {
 		return x.TopicId
 	}
 	return ""
 }
 
-func (x *EnsureComparandaRunInput) GetName() string {
+func (x *ComparandaRunInput) GetName() string {
 	if x != nil {
 		return x.Name
 	}
 	return ""
 }
 
-func (x *EnsureComparandaRunInput) GetFiles() string {
+func (x *ComparandaRunInput) GetFiles() string {
 	if x != nil {
 		return x.Files
 	}
 	return ""
 }
 
+type SealComparandaRunInput struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Dataset string                 `protobuf:"bytes,1,opt,name=dataset,proto3" json:"dataset,omitempty"`
+	// As ComparandaResults.key.
+	Key string `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
+	// The run's folder in the archive.
+	Run string `protobuf:"bytes,3,opt,name=run,proto3" json:"run,omitempty"`
+	// As ComparandaResults.topic.
+	Topic   string `protobuf:"bytes,4,opt,name=topic,proto3" json:"topic,omitempty"`
+	TopicId string `protobuf:"bytes,5,opt,name=topic_id,json=topicId,proto3" json:"topic_id,omitempty"`
+	// The run EnsureComparandaRun found or created.
+	RunId string `protobuf:"bytes,6,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	// EnsureComparandaRun's paper items, "paper/<run>/<engine paper id>".
+	Papers        []*Ensured `protobuf:"bytes,7,rep,name=papers,proto3" json:"papers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SealComparandaRunInput) Reset() {
+	*x = SealComparandaRunInput{}
+	mi := &file_seed_v1_seed_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SealComparandaRunInput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SealComparandaRunInput) ProtoMessage() {}
+
+func (x *SealComparandaRunInput) ProtoReflect() protoreflect.Message {
+	mi := &file_seed_v1_seed_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SealComparandaRunInput.ProtoReflect.Descriptor instead.
+func (*SealComparandaRunInput) Descriptor() ([]byte, []int) {
+	return file_seed_v1_seed_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *SealComparandaRunInput) GetDataset() string {
+	if x != nil {
+		return x.Dataset
+	}
+	return ""
+}
+
+func (x *SealComparandaRunInput) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *SealComparandaRunInput) GetRun() string {
+	if x != nil {
+		return x.Run
+	}
+	return ""
+}
+
+func (x *SealComparandaRunInput) GetTopic() string {
+	if x != nil {
+		return x.Topic
+	}
+	return ""
+}
+
+func (x *SealComparandaRunInput) GetTopicId() string {
+	if x != nil {
+		return x.TopicId
+	}
+	return ""
+}
+
+func (x *SealComparandaRunInput) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *SealComparandaRunInput) GetPapers() []*Ensured {
+	if x != nil {
+		return x.Papers
+	}
+	return nil
+}
+
 var File_seed_v1_seed_proto protoreflect.FileDescriptor
 
 const file_seed_v1_seed_proto_rawDesc = "" +
 	"\n" +
-	"\x12seed/v1/seed.proto\x12\aseed.v1\x1a\x1atemporal/v1/temporal.proto\"\xbf\x01\n" +
+	"\x12seed/v1/seed.proto\x12\aseed.v1\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1atemporal/v1/temporal.proto\"\xbf\x01\n" +
 	"\x10LoadDatasetInput\x12\x18\n" +
 	"\adataset\x18\x01 \x01(\tR\adataset\x126\n" +
 	"\venvironment\x18\x02 \x01(\x0e2\x14.seed.v1.EnvironmentR\venvironment\x12#\n" +
@@ -1854,15 +1952,23 @@ const file_seed_v1_seed_proto_rawDesc = "" +
 	"\x1bIndexComparandaResultsInput\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\",\n" +
 	"\x16ComparandaResultsIndex\x12\x12\n" +
-	"\x04runs\x18\x01 \x03(\tR\x04runs\"\xb3\x01\n" +
-	"\x18EnsureComparandaRunInput\x12\x18\n" +
+	"\x04runs\x18\x01 \x03(\tR\x04runs\"\xad\x01\n" +
+	"\x12ComparandaRunInput\x12\x18\n" +
 	"\adataset\x18\x01 \x01(\tR\adataset\x12\x10\n" +
 	"\x03key\x18\x02 \x01(\tR\x03key\x12\x10\n" +
 	"\x03run\x18\x03 \x01(\tR\x03run\x12\x14\n" +
 	"\x05topic\x18\x04 \x01(\tR\x05topic\x12\x19\n" +
 	"\btopic_id\x18\x05 \x01(\tR\atopicId\x12\x12\n" +
 	"\x04name\x18\x06 \x01(\tR\x04name\x12\x14\n" +
-	"\x05files\x18\a \x01(\tR\x05files*_\n" +
+	"\x05files\x18\a \x01(\tR\x05files\"\xc8\x01\n" +
+	"\x16SealComparandaRunInput\x12\x18\n" +
+	"\adataset\x18\x01 \x01(\tR\adataset\x12\x10\n" +
+	"\x03key\x18\x02 \x01(\tR\x03key\x12\x10\n" +
+	"\x03run\x18\x03 \x01(\tR\x03run\x12\x14\n" +
+	"\x05topic\x18\x04 \x01(\tR\x05topic\x12\x19\n" +
+	"\btopic_id\x18\x05 \x01(\tR\atopicId\x12\x15\n" +
+	"\x06run_id\x18\x06 \x01(\tR\x05runId\x12(\n" +
+	"\x06papers\x18\a \x03(\v2\x10.seed.v1.EnsuredR\x06papers*_\n" +
 	"\vEnvironment\x12\x1b\n" +
 	"\x17ENVIRONMENT_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13ENVIRONMENT_STAGING\x10\x01\x12\x1a\n" +
@@ -1873,7 +1979,7 @@ const file_seed_v1_seed_proto_rawDesc = "" +
 	"\rOUTCOME_FOUND\x10\x02\x12\x13\n" +
 	"\x0fOUTCOME_UPDATED\x10\x03\x12\x14\n" +
 	"\x10OUTCOME_EXCLUDED\x10\x04\x12\x13\n" +
-	"\x0fOUTCOME_DIFFERS\x10\x052\xb1\r\n" +
+	"\x0fOUTCOME_DIFFERS\x10\x052\xa7\x10\n" +
 	"\x04Seed\x12q\n" +
 	"\vLoadDataset\x12\x19.seed.v1.LoadDatasetInput\x1a\x1a.seed.v1.LoadDatasetOutput\"+\x8a\xc4\x03'\"\x03\b\x90\x1c*\tseed/load0\x01r\x13seed.v1.LoadDataset\x12a\n" +
 	"\tLoadUsers\x12\x17.seed.v1.LoadUsersInput\x1a\x0f.seed.v1.Loaded\"*\x8a\xc4\x03&*\x0fseed/load/users0\x01r\x11seed.v1.LoadUsers\x12e\n" +
@@ -1881,7 +1987,8 @@ const file_seed_v1_seed_proto_rawDesc = "" +
 	"LoadTopics\x12\x18.seed.v1.LoadTopicsInput\x1a\x0f.seed.v1.Loaded\",\x8a\xc4\x03(*\x10seed/load/topics0\x01r\x12seed.v1.LoadTopics\x12\x92\x01\n" +
 	"\x19LoadPublicationsAndPapers\x12'.seed.v1.LoadPublicationsAndPapersInput\x1a\x0f.seed.v1.Loaded\";\x8a\xc4\x037*\x10seed/load/papers0\x01r!seed.v1.LoadPublicationsAndPapers\x12y\n" +
 	"\x11LoadPropsAndVotes\x12\x1f.seed.v1.LoadPropsAndVotesInput\x1a\x0f.seed.v1.Loaded\"2\x8a\xc4\x03.*\x0fseed/load/props0\x01r\x19seed.v1.LoadPropsAndVotes\x12\x87\x01\n" +
-	"\x15LoadComparandaResults\x12#.seed.v1.LoadComparandaResultsInput\x1a\x0f.seed.v1.Loaded\"8\x8a\xc4\x034*\x11seed/load/results0\x01r\x1dseed.v1.LoadComparandaResults\x12i\n" +
+	"\x15LoadComparandaResults\x12#.seed.v1.LoadComparandaResultsInput\x1a\x0f.seed.v1.Loaded\"8\x8a\xc4\x034*\x11seed/load/results0\x01r\x1dseed.v1.LoadComparandaResults\x12\x81\x01\n" +
+	"\x11LoadComparandaRun\x12\x1b.seed.v1.ComparandaRunInput\x1a\x0f.seed.v1.Loaded\">\x8a\xc4\x03:*\x1bseed/load/results/${! run }0\x01r\x19seed.v1.LoadComparandaRun\x12i\n" +
 	"\fIndexDataset\x12\x1a.seed.v1.IndexDatasetInput\x1a\x15.seed.v1.DatasetIndex\"&\x92\xc4\x03\"\"\x02\b\x1e2\x06\x1a\x02\b< \n" +
 	":\x14seed.v1.IndexDataset\x12Z\n" +
 	"\n" +
@@ -1899,9 +2006,13 @@ const file_seed_v1_seed_proto_rawDesc = "" +
 	"\aSetVote\x12\x15.seed.v1.SetVoteInput\x1a\x10.seed.v1.Ensured\"!\x92\xc4\x03\x1d\"\x02\b<2\x06\x1a\x02\b< \n" +
 	":\x0fseed.v1.SetVote\x12\x92\x01\n" +
 	"\x16IndexComparandaResults\x12$.seed.v1.IndexComparandaResultsInput\x1a\x1f.seed.v1.ComparandaResultsIndex\"1\x92\xc4\x03-\"\x03\b\xac\x022\x06\x1a\x02\b< \n" +
-	":\x1eseed.v1.IndexComparandaResults\x12}\n" +
-	"\x13EnsureComparandaRun\x12!.seed.v1.EnsureComparandaRunInput\x1a\x0f.seed.v1.Loaded\"2\x92\xc4\x03.\"\x03\b\x88\x0e*\x02\bx2\x06\x1a\x02\b< \n" +
-	":\x1bseed.v1.EnsureComparandaRun\x1a\n" +
+	":\x1eseed.v1.IndexComparandaResults\x12|\n" +
+	"\x12CheckComparandaRun\x12\x1b.seed.v1.ComparandaRunInput\x1a\x16.google.protobuf.Empty\"1\x92\xc4\x03-\"\x03\b\xd8\x04*\x02\bx2\x06\x1a\x02\b< \n" +
+	":\x1aseed.v1.CheckComparandaRun\x12w\n" +
+	"\x13EnsureComparandaRun\x12\x1b.seed.v1.ComparandaRunInput\x1a\x0f.seed.v1.Loaded\"2\x92\xc4\x03.\"\x03\b\x88\x0e*\x02\bx2\x06\x1a\x02\b< \n" +
+	":\x1bseed.v1.EnsureComparandaRun\x12x\n" +
+	"\x11SealComparandaRun\x12\x1f.seed.v1.SealComparandaRunInput\x1a\x10.seed.v1.Ensured\"0\x92\xc4\x03,\"\x03\b\xd8\x04*\x02\bx2\x06\x1a\x02\b< \n" +
+	":\x19seed.v1.SealComparandaRun\x1a\n" +
 	"\x8a\xc4\x03\x06\n" +
 	"\x04seedB\x8b\x01\n" +
 	"\vcom.seed.v1B\tSeedProtoP\x01Z4github.com/metacensus/workers-app/gen/seed/v1;seedv1\xa2\x02\x03SXX\xaa\x02\aSeed.V1\xca\x02\aSeed\\V1\xe2\x02\x13Seed\\V1\\GPBMetadata\xea\x02\bSeed::V1b\x06proto3"
@@ -1919,7 +2030,7 @@ func file_seed_v1_seed_proto_rawDescGZIP() []byte {
 }
 
 var file_seed_v1_seed_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_seed_v1_seed_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_seed_v1_seed_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_seed_v1_seed_proto_goTypes = []any{
 	(Environment)(0),                       // 0: seed.v1.Environment
 	(Outcome)(0),                           // 1: seed.v1.Outcome
@@ -1947,13 +2058,15 @@ var file_seed_v1_seed_proto_goTypes = []any{
 	(*LoadComparandaResultsInput)(nil),     // 23: seed.v1.LoadComparandaResultsInput
 	(*IndexComparandaResultsInput)(nil),    // 24: seed.v1.IndexComparandaResultsInput
 	(*ComparandaResultsIndex)(nil),         // 25: seed.v1.ComparandaResultsIndex
-	(*EnsureComparandaRunInput)(nil),       // 26: seed.v1.EnsureComparandaRunInput
-	nil,                                    // 27: seed.v1.ComparandaResults.RunNamesEntry
+	(*ComparandaRunInput)(nil),             // 26: seed.v1.ComparandaRunInput
+	(*SealComparandaRunInput)(nil),         // 27: seed.v1.SealComparandaRunInput
+	nil,                                    // 28: seed.v1.ComparandaResults.RunNamesEntry
+	(*emptypb.Empty)(nil),                  // 29: google.protobuf.Empty
 }
 var file_seed_v1_seed_proto_depIdxs = []int32{
 	0,  // 0: seed.v1.LoadDatasetInput.environment:type_name -> seed.v1.Environment
 	3,  // 1: seed.v1.LoadDatasetInput.results:type_name -> seed.v1.ComparandaResults
-	27, // 2: seed.v1.ComparandaResults.run_names:type_name -> seed.v1.ComparandaResults.RunNamesEntry
+	28, // 2: seed.v1.ComparandaResults.run_names:type_name -> seed.v1.ComparandaResults.RunNamesEntry
 	15, // 3: seed.v1.LoadDatasetOutput.users:type_name -> seed.v1.Loaded
 	15, // 4: seed.v1.LoadDatasetOutput.topics:type_name -> seed.v1.Loaded
 	15, // 5: seed.v1.LoadDatasetOutput.papers:type_name -> seed.v1.Loaded
@@ -1976,41 +2089,48 @@ var file_seed_v1_seed_proto_depIdxs = []int32{
 	1,  // 22: seed.v1.Ensured.outcome:type_name -> seed.v1.Outcome
 	3,  // 23: seed.v1.LoadComparandaResultsInput.results:type_name -> seed.v1.ComparandaResults
 	15, // 24: seed.v1.LoadComparandaResultsInput.topics:type_name -> seed.v1.Loaded
-	2,  // 25: seed.v1.Seed.LoadDataset:input_type -> seed.v1.LoadDatasetInput
-	11, // 26: seed.v1.Seed.LoadUsers:input_type -> seed.v1.LoadUsersInput
-	12, // 27: seed.v1.Seed.LoadTopics:input_type -> seed.v1.LoadTopicsInput
-	13, // 28: seed.v1.Seed.LoadPublicationsAndPapers:input_type -> seed.v1.LoadPublicationsAndPapersInput
-	14, // 29: seed.v1.Seed.LoadPropsAndVotes:input_type -> seed.v1.LoadPropsAndVotesInput
-	23, // 30: seed.v1.Seed.LoadComparandaResults:input_type -> seed.v1.LoadComparandaResultsInput
-	5,  // 31: seed.v1.Seed.IndexDataset:input_type -> seed.v1.IndexDatasetInput
-	18, // 32: seed.v1.Seed.EnsureUser:input_type -> seed.v1.EnsureInput
-	18, // 33: seed.v1.Seed.EnsureTopic:input_type -> seed.v1.EnsureInput
-	19, // 34: seed.v1.Seed.EnsurePublication:input_type -> seed.v1.EnsurePublicationInput
-	20, // 35: seed.v1.Seed.EnsurePaper:input_type -> seed.v1.EnsurePaperInput
-	21, // 36: seed.v1.Seed.EnsureProp:input_type -> seed.v1.EnsurePropInput
-	22, // 37: seed.v1.Seed.SetVote:input_type -> seed.v1.SetVoteInput
-	24, // 38: seed.v1.Seed.IndexComparandaResults:input_type -> seed.v1.IndexComparandaResultsInput
-	26, // 39: seed.v1.Seed.EnsureComparandaRun:input_type -> seed.v1.EnsureComparandaRunInput
-	4,  // 40: seed.v1.Seed.LoadDataset:output_type -> seed.v1.LoadDatasetOutput
-	15, // 41: seed.v1.Seed.LoadUsers:output_type -> seed.v1.Loaded
-	15, // 42: seed.v1.Seed.LoadTopics:output_type -> seed.v1.Loaded
-	15, // 43: seed.v1.Seed.LoadPublicationsAndPapers:output_type -> seed.v1.Loaded
-	15, // 44: seed.v1.Seed.LoadPropsAndVotes:output_type -> seed.v1.Loaded
-	15, // 45: seed.v1.Seed.LoadComparandaResults:output_type -> seed.v1.Loaded
-	6,  // 46: seed.v1.Seed.IndexDataset:output_type -> seed.v1.DatasetIndex
-	17, // 47: seed.v1.Seed.EnsureUser:output_type -> seed.v1.Ensured
-	17, // 48: seed.v1.Seed.EnsureTopic:output_type -> seed.v1.Ensured
-	17, // 49: seed.v1.Seed.EnsurePublication:output_type -> seed.v1.Ensured
-	17, // 50: seed.v1.Seed.EnsurePaper:output_type -> seed.v1.Ensured
-	17, // 51: seed.v1.Seed.EnsureProp:output_type -> seed.v1.Ensured
-	17, // 52: seed.v1.Seed.SetVote:output_type -> seed.v1.Ensured
-	25, // 53: seed.v1.Seed.IndexComparandaResults:output_type -> seed.v1.ComparandaResultsIndex
-	15, // 54: seed.v1.Seed.EnsureComparandaRun:output_type -> seed.v1.Loaded
-	40, // [40:55] is the sub-list for method output_type
-	25, // [25:40] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	17, // 25: seed.v1.SealComparandaRunInput.papers:type_name -> seed.v1.Ensured
+	2,  // 26: seed.v1.Seed.LoadDataset:input_type -> seed.v1.LoadDatasetInput
+	11, // 27: seed.v1.Seed.LoadUsers:input_type -> seed.v1.LoadUsersInput
+	12, // 28: seed.v1.Seed.LoadTopics:input_type -> seed.v1.LoadTopicsInput
+	13, // 29: seed.v1.Seed.LoadPublicationsAndPapers:input_type -> seed.v1.LoadPublicationsAndPapersInput
+	14, // 30: seed.v1.Seed.LoadPropsAndVotes:input_type -> seed.v1.LoadPropsAndVotesInput
+	23, // 31: seed.v1.Seed.LoadComparandaResults:input_type -> seed.v1.LoadComparandaResultsInput
+	26, // 32: seed.v1.Seed.LoadComparandaRun:input_type -> seed.v1.ComparandaRunInput
+	5,  // 33: seed.v1.Seed.IndexDataset:input_type -> seed.v1.IndexDatasetInput
+	18, // 34: seed.v1.Seed.EnsureUser:input_type -> seed.v1.EnsureInput
+	18, // 35: seed.v1.Seed.EnsureTopic:input_type -> seed.v1.EnsureInput
+	19, // 36: seed.v1.Seed.EnsurePublication:input_type -> seed.v1.EnsurePublicationInput
+	20, // 37: seed.v1.Seed.EnsurePaper:input_type -> seed.v1.EnsurePaperInput
+	21, // 38: seed.v1.Seed.EnsureProp:input_type -> seed.v1.EnsurePropInput
+	22, // 39: seed.v1.Seed.SetVote:input_type -> seed.v1.SetVoteInput
+	24, // 40: seed.v1.Seed.IndexComparandaResults:input_type -> seed.v1.IndexComparandaResultsInput
+	26, // 41: seed.v1.Seed.CheckComparandaRun:input_type -> seed.v1.ComparandaRunInput
+	26, // 42: seed.v1.Seed.EnsureComparandaRun:input_type -> seed.v1.ComparandaRunInput
+	27, // 43: seed.v1.Seed.SealComparandaRun:input_type -> seed.v1.SealComparandaRunInput
+	4,  // 44: seed.v1.Seed.LoadDataset:output_type -> seed.v1.LoadDatasetOutput
+	15, // 45: seed.v1.Seed.LoadUsers:output_type -> seed.v1.Loaded
+	15, // 46: seed.v1.Seed.LoadTopics:output_type -> seed.v1.Loaded
+	15, // 47: seed.v1.Seed.LoadPublicationsAndPapers:output_type -> seed.v1.Loaded
+	15, // 48: seed.v1.Seed.LoadPropsAndVotes:output_type -> seed.v1.Loaded
+	15, // 49: seed.v1.Seed.LoadComparandaResults:output_type -> seed.v1.Loaded
+	15, // 50: seed.v1.Seed.LoadComparandaRun:output_type -> seed.v1.Loaded
+	6,  // 51: seed.v1.Seed.IndexDataset:output_type -> seed.v1.DatasetIndex
+	17, // 52: seed.v1.Seed.EnsureUser:output_type -> seed.v1.Ensured
+	17, // 53: seed.v1.Seed.EnsureTopic:output_type -> seed.v1.Ensured
+	17, // 54: seed.v1.Seed.EnsurePublication:output_type -> seed.v1.Ensured
+	17, // 55: seed.v1.Seed.EnsurePaper:output_type -> seed.v1.Ensured
+	17, // 56: seed.v1.Seed.EnsureProp:output_type -> seed.v1.Ensured
+	17, // 57: seed.v1.Seed.SetVote:output_type -> seed.v1.Ensured
+	25, // 58: seed.v1.Seed.IndexComparandaResults:output_type -> seed.v1.ComparandaResultsIndex
+	29, // 59: seed.v1.Seed.CheckComparandaRun:output_type -> google.protobuf.Empty
+	15, // 60: seed.v1.Seed.EnsureComparandaRun:output_type -> seed.v1.Loaded
+	17, // 61: seed.v1.Seed.SealComparandaRun:output_type -> seed.v1.Ensured
+	44, // [44:62] is the sub-list for method output_type
+	26, // [26:44] is the sub-list for method input_type
+	26, // [26:26] is the sub-list for extension type_name
+	26, // [26:26] is the sub-list for extension extendee
+	0,  // [0:26] is the sub-list for field type_name
 }
 
 func init() { file_seed_v1_seed_proto_init() }
@@ -2024,7 +2144,7 @@ func file_seed_v1_seed_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_seed_v1_seed_proto_rawDesc), len(file_seed_v1_seed_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   26,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
