@@ -2,8 +2,8 @@
 # through the environment's public API routes, as the simulated users the
 # dataset names. Every write is find-or-create or an upsert, so a run onto a
 # loaded environment writes nothing and a failed run is finished by running it
-# again. Workflow ids are constants: a namespace is one environment, so one
-# load runs there at a time.
+# again. Every workflow id but a run's is a constant, and a run's is its
+# folder's: a namespace is one environment, so one load runs there at a time.
 package seed
 
 workflow LoadDataset(dataset: DatasetVersion, environment: Environment, excludeUsers: UserKeys, results: ComparandaResults) -> (LoadReport):
@@ -72,10 +72,29 @@ workflow LoadComparandaResults(dataset: DatasetVersion, results: ComparandaResul
 	if (!(results.runNames.keys in index.runs)):
 		close fail(ErrInvalid)
 	loaded = []
+	failed = []
+	# One run at a time: runs of a release share papers. A failed run does not
+	# stop the next; a cancellation stops at once.
 	for (run in index.runs):
-		activity EnsureComparandaRun(dataset, results.key, run, results.topic, topics.id(results.topic), results.runNames(run), results.files) -> ensured
-		loaded = loaded + ensured
+		workflow LoadComparandaRun(dataset, results.key, run, results.topic, topics.id(results.topic), results.runNames(run), results.files) -> outcome
+		if (outcome.failed):
+			failed = failed + outcome.failure
+		else:
+			loaded = loaded + outcome.loaded
+	# Non-retryable, with the first failure's type, each failed run named, and
+	# the runs that loaded as its details.
+	if (failed):
+		close fail(ResultsFailed{failed, loaded})
 	close complete(Loaded{loaded})
+
+# A rerun after a failure completes the run it left unsealed, since every
+# write is find-or-create and the id is the folder's.
+workflow LoadComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id, name: RunName, files: Key) -> (Loaded):
+	id_scheme: "seed/load/results/{run}"
+	activity CheckComparandaRun(dataset, key, run, topic, topicId, name, files)
+	activity EnsureComparandaRun(dataset, key, run, topic, topicId, name, files) -> written
+	activity SealComparandaRun(dataset, key, run, topic, topicId, written.id(run + "/run"), written.papers) -> sealed
+	close complete(Loaded{written, sealed})
 
 # Reads the dataset the worker was built with; keys and references only. An
 # excluded key that is no user of the dataset fails; the drop cascades through
@@ -111,10 +130,20 @@ activity SetVote(dataset: DatasetVersion, vote: Key, topicId: Id, propId: Id) ->
 activity IndexComparandaResults(key: Key) -> (ComparandaResultsIndex):
 	return results.index(key)
 
-# As the topic's author; heartbeats between writes. Each paper's PDF, when
-# files names an archive, becomes the file of its publication's version of record.
+# Refuses, with no API call, a folder the API would refuse only partway.
+activity CheckComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id, name: RunName, files: Key):
+	results.check(results.run(key, run), results.files(files, run), datasets.topic(dataset, topic), topicId)
+
+# As the topic's author, all but the run-wide set; heartbeats between writes.
+# Each paper's PDF, when files names an archive, becomes the file of its
+# publication's version of record.
 activity EnsureComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id, name: RunName, files: Key) -> (Loaded):
 	return api.recordRun(results.run(key, run), results.files(files, run), datasets.topic(dataset, topic), topicId, name)
+
+# Reads the results back, then creates the run-wide set, which seals the run;
+# in a sealed run it compares the set and writes nothing.
+activity SealComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id, runId: Id, papers: Loaded) -> (Ensured):
+	return api.sealRun(results.run(key, run), datasets.topic(dataset, topic), topicId, runId, papers)
 
 # pseudo-twf(owner): image metacensus/workers-app-seed, Kubernetes namespace {environment} (the App
 # namespace), ENVIRONMENT, API_URL and SIGNING_ORIGIN injected, RESULTS_BUCKET and AWS_REGION where
@@ -127,6 +156,7 @@ worker seed:
 	workflow LoadPublicationsAndPapers
 	workflow LoadPropsAndVotes
 	workflow LoadComparandaResults
+	workflow LoadComparandaRun
 	activity IndexDataset
 	activity EnsureUser
 	activity EnsureTopic
@@ -135,7 +165,9 @@ worker seed:
 	activity EnsureProp
 	activity SetVote
 	activity IndexComparandaResults
+	activity CheckComparandaRun
 	activity EnsureComparandaRun
+	activity SealComparandaRun
 
 # One Temporal namespace per environment, its client certificate's CN.
 namespace app-{environment}:

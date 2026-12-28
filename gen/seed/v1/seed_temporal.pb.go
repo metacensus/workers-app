@@ -34,6 +34,7 @@ var SeedTaskQueue = "seed"
 // seed.v1.Seed workflow names
 const (
 	LoadComparandaResultsWorkflowName     = "seed.v1.LoadComparandaResults"
+	LoadComparandaRunWorkflowName         = "seed.v1.LoadComparandaRun"
 	LoadDatasetWorkflowName               = "seed.v1.LoadDataset"
 	LoadPropsAndVotesWorkflowName         = "seed.v1.LoadPropsAndVotes"
 	LoadPublicationsAndPapersWorkflowName = "seed.v1.LoadPublicationsAndPapers"
@@ -44,6 +45,7 @@ const (
 // seed.v1.Seed workflow id expressions
 var (
 	LoadComparandaResultsIdexpression     = expression.MustParseExpression("seed/load/results")
+	LoadComparandaRunIdexpression         = expression.MustParseExpression("seed/load/results/${! run }")
 	LoadDatasetIdexpression               = expression.MustParseExpression("seed/load")
 	LoadPropsAndVotesIdexpression         = expression.MustParseExpression("seed/load/props")
 	LoadPublicationsAndPapersIdexpression = expression.MustParseExpression("seed/load/papers")
@@ -53,6 +55,7 @@ var (
 
 // seed.v1.Seed activity names
 const (
+	CheckComparandaRunActivityName     = "seed.v1.CheckComparandaRun"
 	EnsureComparandaRunActivityName    = "seed.v1.EnsureComparandaRun"
 	EnsurePaperActivityName            = "seed.v1.EnsurePaper"
 	EnsurePropActivityName             = "seed.v1.EnsureProp"
@@ -61,13 +64,20 @@ const (
 	EnsureUserActivityName             = "seed.v1.EnsureUser"
 	IndexComparandaResultsActivityName = "seed.v1.IndexComparandaResults"
 	IndexDatasetActivityName           = "seed.v1.IndexDataset"
+	SealComparandaRunActivityName      = "seed.v1.SealComparandaRun"
 	SetVoteActivityName                = "seed.v1.SetVote"
 )
 
 // SeedClient describes a client for a(n) seed.v1.Seed worker
 type SeedClient interface {
 	// LoadComparandaResults records each run of a release archive of
-	// Comparanda's results in the topic its input names, as the topic's author.
+	// Comparanda's results in the topic its input names, as the topic's author:
+	// one LoadComparandaRun child per run, in the archive's order, one at a
+	// time, since runs of a release share papers. A run that fails does not
+	// stop the next; a cancellation stops at once. Once every run is done, a
+	// load in which any failed fails non-retryably, with the first failed run's
+	// error type, a message naming each failed run with its error, and the
+	// Loaded of the runs that loaded as its details.
 	LoadComparandaResults(ctx context.Context, req *LoadComparandaResultsInput, opts ...*LoadComparandaResultsOptions) (*Loaded, error)
 
 	// LoadComparandaResultsAsync starts a(n) seed.v1.LoadComparandaResults workflow and returns a handle to the workflow run
@@ -75,6 +85,17 @@ type SeedClient interface {
 
 	// GetLoadComparandaResults retrieves a handle to an existing seed.v1.LoadComparandaResults workflow execution
 	GetLoadComparandaResults(ctx context.Context, workflowID string, runID string) LoadComparandaResultsRun
+
+	// LoadComparandaRun records one run of the archive: CheckComparandaRun,
+	// then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
+	// so a rerun after a failure completes the run it left unsealed.
+	LoadComparandaRun(ctx context.Context, req *ComparandaRunInput, opts ...*LoadComparandaRunOptions) (*Loaded, error)
+
+	// LoadComparandaRunAsync starts a(n) seed.v1.LoadComparandaRun workflow and returns a handle to the workflow run
+	LoadComparandaRunAsync(ctx context.Context, req *ComparandaRunInput, opts ...*LoadComparandaRunOptions) (LoadComparandaRunRun, error)
+
+	// GetLoadComparandaRun retrieves a handle to an existing seed.v1.LoadComparandaRun workflow execution
+	GetLoadComparandaRun(ctx context.Context, workflowID string, runID string) LoadComparandaRunRun
 
 	// LoadDataset loads one dataset version: users, then topics, then
 	// publications and papers beside props and votes, then Comparanda's
@@ -198,7 +219,13 @@ func (opts *seedClientOptions) getLogger() *slog.Logger {
 }
 
 // LoadComparandaResults records each run of a release archive of
-// Comparanda's results in the topic its input names, as the topic's author.
+// Comparanda's results in the topic its input names, as the topic's author:
+// one LoadComparandaRun child per run, in the archive's order, one at a
+// time, since runs of a release share papers. A run that fails does not
+// stop the next; a cancellation stops at once. Once every run is done, a
+// load in which any failed fails non-retryably, with the first failed run's
+// error type, a message naming each failed run with its error, and the
+// Loaded of the runs that loaded as its details.
 func (c *seedClient) LoadComparandaResults(ctx context.Context, req *LoadComparandaResultsInput, options ...*LoadComparandaResultsOptions) (*Loaded, error) {
 	run, err := c.LoadComparandaResultsAsync(ctx, req, options...)
 	if err != nil {
@@ -208,7 +235,13 @@ func (c *seedClient) LoadComparandaResults(ctx context.Context, req *LoadCompara
 }
 
 // LoadComparandaResults records each run of a release archive of
-// Comparanda's results in the topic its input names, as the topic's author.
+// Comparanda's results in the topic its input names, as the topic's author:
+// one LoadComparandaRun child per run, in the archive's order, one at a
+// time, since runs of a release share papers. A run that fails does not
+// stop the next; a cancellation stops at once. Once every run is done, a
+// load in which any failed fails non-retryably, with the first failed run's
+// error type, a message naming each failed run with its error, and the
+// Loaded of the runs that loaded as its details.
 func (c *seedClient) LoadComparandaResultsAsync(ctx context.Context, req *LoadComparandaResultsInput, options ...*LoadComparandaResultsOptions) (LoadComparandaResultsRun, error) {
 	var o *LoadComparandaResultsOptions
 	if len(options) > 0 && options[0] != nil {
@@ -236,6 +269,52 @@ func (c *seedClient) LoadComparandaResultsAsync(ctx context.Context, req *LoadCo
 // GetLoadComparandaResults fetches an existing seed.v1.LoadComparandaResults execution
 func (c *seedClient) GetLoadComparandaResults(ctx context.Context, workflowID string, runID string) LoadComparandaResultsRun {
 	return &loadComparandaResultsRun{
+		client: c,
+		run:    c.client.GetWorkflow(ctx, workflowID, runID),
+	}
+}
+
+// LoadComparandaRun records one run of the archive: CheckComparandaRun,
+// then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
+// so a rerun after a failure completes the run it left unsealed.
+func (c *seedClient) LoadComparandaRun(ctx context.Context, req *ComparandaRunInput, options ...*LoadComparandaRunOptions) (*Loaded, error) {
+	run, err := c.LoadComparandaRunAsync(ctx, req, options...)
+	if err != nil {
+		return nil, err
+	}
+	return run.Get(ctx)
+}
+
+// LoadComparandaRun records one run of the archive: CheckComparandaRun,
+// then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
+// so a rerun after a failure completes the run it left unsealed.
+func (c *seedClient) LoadComparandaRunAsync(ctx context.Context, req *ComparandaRunInput, options ...*LoadComparandaRunOptions) (LoadComparandaRunRun, error) {
+	var o *LoadComparandaRunOptions
+	if len(options) > 0 && options[0] != nil {
+		o = options[0]
+	} else {
+		o = NewLoadComparandaRunOptions()
+	}
+	opts, err := o.Build(req.ProtoReflect())
+	if err != nil {
+		return nil, fmt.Errorf("error initializing client.StartWorkflowOptions: %w", err)
+	}
+	run, err := c.client.ExecuteWorkflow(ctx, opts, LoadComparandaRunWorkflowName, req)
+	if err != nil {
+		return nil, err
+	}
+	if run == nil {
+		return nil, errors.New("execute workflow returned nil run")
+	}
+	return &loadComparandaRunRun{
+		client: c,
+		run:    run,
+	}, nil
+}
+
+// GetLoadComparandaRun fetches an existing seed.v1.LoadComparandaRun execution
+func (c *seedClient) GetLoadComparandaRun(ctx context.Context, workflowID string, runID string) LoadComparandaRunRun {
+	return &loadComparandaRunRun{
 		client: c,
 		run:    c.client.GetWorkflow(ctx, workflowID, runID),
 	}
@@ -649,6 +728,189 @@ func (r *loadComparandaResultsRun) Get(ctx context.Context) (*Loaded, error) {
 
 // Terminate terminates a workflow in execution, returning an error if applicable
 func (r *loadComparandaResultsRun) Terminate(ctx context.Context, reason string, details ...interface{}) error {
+	return r.client.TerminateWorkflow(ctx, r.ID(), r.RunID(), reason, details...)
+}
+
+// LoadComparandaRunOptions provides configuration for a seed.v1.LoadComparandaRun workflow operation
+type LoadComparandaRunOptions struct {
+	options                  client.StartWorkflowOptions
+	executionTimeout         *time.Duration
+	id                       *string
+	idReusePolicy            enumsv1.WorkflowIdReusePolicy
+	retryPolicy              *temporal.RetryPolicy
+	runTimeout               *time.Duration
+	searchAttributes         map[string]any
+	taskQueue                *string
+	taskTimeout              *time.Duration
+	workflowIdConflictPolicy enumsv1.WorkflowIdConflictPolicy
+}
+
+// NewLoadComparandaRunOptions initializes a new LoadComparandaRunOptions value
+func NewLoadComparandaRunOptions() *LoadComparandaRunOptions {
+	return &LoadComparandaRunOptions{}
+}
+
+// Build initializes a new go.temporal.io/sdk/client.StartWorkflowOptions value with defaults and overrides applied
+func (o *LoadComparandaRunOptions) Build(req protoreflect.Message) (client.StartWorkflowOptions, error) {
+	opts := o.options
+	if v := o.id; v != nil {
+		opts.ID = *v
+	} else if opts.ID == "" {
+		id, err := expression.EvalExpression(LoadComparandaRunIdexpression, req)
+		if err != nil {
+			return opts, fmt.Errorf("error evaluating id expression for %q workflow: %w", LoadComparandaRunWorkflowName, err)
+		}
+		opts.ID = id
+	}
+	if v := o.idReusePolicy; v != enumsv1.WORKFLOW_ID_REUSE_POLICY_UNSPECIFIED {
+		opts.WorkflowIDReusePolicy = v
+	} else if opts.WorkflowIDReusePolicy == enumsv1.WORKFLOW_ID_REUSE_POLICY_UNSPECIFIED {
+		opts.WorkflowIDReusePolicy = enumsv1.WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE
+	}
+	if v := o.workflowIdConflictPolicy; v != enumsv1.WORKFLOW_ID_CONFLICT_POLICY_UNSPECIFIED {
+		opts.WorkflowIDConflictPolicy = v
+	}
+	if v := o.taskQueue; v != nil {
+		opts.TaskQueue = *v
+	} else if opts.TaskQueue == "" {
+		opts.TaskQueue = SeedTaskQueue
+	}
+	if v := o.retryPolicy; v != nil {
+		opts.RetryPolicy = v
+	}
+	if v := o.searchAttributes; v != nil {
+		opts.SearchAttributes = o.searchAttributes
+	}
+	if v := o.executionTimeout; v != nil {
+		opts.WorkflowExecutionTimeout = *v
+	}
+	if v := o.runTimeout; v != nil {
+		opts.WorkflowRunTimeout = *v
+	}
+	if v := o.taskTimeout; v != nil {
+		opts.WorkflowTaskTimeout = *v
+	}
+	return opts, nil
+}
+
+// WithStartWorkflowOptions sets the initial go.temporal.io/sdk/client.StartWorkflowOptions
+func (o *LoadComparandaRunOptions) WithStartWorkflowOptions(options client.StartWorkflowOptions) *LoadComparandaRunOptions {
+	o.options = options
+	return o
+}
+
+// WithExecutionTimeout sets the WorkflowExecutionTimeout value
+func (o *LoadComparandaRunOptions) WithExecutionTimeout(d time.Duration) *LoadComparandaRunOptions {
+	o.executionTimeout = &d
+	return o
+}
+
+// WithID sets the ID value
+func (o *LoadComparandaRunOptions) WithID(id string) *LoadComparandaRunOptions {
+	o.id = &id
+	return o
+}
+
+// WithIDReusePolicy sets the WorkflowIDReusePolicy value
+func (o *LoadComparandaRunOptions) WithIDReusePolicy(policy enumsv1.WorkflowIdReusePolicy) *LoadComparandaRunOptions {
+	o.idReusePolicy = policy
+	return o
+}
+
+// WithRetryPolicy sets the RetryPolicy value
+func (o *LoadComparandaRunOptions) WithRetryPolicy(policy *temporal.RetryPolicy) *LoadComparandaRunOptions {
+	o.retryPolicy = policy
+	return o
+}
+
+// WithRunTimeout sets the WorkflowRunTimeout value
+func (o *LoadComparandaRunOptions) WithRunTimeout(d time.Duration) *LoadComparandaRunOptions {
+	o.runTimeout = &d
+	return o
+}
+
+// WithSearchAttributes sets the SearchAttributes value
+func (o *LoadComparandaRunOptions) WithSearchAttributes(sa map[string]any) *LoadComparandaRunOptions {
+	o.searchAttributes = sa
+	return o
+}
+
+// WithTaskTimeout sets the WorkflowTaskTimeout value
+func (o *LoadComparandaRunOptions) WithTaskTimeout(d time.Duration) *LoadComparandaRunOptions {
+	o.taskTimeout = &d
+	return o
+}
+
+// WithTaskQueue sets the TaskQueue value
+func (o *LoadComparandaRunOptions) WithTaskQueue(tq string) *LoadComparandaRunOptions {
+	o.taskQueue = &tq
+	return o
+}
+
+// WithWorkflowIdConflictPolicy sets the WorkflowIdConflictPolicy value
+func (o *LoadComparandaRunOptions) WithWorkflowIdConflictPolicy(policy enumsv1.WorkflowIdConflictPolicy) *LoadComparandaRunOptions {
+	o.workflowIdConflictPolicy = policy
+	return o
+}
+
+// LoadComparandaRunRun describes a(n) seed.v1.LoadComparandaRun workflow run
+type LoadComparandaRunRun interface {
+	// ID returns the workflow ID
+	ID() string
+
+	// RunID returns the workflow instance ID
+	RunID() string
+
+	// Run returns the inner client.WorkflowRun
+	Run() client.WorkflowRun
+
+	// Get blocks until the workflow is complete and returns the result
+	Get(ctx context.Context) (*Loaded, error)
+
+	// Cancel requests cancellation of a workflow in execution, returning an error if applicable
+	Cancel(ctx context.Context) error
+
+	// Terminate terminates a workflow in execution, returning an error if applicable
+	Terminate(ctx context.Context, reason string, details ...interface{}) error
+}
+
+// loadComparandaRunRun provides an internal implementation of a(n) LoadComparandaRunRunRun
+type loadComparandaRunRun struct {
+	client *seedClient
+	run    client.WorkflowRun
+}
+
+// ID returns the workflow ID
+func (r *loadComparandaRunRun) ID() string {
+	return r.run.GetID()
+}
+
+// Run returns the inner client.WorkflowRun
+func (r *loadComparandaRunRun) Run() client.WorkflowRun {
+	return r.run
+}
+
+// RunID returns the execution ID
+func (r *loadComparandaRunRun) RunID() string {
+	return r.run.GetRunID()
+}
+
+// Cancel requests cancellation of a workflow in execution, returning an error if applicable
+func (r *loadComparandaRunRun) Cancel(ctx context.Context) error {
+	return r.client.CancelWorkflow(ctx, r.ID(), r.RunID())
+}
+
+// Get blocks until the workflow is complete, returning the result if applicable
+func (r *loadComparandaRunRun) Get(ctx context.Context) (*Loaded, error) {
+	var resp Loaded
+	if err := r.run.Get(ctx, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// Terminate terminates a workflow in execution, returning an error if applicable
+func (r *loadComparandaRunRun) Terminate(ctx context.Context, reason string, details ...interface{}) error {
 	return r.client.TerminateWorkflow(ctx, r.ID(), r.RunID(), reason, details...)
 }
 
@@ -1574,8 +1836,18 @@ var (
 	// seedRegistrationMutex is a mutex for registering seed.v1.Seed workflows
 	seedRegistrationMutex sync.Mutex
 	// LoadComparandaResults records each run of a release archive of
-	// Comparanda's results in the topic its input names, as the topic's author.
+	// Comparanda's results in the topic its input names, as the topic's author:
+	// one LoadComparandaRun child per run, in the archive's order, one at a
+	// time, since runs of a release share papers. A run that fails does not
+	// stop the next; a cancellation stops at once. Once every run is done, a
+	// load in which any failed fails non-retryably, with the first failed run's
+	// error type, a message naming each failed run with its error, and the
+	// Loaded of the runs that loaded as its details.
 	LoadComparandaResultsFunction func(workflow.Context, *LoadComparandaResultsInput) (*Loaded, error)
+	// LoadComparandaRun records one run of the archive: CheckComparandaRun,
+	// then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
+	// so a rerun after a failure completes the run it left unsealed.
+	LoadComparandaRunFunction func(workflow.Context, *ComparandaRunInput) (*Loaded, error)
 	// LoadDataset loads one dataset version: users, then topics, then
 	// publications and papers beside props and votes, then Comparanda's
 	// results when the input names them. Its id is a constant because a
@@ -1597,8 +1869,18 @@ type (
 	// SeedWorkflowFunctions describes a mockable dependency for inlining workflows within other workflows
 	SeedWorkflowFunctions interface {
 		// LoadComparandaResults records each run of a release archive of
-		// Comparanda's results in the topic its input names, as the topic's author.
+		// Comparanda's results in the topic its input names, as the topic's author:
+		// one LoadComparandaRun child per run, in the archive's order, one at a
+		// time, since runs of a release share papers. A run that fails does not
+		// stop the next; a cancellation stops at once. Once every run is done, a
+		// load in which any failed fails non-retryably, with the first failed run's
+		// error type, a message naming each failed run with its error, and the
+		// Loaded of the runs that loaded as its details.
 		LoadComparandaResults(workflow.Context, *LoadComparandaResultsInput) (*Loaded, error)
+		// LoadComparandaRun records one run of the archive: CheckComparandaRun,
+		// then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
+		// so a rerun after a failure completes the run it left unsealed.
+		LoadComparandaRun(workflow.Context, *ComparandaRunInput) (*Loaded, error)
 		// LoadDataset loads one dataset version: users, then topics, then
 		// publications and papers beside props and votes, then Comparanda's
 		// results when the input names them. Its id is a constant because a
@@ -1623,12 +1905,28 @@ func NewSeedWorkflowFunctions() SeedWorkflowFunctions {
 }
 
 // LoadComparandaResults records each run of a release archive of
-// Comparanda's results in the topic its input names, as the topic's author.
+// Comparanda's results in the topic its input names, as the topic's author:
+// one LoadComparandaRun child per run, in the archive's order, one at a
+// time, since runs of a release share papers. A run that fails does not
+// stop the next; a cancellation stops at once. Once every run is done, a
+// load in which any failed fails non-retryably, with the first failed run's
+// error type, a message naming each failed run with its error, and the
+// Loaded of the runs that loaded as its details.
 func (f *seedWorkflowFunctions) LoadComparandaResults(ctx workflow.Context, req *LoadComparandaResultsInput) (*Loaded, error) {
 	if LoadComparandaResultsFunction == nil {
 		return nil, errors.New("LoadComparandaResults requires workflow registration via RegisterSeedWorkflows or RegisterLoadComparandaResultsWorkflow")
 	}
 	return LoadComparandaResultsFunction(ctx, req)
+}
+
+// LoadComparandaRun records one run of the archive: CheckComparandaRun,
+// then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
+// so a rerun after a failure completes the run it left unsealed.
+func (f *seedWorkflowFunctions) LoadComparandaRun(ctx workflow.Context, req *ComparandaRunInput) (*Loaded, error) {
+	if LoadComparandaRunFunction == nil {
+		return nil, errors.New("LoadComparandaRun requires workflow registration via RegisterSeedWorkflows or RegisterLoadComparandaRunWorkflow")
+	}
+	return LoadComparandaRunFunction(ctx, req)
 }
 
 // LoadDataset loads one dataset version: users, then topics, then
@@ -1678,8 +1976,19 @@ func (f *seedWorkflowFunctions) LoadUsers(ctx workflow.Context, req *LoadUsersIn
 // SeedWorkflows provides methods for initializing new seed.v1.Seed workflow values
 type SeedWorkflows interface {
 	// LoadComparandaResults records each run of a release archive of
-	// Comparanda's results in the topic its input names, as the topic's author.
+	// Comparanda's results in the topic its input names, as the topic's author:
+	// one LoadComparandaRun child per run, in the archive's order, one at a
+	// time, since runs of a release share papers. A run that fails does not
+	// stop the next; a cancellation stops at once. Once every run is done, a
+	// load in which any failed fails non-retryably, with the first failed run's
+	// error type, a message naming each failed run with its error, and the
+	// Loaded of the runs that loaded as its details.
 	LoadComparandaResults(ctx workflow.Context, input *LoadComparandaResultsWorkflowInput) (LoadComparandaResultsWorkflow, error)
+
+	// LoadComparandaRun records one run of the archive: CheckComparandaRun,
+	// then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
+	// so a rerun after a failure completes the run it left unsealed.
+	LoadComparandaRun(ctx workflow.Context, input *LoadComparandaRunWorkflowInput) (LoadComparandaRunWorkflow, error)
 
 	// LoadDataset loads one dataset version: users, then topics, then
 	// publications and papers beside props and votes, then Comparanda's
@@ -1704,6 +2013,7 @@ type SeedWorkflows interface {
 // RegisterSeedWorkflows registers seed.v1.Seed workflows with the given worker
 func RegisterSeedWorkflows(r worker.WorkflowRegistry, workflows SeedWorkflows) {
 	RegisterLoadComparandaResultsWorkflow(r, workflows.LoadComparandaResults)
+	RegisterLoadComparandaRunWorkflow(r, workflows.LoadComparandaRun)
 	RegisterLoadDatasetWorkflow(r, workflows.LoadDataset)
 	RegisterLoadPropsAndVotesWorkflow(r, workflows.LoadPropsAndVotes)
 	RegisterLoadPublicationsAndPapersWorkflow(r, workflows.LoadPublicationsAndPapers)
@@ -1744,7 +2054,13 @@ type LoadComparandaResultsWorkflowInput struct {
 }
 
 // LoadComparandaResults records each run of a release archive of
-// Comparanda's results in the topic its input names, as the topic's author.
+// Comparanda's results in the topic its input names, as the topic's author:
+// one LoadComparandaRun child per run, in the archive's order, one at a
+// time, since runs of a release share papers. A run that fails does not
+// stop the next; a cancellation stops at once. Once every run is done, a
+// load in which any failed fails non-retryably, with the first failed run's
+// error type, a message naming each failed run with its error, and the
+// Loaded of the runs that loaded as its details.
 //
 // workflow details: (name: "seed.v1.LoadComparandaResults", id: "seed/load/results")
 type LoadComparandaResultsWorkflow interface {
@@ -1753,7 +2069,13 @@ type LoadComparandaResultsWorkflow interface {
 }
 
 // LoadComparandaResults records each run of a release archive of
-// Comparanda's results in the topic its input names, as the topic's author.
+// Comparanda's results in the topic its input names, as the topic's author:
+// one LoadComparandaRun child per run, in the archive's order, one at a
+// time, since runs of a release share papers. A run that fails does not
+// stop the next; a cancellation stops at once. Once every run is done, a
+// load in which any failed fails non-retryably, with the first failed run's
+// error type, a message naming each failed run with its error, and the
+// Loaded of the runs that loaded as its details.
 func LoadComparandaResultsChild(ctx workflow.Context, req *LoadComparandaResultsInput, options ...*LoadComparandaResultsChildOptions) (*Loaded, error) {
 	childRun, err := LoadComparandaResultsChildAsync(ctx, req, options...)
 	if err != nil {
@@ -1763,7 +2085,13 @@ func LoadComparandaResultsChild(ctx workflow.Context, req *LoadComparandaResults
 }
 
 // LoadComparandaResults records each run of a release archive of
-// Comparanda's results in the topic its input names, as the topic's author.
+// Comparanda's results in the topic its input names, as the topic's author:
+// one LoadComparandaRun child per run, in the archive's order, one at a
+// time, since runs of a release share papers. A run that fails does not
+// stop the next; a cancellation stops at once. Once every run is done, a
+// load in which any failed fails non-retryably, with the first failed run's
+// error type, a message naming each failed run with its error, and the
+// Loaded of the runs that loaded as its details.
 func LoadComparandaResultsChildAsync(ctx workflow.Context, req *LoadComparandaResultsInput, options ...*LoadComparandaResultsChildOptions) (*LoadComparandaResultsChildRun, error) {
 	var o *LoadComparandaResultsChildOptions
 	if len(options) > 0 && options[0] != nil {
@@ -1978,6 +2306,283 @@ func (r *LoadComparandaResultsChildRun) SelectStart(sel workflow.Selector, fn fu
 
 // WaitStart waits for the child workflow to start
 func (r *LoadComparandaResultsChildRun) WaitStart(ctx workflow.Context) (*workflow.Execution, error) {
+	var exec workflow.Execution
+	if err := r.Future.GetChildWorkflowExecution().Get(ctx, &exec); err != nil {
+		return nil, err
+	}
+	return &exec, nil
+}
+
+// RegisterLoadComparandaRunWorkflow registers a seed.v1.Seed.LoadComparandaRun workflow with the given worker
+func RegisterLoadComparandaRunWorkflow(r worker.WorkflowRegistry, wf func(workflow.Context, *LoadComparandaRunWorkflowInput) (LoadComparandaRunWorkflow, error)) {
+	seedRegistrationMutex.Lock()
+	defer seedRegistrationMutex.Unlock()
+	LoadComparandaRunFunction = buildLoadComparandaRun(wf)
+	r.RegisterWorkflowWithOptions(LoadComparandaRunFunction, workflow.RegisterOptions{Name: LoadComparandaRunWorkflowName})
+}
+
+// buildLoadComparandaRun converts a LoadComparandaRun workflow struct into a valid workflow function
+func buildLoadComparandaRun(ctor func(workflow.Context, *LoadComparandaRunWorkflowInput) (LoadComparandaRunWorkflow, error)) func(workflow.Context, *ComparandaRunInput) (*Loaded, error) {
+	return func(ctx workflow.Context, req *ComparandaRunInput) (*Loaded, error) {
+		input := &LoadComparandaRunWorkflowInput{
+			Req: req,
+		}
+		wf, err := ctor(ctx, input)
+		if err != nil {
+			return nil, err
+		}
+		if initializable, ok := wf.(helpers.Initializable); ok {
+			if err := initializable.Initialize(ctx); err != nil {
+				return nil, err
+			}
+		}
+		return wf.Execute(ctx)
+	}
+}
+
+// LoadComparandaRunWorkflowInput describes the input to a(n) seed.v1.LoadComparandaRun workflow constructor
+type LoadComparandaRunWorkflowInput struct {
+	Req *ComparandaRunInput
+}
+
+// LoadComparandaRun records one run of the archive: CheckComparandaRun,
+// then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
+// so a rerun after a failure completes the run it left unsealed.
+//
+// workflow details: (name: "seed.v1.LoadComparandaRun", id: "seed/load/results/${! run }")
+type LoadComparandaRunWorkflow interface {
+	// Execute defines the entrypoint to a(n) seed.v1.LoadComparandaRun workflow
+	Execute(ctx workflow.Context) (*Loaded, error)
+}
+
+// LoadComparandaRun records one run of the archive: CheckComparandaRun,
+// then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
+// so a rerun after a failure completes the run it left unsealed.
+func LoadComparandaRunChild(ctx workflow.Context, req *ComparandaRunInput, options ...*LoadComparandaRunChildOptions) (*Loaded, error) {
+	childRun, err := LoadComparandaRunChildAsync(ctx, req, options...)
+	if err != nil {
+		return nil, err
+	}
+	return childRun.Get(ctx)
+}
+
+// LoadComparandaRun records one run of the archive: CheckComparandaRun,
+// then EnsureComparandaRun, then SealComparandaRun. Its id is its folder's,
+// so a rerun after a failure completes the run it left unsealed.
+func LoadComparandaRunChildAsync(ctx workflow.Context, req *ComparandaRunInput, options ...*LoadComparandaRunChildOptions) (*LoadComparandaRunChildRun, error) {
+	var o *LoadComparandaRunChildOptions
+	if len(options) > 0 && options[0] != nil {
+		o = options[0]
+	} else {
+		o = NewLoadComparandaRunChildOptions()
+	}
+	opts, err := o.Build(ctx, req.ProtoReflect())
+	if err != nil {
+		return nil, fmt.Errorf("error initializing workflow.ChildWorkflowOptions: %w", err)
+	}
+	ctx = workflow.WithChildOptions(ctx, opts)
+	if o.dc != nil {
+		ctx = workflow.WithDataConverter(ctx, o.dc)
+	}
+	return &LoadComparandaRunChildRun{Future: workflow.ExecuteChildWorkflow(ctx, LoadComparandaRunWorkflowName, req)}, nil
+}
+
+// LoadComparandaRunChildOptions provides configuration for a child seed.v1.LoadComparandaRun workflow operation
+type LoadComparandaRunChildOptions struct {
+	options                  workflow.ChildWorkflowOptions
+	executionTimeout         *time.Duration
+	id                       *string
+	idReusePolicy            enumsv1.WorkflowIdReusePolicy
+	retryPolicy              *temporal.RetryPolicy
+	runTimeout               *time.Duration
+	searchAttributes         map[string]any
+	taskQueue                *string
+	taskTimeout              *time.Duration
+	workflowIdConflictPolicy enumsv1.WorkflowIdConflictPolicy
+	dc                       converter.DataConverter
+	parentClosePolicy        enumsv1.ParentClosePolicy
+	waitForCancellation      *bool
+}
+
+// NewLoadComparandaRunChildOptions initializes a new LoadComparandaRunChildOptions value
+func NewLoadComparandaRunChildOptions() *LoadComparandaRunChildOptions {
+	return &LoadComparandaRunChildOptions{}
+}
+
+// Build initializes a new go.temporal.io/sdk/workflow.ChildWorkflowOptions value with defaults and overrides applied
+func (o *LoadComparandaRunChildOptions) Build(ctx workflow.Context, req protoreflect.Message) (workflow.ChildWorkflowOptions, error) {
+	opts := o.options
+	if v := o.id; v != nil {
+		opts.WorkflowID = *v
+	} else if opts.WorkflowID == "" {
+		// wrap expression evaluation in local activity
+		// more info: https://cludden.github.io/protoc-gen-go-temporal/docs/guides/patches#pv_64-expression-evaluation-local-activity
+		if workflow.GetVersion(ctx, "cludden_protoc-gen-go-temporal_64_expression-evaluation-local-activity", workflow.DefaultVersion, 1) == 1 {
+			lao := workflow.GetLocalActivityOptions(ctx)
+			lao.ScheduleToCloseTimeout = time.Second * 10
+			if err := workflow.ExecuteLocalActivity(workflow.WithLocalActivityOptions(ctx, lao), func(ctx context.Context) (string, error) {
+				id, err := expression.EvalExpression(LoadComparandaRunIdexpression, req)
+				if err != nil {
+					return "", fmt.Errorf("error evaluating id expression for %q workflow: %w", LoadComparandaRunWorkflowName, err)
+				}
+				return id, nil
+			}).Get(ctx, &opts.WorkflowID); err != nil {
+				return opts, fmt.Errorf("error evaluating id expression for %q workflow: %w", LoadComparandaRunWorkflowName, err)
+			}
+		} else {
+			id, err := expression.EvalExpression(LoadComparandaRunIdexpression, req)
+			if err != nil {
+				return opts, fmt.Errorf("error evaluating id expression for %q workflow: %w", LoadComparandaRunWorkflowName, err)
+			}
+			opts.WorkflowID = id
+		}
+	}
+	if v := o.idReusePolicy; v != enumsv1.WORKFLOW_ID_REUSE_POLICY_UNSPECIFIED {
+		opts.WorkflowIDReusePolicy = v
+	} else if opts.WorkflowIDReusePolicy == enumsv1.WORKFLOW_ID_REUSE_POLICY_UNSPECIFIED {
+		opts.WorkflowIDReusePolicy = enumsv1.WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE
+	}
+	if v := o.taskQueue; v != nil {
+		opts.TaskQueue = *v
+	} else if opts.TaskQueue == "" {
+		opts.TaskQueue = SeedTaskQueue
+	}
+	if v := o.retryPolicy; v != nil {
+		opts.RetryPolicy = v
+	}
+	if v := o.searchAttributes; v != nil {
+		opts.SearchAttributes = o.searchAttributes
+	}
+	if v := o.executionTimeout; v != nil {
+		opts.WorkflowExecutionTimeout = *v
+	}
+	if v := o.runTimeout; v != nil {
+		opts.WorkflowRunTimeout = *v
+	}
+	if v := o.taskTimeout; v != nil {
+		opts.WorkflowTaskTimeout = *v
+	}
+	if v := o.parentClosePolicy; v != enumsv1.PARENT_CLOSE_POLICY_UNSPECIFIED {
+		opts.ParentClosePolicy = v
+	}
+	if v := o.waitForCancellation; v != nil {
+		opts.WaitForCancellation = *v
+	}
+	return opts, nil
+}
+
+// WithChildWorkflowOptions sets the initial go.temporal.io/sdk/workflow.ChildWorkflowOptions
+func (o *LoadComparandaRunChildOptions) WithChildWorkflowOptions(options workflow.ChildWorkflowOptions) *LoadComparandaRunChildOptions {
+	o.options = options
+	return o
+}
+
+// WithDataConverter registers a DataConverter for the child workflow
+func (o *LoadComparandaRunChildOptions) WithDataConverter(dc converter.DataConverter) *LoadComparandaRunChildOptions {
+	o.dc = dc
+	return o
+}
+
+// WithExecutionTimeout sets the WorkflowExecutionTimeout value
+func (o *LoadComparandaRunChildOptions) WithExecutionTimeout(d time.Duration) *LoadComparandaRunChildOptions {
+	o.executionTimeout = &d
+	return o
+}
+
+// WithID sets the WorkflowID value
+func (o *LoadComparandaRunChildOptions) WithID(id string) *LoadComparandaRunChildOptions {
+	o.id = &id
+	return o
+}
+
+// WithIDReusePolicy sets the WorkflowIDReusePolicy value
+func (o *LoadComparandaRunChildOptions) WithIDReusePolicy(policy enumsv1.WorkflowIdReusePolicy) *LoadComparandaRunChildOptions {
+	o.idReusePolicy = policy
+	return o
+}
+
+// WithParentClosePolicy sets the WorkflowIDReusePolicy value
+func (o *LoadComparandaRunChildOptions) WithParentClosePolicy(policy enumsv1.ParentClosePolicy) *LoadComparandaRunChildOptions {
+	o.parentClosePolicy = policy
+	return o
+}
+
+// WithRetryPolicy sets the RetryPolicy value
+func (o *LoadComparandaRunChildOptions) WithRetryPolicy(policy *temporal.RetryPolicy) *LoadComparandaRunChildOptions {
+	o.retryPolicy = policy
+	return o
+}
+
+// WithRunTimeout sets the WorkflowRunTimeout value
+func (o *LoadComparandaRunChildOptions) WithRunTimeout(d time.Duration) *LoadComparandaRunChildOptions {
+	o.runTimeout = &d
+	return o
+}
+
+// WithSearchAttributes sets the SearchAttributes value
+func (o *LoadComparandaRunChildOptions) WithSearchAttributes(sa map[string]any) *LoadComparandaRunChildOptions {
+	o.searchAttributes = sa
+	return o
+}
+
+// WithTaskTimeout sets the WorkflowTaskTimeout value
+func (o *LoadComparandaRunChildOptions) WithTaskTimeout(d time.Duration) *LoadComparandaRunChildOptions {
+	o.taskTimeout = &d
+	return o
+}
+
+// WithTaskQueue sets the TaskQueue value
+func (o *LoadComparandaRunChildOptions) WithTaskQueue(tq string) *LoadComparandaRunChildOptions {
+	o.taskQueue = &tq
+	return o
+}
+
+// WithWaitForCancellation sets the WaitForCancellation value
+func (o *LoadComparandaRunChildOptions) WithWaitForCancellation(wait bool) *LoadComparandaRunChildOptions {
+	o.waitForCancellation = &wait
+	return o
+}
+
+// WithWorkflowIdConflictPolicy sets the WorkflowIdConflictPolicy value
+func (o *LoadComparandaRunChildOptions) WithWorkflowIdConflictPolicy(policy enumsv1.WorkflowIdConflictPolicy) *LoadComparandaRunChildOptions {
+	o.workflowIdConflictPolicy = policy
+	return o
+}
+
+// LoadComparandaRunChildRun describes a child LoadComparandaRun workflow run
+type LoadComparandaRunChildRun struct {
+	Future workflow.ChildWorkflowFuture
+}
+
+// Get blocks until the workflow is completed, returning the response value
+func (r *LoadComparandaRunChildRun) Get(ctx workflow.Context) (*Loaded, error) {
+	var resp Loaded
+	if err := r.Future.Get(ctx, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// Select adds this completion to the selector. Callback can be nil.
+func (r *LoadComparandaRunChildRun) Select(sel workflow.Selector, fn func(*LoadComparandaRunChildRun)) workflow.Selector {
+	return sel.AddFuture(r.Future, func(workflow.Future) {
+		if fn != nil {
+			fn(r)
+		}
+	})
+}
+
+// SelectStart adds waiting for start to the selector. Callback can be nil.
+func (r *LoadComparandaRunChildRun) SelectStart(sel workflow.Selector, fn func(*LoadComparandaRunChildRun)) workflow.Selector {
+	return sel.AddFuture(r.Future.GetChildWorkflowExecution(), func(workflow.Future) {
+		if fn != nil {
+			fn(r)
+		}
+	})
+}
+
+// WaitStart waits for the child workflow to start
+func (r *LoadComparandaRunChildRun) WaitStart(ctx workflow.Context) (*workflow.Execution, error) {
 	var exec workflow.Execution
 	if err := r.Future.GetChildWorkflowExecution().Get(ctx, &exec); err != nil {
 		return nil, err
@@ -3356,30 +3961,32 @@ func (r *LoadUsersChildRun) WaitStart(ctx workflow.Context) (*workflow.Execution
 
 // SeedActivities describes available worker activities
 type SeedActivities interface {
-	// EnsureComparandaRun records one run of the archive as the topic's
-	// author. Each of the run's papers has a publication identifier, the DOI,
-	// PMID, PMCID or arXiv ID its manifest names or else the PMID its engine id
-	// ends in ("Author_2019_31234567"), each its own, or the run is
-	// Seed.Invalid before any write; for each it adds the publication and
-	// finds or creates the topic's paper including it. Then it finds the run
-	// by its name, the input's or else the folder's, and recorder,
-	// Seed.Conflict when that run holds another engine, roles, pins, frames or
-	// papers, each paper's file id among them, than the load, or creates it. It
+	// CheckComparandaRun reads one run of the archive and refuses, before any
+	// write and with no API call, what the API would refuse only partway. Each
+	// of the run's papers has a publication identifier, the DOI, PMID, PMCID or
+	// arXiv ID its manifest names or else the PMID its engine id ends in
+	// ("Author_2019_31234567"), each its own, or the run is Seed.Invalid. A
+	// folder the API would refuse only partway, a body over its cap among it, is
+	// Seed.Invalid, as is one that is not a finished run's, whole. When the
+	// input names a files archive, each of the run's papers must have its PDF
+	// there, or the run is Seed.Invalid.
+	CheckComparandaRun(ctx context.Context, req *ComparandaRunInput) error
+
+	// EnsureComparandaRun records one run of the archive as the topic's author,
+	// but for its run-wide review set. For each of the run's papers it adds the
+	// publication and finds or creates the topic's paper including it; when the
+	// input names a files archive, it then finds the publication's version of
+	// record, or creates it, and finds the version's file of the paper's PDF,
+	// or uploads it. Then it finds the run by its name, the input's or else the
+	// folder's, and recorder, Seed.Conflict when that run holds another engine,
+	// roles, pins, frames or papers, each paper's file id among them, than the
+	// load, or creates it; a run it creates names each paper's file. It
 	// compares each vocabulary, result and review set the run holds with the
-	// load's: one that differs is OUTCOME_DIFFERS in a complete run, and in any
+	// load's: one that differs is OUTCOME_DIFFERS in a sealed run, and in any
 	// other Seed.Conflict before a record is added to it. It creates each the
-	// run does not hold, the run-wide set last, which completes the run, and
-	// reads back the results that do not differ, Seed.Invalid unless each holds
-	// the folder's rows. A folder the API would refuse only
-	// partway, a body over its cap among it, is Seed.Invalid before any write,
-	// as is one that is not a finished run's, whole. What the folder holds that
-	// the API takes only in part loads without it and comes back in the output's
-	// warnings. When the input names a files archive, each of the run's papers
-	// must have its PDF there, or the run is Seed.Invalid before any write; after
-	// each paper it finds the publication's version of record, or creates it,
-	// and finds the version's file of those bytes, or uploads it; a run
-	// it creates names each paper's file.
-	EnsureComparandaRun(ctx context.Context, req *EnsureComparandaRunInput) (*Loaded, error)
+	// run does not hold. What the folder holds that the API takes only in part
+	// loads without it and comes back in the output's warnings.
+	EnsureComparandaRun(ctx context.Context, req *ComparandaRunInput) (*Loaded, error)
 
 	// EnsurePaper finds the paper by which the topic includes the publication,
 	// and creates it, unsigned, only when there is none.
@@ -3418,6 +4025,13 @@ type SeedActivities interface {
 	// not one of its users.
 	IndexDataset(ctx context.Context, req *IndexDatasetInput) (*DatasetIndex, error)
 
+	// SealComparandaRun seals the run EnsureComparandaRun recorded with its
+	// run-wide review set, which names no paper. In a run not yet sealed it
+	// reads back the results first, Seed.Invalid unless each holds the folder's
+	// rows, then creates the set; in a sealed one it compares the set,
+	// OUTCOME_DIFFERS when it is not the load's, and writes nothing.
+	SealComparandaRun(ctx context.Context, req *SealComparandaRunInput) (*Ensured, error)
+
 	// SetVote reads the voter's vote on the prop and sets it, signed by the
 	// voter, only when it is absent or differs.
 	SetVote(ctx context.Context, req *SetVoteInput) (*Ensured, error)
@@ -3425,6 +4039,7 @@ type SeedActivities interface {
 
 // RegisterSeedActivities registers activities with a worker
 func RegisterSeedActivities(r worker.ActivityRegistry, activities SeedActivities) {
+	RegisterCheckComparandaRunActivity(r, activities.CheckComparandaRun)
 	RegisterEnsureComparandaRunActivity(r, activities.EnsureComparandaRun)
 	RegisterEnsurePaperActivity(r, activities.EnsurePaper)
 	RegisterEnsurePropActivity(r, activities.EnsureProp)
@@ -3433,11 +4048,306 @@ func RegisterSeedActivities(r worker.ActivityRegistry, activities SeedActivities
 	RegisterEnsureUserActivity(r, activities.EnsureUser)
 	RegisterIndexComparandaResultsActivity(r, activities.IndexComparandaResults)
 	RegisterIndexDatasetActivity(r, activities.IndexDataset)
+	RegisterSealComparandaRunActivity(r, activities.SealComparandaRun)
 	RegisterSetVoteActivity(r, activities.SetVote)
 }
 
+// RegisterCheckComparandaRunActivity registers a seed.v1.CheckComparandaRun activity
+func RegisterCheckComparandaRunActivity(r worker.ActivityRegistry, fn func(context.Context, *ComparandaRunInput) error) {
+	r.RegisterActivityWithOptions(fn, activity.RegisterOptions{
+		Name: CheckComparandaRunActivityName,
+	})
+}
+
+// CheckComparandaRunFuture describes a(n) seed.v1.CheckComparandaRun activity execution
+type CheckComparandaRunFuture struct {
+	Future workflow.Future
+}
+
+// Get blocks on the activity's completion, returning the response
+func (f *CheckComparandaRunFuture) Get(ctx workflow.Context) error {
+	return f.Future.Get(ctx, nil)
+}
+
+// Select adds the activity's completion to the selector, callback can be nil
+func (f *CheckComparandaRunFuture) Select(sel workflow.Selector, fn func(*CheckComparandaRunFuture)) workflow.Selector {
+	return sel.AddFuture(f.Future, func(workflow.Future) {
+		if fn != nil {
+			fn(f)
+		}
+	})
+}
+
+// CheckComparandaRun reads one run of the archive and refuses, before any
+// write and with no API call, what the API would refuse only partway. Each
+// of the run's papers has a publication identifier, the DOI, PMID, PMCID or
+// arXiv ID its manifest names or else the PMID its engine id ends in
+// ("Author_2019_31234567"), each its own, or the run is Seed.Invalid. A
+// folder the API would refuse only partway, a body over its cap among it, is
+// Seed.Invalid, as is one that is not a finished run's, whole. When the
+// input names a files archive, each of the run's papers must have its PDF
+// there, or the run is Seed.Invalid.
+func CheckComparandaRun(ctx workflow.Context, req *ComparandaRunInput, options ...*CheckComparandaRunActivityOptions) error {
+	return CheckComparandaRunAsync(ctx, req, options...).Get(ctx)
+}
+
+// CheckComparandaRun reads one run of the archive and refuses, before any
+// write and with no API call, what the API would refuse only partway. Each
+// of the run's papers has a publication identifier, the DOI, PMID, PMCID or
+// arXiv ID its manifest names or else the PMID its engine id ends in
+// ("Author_2019_31234567"), each its own, or the run is Seed.Invalid. A
+// folder the API would refuse only partway, a body over its cap among it, is
+// Seed.Invalid, as is one that is not a finished run's, whole. When the
+// input names a files archive, each of the run's papers must have its PDF
+// there, or the run is Seed.Invalid.
+func CheckComparandaRunAsync(ctx workflow.Context, req *ComparandaRunInput, options ...*CheckComparandaRunActivityOptions) *CheckComparandaRunFuture {
+	var o *CheckComparandaRunActivityOptions
+	if len(options) > 0 && options[0] != nil {
+		o = options[0]
+	} else {
+		o = NewCheckComparandaRunActivityOptions()
+	}
+	var err error
+	if ctx, err = o.Build(ctx); err != nil {
+		errF, errS := workflow.NewFuture(ctx)
+		errS.SetError(err)
+		return &CheckComparandaRunFuture{Future: errF}
+	}
+	activity := CheckComparandaRunActivityName
+	if o.dc != nil {
+		ctx = workflow.WithDataConverter(ctx, o.dc)
+	}
+	future := &CheckComparandaRunFuture{Future: workflow.ExecuteActivity(ctx, activity, req)}
+	return future
+}
+
+// CheckComparandaRun reads one run of the archive and refuses, before any
+// write and with no API call, what the API would refuse only partway. Each
+// of the run's papers has a publication identifier, the DOI, PMID, PMCID or
+// arXiv ID its manifest names or else the PMID its engine id ends in
+// ("Author_2019_31234567"), each its own, or the run is Seed.Invalid. A
+// folder the API would refuse only partway, a body over its cap among it, is
+// Seed.Invalid, as is one that is not a finished run's, whole. When the
+// input names a files archive, each of the run's papers must have its PDF
+// there, or the run is Seed.Invalid.
+func CheckComparandaRunLocal(ctx workflow.Context, req *ComparandaRunInput, options ...*CheckComparandaRunLocalActivityOptions) error {
+	return CheckComparandaRunLocalAsync(ctx, req, options...).Get(ctx)
+}
+
+// CheckComparandaRun reads one run of the archive and refuses, before any
+// write and with no API call, what the API would refuse only partway. Each
+// of the run's papers has a publication identifier, the DOI, PMID, PMCID or
+// arXiv ID its manifest names or else the PMID its engine id ends in
+// ("Author_2019_31234567"), each its own, or the run is Seed.Invalid. A
+// folder the API would refuse only partway, a body over its cap among it, is
+// Seed.Invalid, as is one that is not a finished run's, whole. When the
+// input names a files archive, each of the run's papers must have its PDF
+// there, or the run is Seed.Invalid.
+func CheckComparandaRunLocalAsync(ctx workflow.Context, req *ComparandaRunInput, options ...*CheckComparandaRunLocalActivityOptions) *CheckComparandaRunFuture {
+	var o *CheckComparandaRunLocalActivityOptions
+	if len(options) > 0 && options[0] != nil {
+		o = options[0]
+	} else {
+		o = NewCheckComparandaRunLocalActivityOptions()
+	}
+	var err error
+	if ctx, err = o.Build(ctx); err != nil {
+		errF, errS := workflow.NewFuture(ctx)
+		errS.SetError(err)
+		return &CheckComparandaRunFuture{Future: errF}
+	}
+	var activity any
+	if o.fn != nil {
+		activity = o.fn
+	} else {
+		activity = CheckComparandaRunActivityName
+	}
+	if o.dc != nil {
+		ctx = workflow.WithDataConverter(ctx, o.dc)
+	}
+	future := &CheckComparandaRunFuture{Future: workflow.ExecuteLocalActivity(ctx, activity, req)}
+	return future
+}
+
+// CheckComparandaRunActivityOptions provides configuration for a(n) seed.v1.CheckComparandaRun activity
+type CheckComparandaRunActivityOptions struct {
+	options                workflow.ActivityOptions
+	retryPolicy            *temporal.RetryPolicy
+	scheduleToCloseTimeout *time.Duration
+	startToCloseTimeout    *time.Duration
+	dc                     converter.DataConverter
+	heartbeatTimeout       *time.Duration
+	scheduleToStartTimeout *time.Duration
+	taskQueue              *string
+	waitForCancellation    *bool
+}
+
+// NewCheckComparandaRunActivityOptions initializes a new CheckComparandaRunActivityOptions value
+func NewCheckComparandaRunActivityOptions() *CheckComparandaRunActivityOptions {
+	return &CheckComparandaRunActivityOptions{}
+}
+
+// Build initializes a workflow.Context with appropriate ActivityOptions values derived from schema defaults and any user-defined overrides
+func (o *CheckComparandaRunActivityOptions) Build(ctx workflow.Context) (workflow.Context, error) {
+	opts := o.options
+	if v := o.heartbeatTimeout; v != nil {
+		opts.HeartbeatTimeout = *v
+	} else if opts.HeartbeatTimeout == 0 {
+		opts.HeartbeatTimeout = 120000000000 // 2 minutes
+	}
+	if v := o.retryPolicy; v != nil {
+		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
+	}
+	if v := o.scheduleToCloseTimeout; v != nil {
+		opts.ScheduleToCloseTimeout = *v
+	}
+	if v := o.scheduleToStartTimeout; v != nil {
+		opts.ScheduleToStartTimeout = *v
+	}
+	if v := o.startToCloseTimeout; v != nil {
+		opts.StartToCloseTimeout = *v
+	} else if opts.StartToCloseTimeout == 0 {
+		opts.StartToCloseTimeout = 600000000000 // 10 minutes
+	}
+	if v := o.taskQueue; v != nil {
+		opts.TaskQueue = *v
+	} else if opts.TaskQueue == "" {
+		opts.TaskQueue = SeedTaskQueue
+	}
+	if v := o.waitForCancellation; v != nil {
+		opts.WaitForCancellation = *v
+	}
+	return workflow.WithActivityOptions(ctx, opts), nil
+}
+
+// WithActivityOptions specifies an initial ActivityOptions value to which defaults will be applied
+func (o *CheckComparandaRunActivityOptions) WithActivityOptions(options workflow.ActivityOptions) *CheckComparandaRunActivityOptions {
+	o.options = options
+	return o
+}
+
+// WithDataConverter registers a DataConverter for the (local) activity
+func (o *CheckComparandaRunActivityOptions) WithDataConverter(dc converter.DataConverter) *CheckComparandaRunActivityOptions {
+	o.dc = dc
+	return o
+}
+
+// WithHeartbeatTimeout sets the HeartbeatTimeout value
+func (o *CheckComparandaRunActivityOptions) WithHeartbeatTimeout(d time.Duration) *CheckComparandaRunActivityOptions {
+	o.heartbeatTimeout = &d
+	return o
+}
+
+// WithRetryPolicy sets the RetryPolicy value
+func (o *CheckComparandaRunActivityOptions) WithRetryPolicy(policy *temporal.RetryPolicy) *CheckComparandaRunActivityOptions {
+	o.retryPolicy = policy
+	return o
+}
+
+// WithScheduleToCloseTimeout sets the ScheduleToCloseTimeout value
+func (o *CheckComparandaRunActivityOptions) WithScheduleToCloseTimeout(d time.Duration) *CheckComparandaRunActivityOptions {
+	o.scheduleToCloseTimeout = &d
+	return o
+}
+
+// WithScheduleToStartTimeout sets the ScheduleToStartTimeout value
+func (o *CheckComparandaRunActivityOptions) WithScheduleToStartTimeout(d time.Duration) *CheckComparandaRunActivityOptions {
+	o.scheduleToStartTimeout = &d
+	return o
+}
+
+// WithStartToCloseTimeout sets the StartToCloseTimeout value
+func (o *CheckComparandaRunActivityOptions) WithStartToCloseTimeout(d time.Duration) *CheckComparandaRunActivityOptions {
+	o.startToCloseTimeout = &d
+	return o
+}
+
+// WithTaskQueue sets the TaskQueue value
+func (o *CheckComparandaRunActivityOptions) WithTaskQueue(tq string) *CheckComparandaRunActivityOptions {
+	o.taskQueue = &tq
+	return o
+}
+
+// WithWaitForCancellation sets the WaitForCancellation value
+func (o *CheckComparandaRunActivityOptions) WithWaitForCancellation(wait bool) *CheckComparandaRunActivityOptions {
+	o.waitForCancellation = &wait
+	return o
+}
+
+// CheckComparandaRunLocalActivityOptions provides configuration for a(n) seed.v1.CheckComparandaRun activity
+type CheckComparandaRunLocalActivityOptions struct {
+	options                workflow.LocalActivityOptions
+	retryPolicy            *temporal.RetryPolicy
+	scheduleToCloseTimeout *time.Duration
+	startToCloseTimeout    *time.Duration
+	dc                     converter.DataConverter
+	fn                     func(context.Context, *ComparandaRunInput) error
+}
+
+// NewCheckComparandaRunLocalActivityOptions initializes a new CheckComparandaRunLocalActivityOptions value
+func NewCheckComparandaRunLocalActivityOptions() *CheckComparandaRunLocalActivityOptions {
+	return &CheckComparandaRunLocalActivityOptions{}
+}
+
+// Build initializes a workflow.Context with appropriate LocalActivityOptions values derived from schema defaults and any user-defined overrides
+func (o *CheckComparandaRunLocalActivityOptions) Build(ctx workflow.Context) (workflow.Context, error) {
+	opts := o.options
+	if v := o.retryPolicy; v != nil {
+		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
+	}
+	if v := o.scheduleToCloseTimeout; v != nil {
+		opts.ScheduleToCloseTimeout = *v
+	}
+	if v := o.startToCloseTimeout; v != nil {
+		opts.StartToCloseTimeout = *v
+	} else if opts.StartToCloseTimeout == 0 {
+		opts.StartToCloseTimeout = 600000000000 // 10 minutes
+	}
+	return workflow.WithLocalActivityOptions(ctx, opts), nil
+}
+
+// Local specifies a custom seed.v1.CheckComparandaRun implementation
+func (o *CheckComparandaRunLocalActivityOptions) Local(fn func(context.Context, *ComparandaRunInput) error) *CheckComparandaRunLocalActivityOptions {
+	o.fn = fn
+	return o
+}
+
+// WithLocalActivityOptions specifies an initial LocalActivityOptions value to which defaults will be applied
+func (o *CheckComparandaRunLocalActivityOptions) WithLocalActivityOptions(options workflow.LocalActivityOptions) *CheckComparandaRunLocalActivityOptions {
+	o.options = options
+	return o
+}
+
+// WithDataConverter registers a DataConverter for the (local) activity
+func (o *CheckComparandaRunLocalActivityOptions) WithDataConverter(dc converter.DataConverter) *CheckComparandaRunLocalActivityOptions {
+	o.dc = dc
+	return o
+}
+
+// WithRetryPolicy sets the RetryPolicy value
+func (o *CheckComparandaRunLocalActivityOptions) WithRetryPolicy(policy *temporal.RetryPolicy) *CheckComparandaRunLocalActivityOptions {
+	o.retryPolicy = policy
+	return o
+}
+
+// WithScheduleToCloseTimeout sets the ScheduleToCloseTimeout value
+func (o *CheckComparandaRunLocalActivityOptions) WithScheduleToCloseTimeout(d time.Duration) *CheckComparandaRunLocalActivityOptions {
+	o.scheduleToCloseTimeout = &d
+	return o
+}
+
+// WithStartToCloseTimeout sets the StartToCloseTimeout value
+func (o *CheckComparandaRunLocalActivityOptions) WithStartToCloseTimeout(d time.Duration) *CheckComparandaRunLocalActivityOptions {
+	o.startToCloseTimeout = &d
+	return o
+}
+
 // RegisterEnsureComparandaRunActivity registers a seed.v1.EnsureComparandaRun activity
-func RegisterEnsureComparandaRunActivity(r worker.ActivityRegistry, fn func(context.Context, *EnsureComparandaRunInput) (*Loaded, error)) {
+func RegisterEnsureComparandaRunActivity(r worker.ActivityRegistry, fn func(context.Context, *ComparandaRunInput) (*Loaded, error)) {
 	r.RegisterActivityWithOptions(fn, activity.RegisterOptions{
 		Name: EnsureComparandaRunActivityName,
 	})
@@ -3466,57 +4376,39 @@ func (f *EnsureComparandaRunFuture) Select(sel workflow.Selector, fn func(*Ensur
 	})
 }
 
-// EnsureComparandaRun records one run of the archive as the topic's
-// author. Each of the run's papers has a publication identifier, the DOI,
-// PMID, PMCID or arXiv ID its manifest names or else the PMID its engine id
-// ends in ("Author_2019_31234567"), each its own, or the run is
-// Seed.Invalid before any write; for each it adds the publication and
-// finds or creates the topic's paper including it. Then it finds the run
-// by its name, the input's or else the folder's, and recorder,
-// Seed.Conflict when that run holds another engine, roles, pins, frames or
-// papers, each paper's file id among them, than the load, or creates it. It
+// EnsureComparandaRun records one run of the archive as the topic's author,
+// but for its run-wide review set. For each of the run's papers it adds the
+// publication and finds or creates the topic's paper including it; when the
+// input names a files archive, it then finds the publication's version of
+// record, or creates it, and finds the version's file of the paper's PDF,
+// or uploads it. Then it finds the run by its name, the input's or else the
+// folder's, and recorder, Seed.Conflict when that run holds another engine,
+// roles, pins, frames or papers, each paper's file id among them, than the
+// load, or creates it; a run it creates names each paper's file. It
 // compares each vocabulary, result and review set the run holds with the
-// load's: one that differs is OUTCOME_DIFFERS in a complete run, and in any
+// load's: one that differs is OUTCOME_DIFFERS in a sealed run, and in any
 // other Seed.Conflict before a record is added to it. It creates each the
-// run does not hold, the run-wide set last, which completes the run, and
-// reads back the results that do not differ, Seed.Invalid unless each holds
-// the folder's rows. A folder the API would refuse only
-// partway, a body over its cap among it, is Seed.Invalid before any write,
-// as is one that is not a finished run's, whole. What the folder holds that
-// the API takes only in part loads without it and comes back in the output's
-// warnings. When the input names a files archive, each of the run's papers
-// must have its PDF there, or the run is Seed.Invalid before any write; after
-// each paper it finds the publication's version of record, or creates it,
-// and finds the version's file of those bytes, or uploads it; a run
-// it creates names each paper's file.
-func EnsureComparandaRun(ctx workflow.Context, req *EnsureComparandaRunInput, options ...*EnsureComparandaRunActivityOptions) (*Loaded, error) {
+// run does not hold. What the folder holds that the API takes only in part
+// loads without it and comes back in the output's warnings.
+func EnsureComparandaRun(ctx workflow.Context, req *ComparandaRunInput, options ...*EnsureComparandaRunActivityOptions) (*Loaded, error) {
 	return EnsureComparandaRunAsync(ctx, req, options...).Get(ctx)
 }
 
-// EnsureComparandaRun records one run of the archive as the topic's
-// author. Each of the run's papers has a publication identifier, the DOI,
-// PMID, PMCID or arXiv ID its manifest names or else the PMID its engine id
-// ends in ("Author_2019_31234567"), each its own, or the run is
-// Seed.Invalid before any write; for each it adds the publication and
-// finds or creates the topic's paper including it. Then it finds the run
-// by its name, the input's or else the folder's, and recorder,
-// Seed.Conflict when that run holds another engine, roles, pins, frames or
-// papers, each paper's file id among them, than the load, or creates it. It
+// EnsureComparandaRun records one run of the archive as the topic's author,
+// but for its run-wide review set. For each of the run's papers it adds the
+// publication and finds or creates the topic's paper including it; when the
+// input names a files archive, it then finds the publication's version of
+// record, or creates it, and finds the version's file of the paper's PDF,
+// or uploads it. Then it finds the run by its name, the input's or else the
+// folder's, and recorder, Seed.Conflict when that run holds another engine,
+// roles, pins, frames or papers, each paper's file id among them, than the
+// load, or creates it; a run it creates names each paper's file. It
 // compares each vocabulary, result and review set the run holds with the
-// load's: one that differs is OUTCOME_DIFFERS in a complete run, and in any
+// load's: one that differs is OUTCOME_DIFFERS in a sealed run, and in any
 // other Seed.Conflict before a record is added to it. It creates each the
-// run does not hold, the run-wide set last, which completes the run, and
-// reads back the results that do not differ, Seed.Invalid unless each holds
-// the folder's rows. A folder the API would refuse only
-// partway, a body over its cap among it, is Seed.Invalid before any write,
-// as is one that is not a finished run's, whole. What the folder holds that
-// the API takes only in part loads without it and comes back in the output's
-// warnings. When the input names a files archive, each of the run's papers
-// must have its PDF there, or the run is Seed.Invalid before any write; after
-// each paper it finds the publication's version of record, or creates it,
-// and finds the version's file of those bytes, or uploads it; a run
-// it creates names each paper's file.
-func EnsureComparandaRunAsync(ctx workflow.Context, req *EnsureComparandaRunInput, options ...*EnsureComparandaRunActivityOptions) *EnsureComparandaRunFuture {
+// run does not hold. What the folder holds that the API takes only in part
+// loads without it and comes back in the output's warnings.
+func EnsureComparandaRunAsync(ctx workflow.Context, req *ComparandaRunInput, options ...*EnsureComparandaRunActivityOptions) *EnsureComparandaRunFuture {
 	var o *EnsureComparandaRunActivityOptions
 	if len(options) > 0 && options[0] != nil {
 		o = options[0]
@@ -3537,57 +4429,39 @@ func EnsureComparandaRunAsync(ctx workflow.Context, req *EnsureComparandaRunInpu
 	return future
 }
 
-// EnsureComparandaRun records one run of the archive as the topic's
-// author. Each of the run's papers has a publication identifier, the DOI,
-// PMID, PMCID or arXiv ID its manifest names or else the PMID its engine id
-// ends in ("Author_2019_31234567"), each its own, or the run is
-// Seed.Invalid before any write; for each it adds the publication and
-// finds or creates the topic's paper including it. Then it finds the run
-// by its name, the input's or else the folder's, and recorder,
-// Seed.Conflict when that run holds another engine, roles, pins, frames or
-// papers, each paper's file id among them, than the load, or creates it. It
+// EnsureComparandaRun records one run of the archive as the topic's author,
+// but for its run-wide review set. For each of the run's papers it adds the
+// publication and finds or creates the topic's paper including it; when the
+// input names a files archive, it then finds the publication's version of
+// record, or creates it, and finds the version's file of the paper's PDF,
+// or uploads it. Then it finds the run by its name, the input's or else the
+// folder's, and recorder, Seed.Conflict when that run holds another engine,
+// roles, pins, frames or papers, each paper's file id among them, than the
+// load, or creates it; a run it creates names each paper's file. It
 // compares each vocabulary, result and review set the run holds with the
-// load's: one that differs is OUTCOME_DIFFERS in a complete run, and in any
+// load's: one that differs is OUTCOME_DIFFERS in a sealed run, and in any
 // other Seed.Conflict before a record is added to it. It creates each the
-// run does not hold, the run-wide set last, which completes the run, and
-// reads back the results that do not differ, Seed.Invalid unless each holds
-// the folder's rows. A folder the API would refuse only
-// partway, a body over its cap among it, is Seed.Invalid before any write,
-// as is one that is not a finished run's, whole. What the folder holds that
-// the API takes only in part loads without it and comes back in the output's
-// warnings. When the input names a files archive, each of the run's papers
-// must have its PDF there, or the run is Seed.Invalid before any write; after
-// each paper it finds the publication's version of record, or creates it,
-// and finds the version's file of those bytes, or uploads it; a run
-// it creates names each paper's file.
-func EnsureComparandaRunLocal(ctx workflow.Context, req *EnsureComparandaRunInput, options ...*EnsureComparandaRunLocalActivityOptions) (*Loaded, error) {
+// run does not hold. What the folder holds that the API takes only in part
+// loads without it and comes back in the output's warnings.
+func EnsureComparandaRunLocal(ctx workflow.Context, req *ComparandaRunInput, options ...*EnsureComparandaRunLocalActivityOptions) (*Loaded, error) {
 	return EnsureComparandaRunLocalAsync(ctx, req, options...).Get(ctx)
 }
 
-// EnsureComparandaRun records one run of the archive as the topic's
-// author. Each of the run's papers has a publication identifier, the DOI,
-// PMID, PMCID or arXiv ID its manifest names or else the PMID its engine id
-// ends in ("Author_2019_31234567"), each its own, or the run is
-// Seed.Invalid before any write; for each it adds the publication and
-// finds or creates the topic's paper including it. Then it finds the run
-// by its name, the input's or else the folder's, and recorder,
-// Seed.Conflict when that run holds another engine, roles, pins, frames or
-// papers, each paper's file id among them, than the load, or creates it. It
+// EnsureComparandaRun records one run of the archive as the topic's author,
+// but for its run-wide review set. For each of the run's papers it adds the
+// publication and finds or creates the topic's paper including it; when the
+// input names a files archive, it then finds the publication's version of
+// record, or creates it, and finds the version's file of the paper's PDF,
+// or uploads it. Then it finds the run by its name, the input's or else the
+// folder's, and recorder, Seed.Conflict when that run holds another engine,
+// roles, pins, frames or papers, each paper's file id among them, than the
+// load, or creates it; a run it creates names each paper's file. It
 // compares each vocabulary, result and review set the run holds with the
-// load's: one that differs is OUTCOME_DIFFERS in a complete run, and in any
+// load's: one that differs is OUTCOME_DIFFERS in a sealed run, and in any
 // other Seed.Conflict before a record is added to it. It creates each the
-// run does not hold, the run-wide set last, which completes the run, and
-// reads back the results that do not differ, Seed.Invalid unless each holds
-// the folder's rows. A folder the API would refuse only
-// partway, a body over its cap among it, is Seed.Invalid before any write,
-// as is one that is not a finished run's, whole. What the folder holds that
-// the API takes only in part loads without it and comes back in the output's
-// warnings. When the input names a files archive, each of the run's papers
-// must have its PDF there, or the run is Seed.Invalid before any write; after
-// each paper it finds the publication's version of record, or creates it,
-// and finds the version's file of those bytes, or uploads it; a run
-// it creates names each paper's file.
-func EnsureComparandaRunLocalAsync(ctx workflow.Context, req *EnsureComparandaRunInput, options ...*EnsureComparandaRunLocalActivityOptions) *EnsureComparandaRunFuture {
+// run does not hold. What the folder holds that the API takes only in part
+// loads without it and comes back in the output's warnings.
+func EnsureComparandaRunLocalAsync(ctx workflow.Context, req *ComparandaRunInput, options ...*EnsureComparandaRunLocalActivityOptions) *EnsureComparandaRunFuture {
 	var o *EnsureComparandaRunLocalActivityOptions
 	if len(options) > 0 && options[0] != nil {
 		o = options[0]
@@ -3727,7 +4601,7 @@ type EnsureComparandaRunLocalActivityOptions struct {
 	scheduleToCloseTimeout *time.Duration
 	startToCloseTimeout    *time.Duration
 	dc                     converter.DataConverter
-	fn                     func(context.Context, *EnsureComparandaRunInput) (*Loaded, error)
+	fn                     func(context.Context, *ComparandaRunInput) (*Loaded, error)
 }
 
 // NewEnsureComparandaRunLocalActivityOptions initializes a new EnsureComparandaRunLocalActivityOptions value
@@ -3755,7 +4629,7 @@ func (o *EnsureComparandaRunLocalActivityOptions) Build(ctx workflow.Context) (w
 }
 
 // Local specifies a custom seed.v1.EnsureComparandaRun implementation
-func (o *EnsureComparandaRunLocalActivityOptions) Local(fn func(context.Context, *EnsureComparandaRunInput) (*Loaded, error)) *EnsureComparandaRunLocalActivityOptions {
+func (o *EnsureComparandaRunLocalActivityOptions) Local(fn func(context.Context, *ComparandaRunInput) (*Loaded, error)) *EnsureComparandaRunLocalActivityOptions {
 	o.fn = fn
 	return o
 }
@@ -5702,6 +6576,288 @@ func (o *IndexDatasetLocalActivityOptions) WithStartToCloseTimeout(d time.Durati
 	return o
 }
 
+// RegisterSealComparandaRunActivity registers a seed.v1.SealComparandaRun activity
+func RegisterSealComparandaRunActivity(r worker.ActivityRegistry, fn func(context.Context, *SealComparandaRunInput) (*Ensured, error)) {
+	r.RegisterActivityWithOptions(fn, activity.RegisterOptions{
+		Name: SealComparandaRunActivityName,
+	})
+}
+
+// SealComparandaRunFuture describes a(n) seed.v1.SealComparandaRun activity execution
+type SealComparandaRunFuture struct {
+	Future workflow.Future
+}
+
+// Get blocks on the activity's completion, returning the response
+func (f *SealComparandaRunFuture) Get(ctx workflow.Context) (*Ensured, error) {
+	var resp Ensured
+	if err := f.Future.Get(ctx, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// Select adds the activity's completion to the selector, callback can be nil
+func (f *SealComparandaRunFuture) Select(sel workflow.Selector, fn func(*SealComparandaRunFuture)) workflow.Selector {
+	return sel.AddFuture(f.Future, func(workflow.Future) {
+		if fn != nil {
+			fn(f)
+		}
+	})
+}
+
+// SealComparandaRun seals the run EnsureComparandaRun recorded with its
+// run-wide review set, which names no paper. In a run not yet sealed it
+// reads back the results first, Seed.Invalid unless each holds the folder's
+// rows, then creates the set; in a sealed one it compares the set,
+// OUTCOME_DIFFERS when it is not the load's, and writes nothing.
+func SealComparandaRun(ctx workflow.Context, req *SealComparandaRunInput, options ...*SealComparandaRunActivityOptions) (*Ensured, error) {
+	return SealComparandaRunAsync(ctx, req, options...).Get(ctx)
+}
+
+// SealComparandaRun seals the run EnsureComparandaRun recorded with its
+// run-wide review set, which names no paper. In a run not yet sealed it
+// reads back the results first, Seed.Invalid unless each holds the folder's
+// rows, then creates the set; in a sealed one it compares the set,
+// OUTCOME_DIFFERS when it is not the load's, and writes nothing.
+func SealComparandaRunAsync(ctx workflow.Context, req *SealComparandaRunInput, options ...*SealComparandaRunActivityOptions) *SealComparandaRunFuture {
+	var o *SealComparandaRunActivityOptions
+	if len(options) > 0 && options[0] != nil {
+		o = options[0]
+	} else {
+		o = NewSealComparandaRunActivityOptions()
+	}
+	var err error
+	if ctx, err = o.Build(ctx); err != nil {
+		errF, errS := workflow.NewFuture(ctx)
+		errS.SetError(err)
+		return &SealComparandaRunFuture{Future: errF}
+	}
+	activity := SealComparandaRunActivityName
+	if o.dc != nil {
+		ctx = workflow.WithDataConverter(ctx, o.dc)
+	}
+	future := &SealComparandaRunFuture{Future: workflow.ExecuteActivity(ctx, activity, req)}
+	return future
+}
+
+// SealComparandaRun seals the run EnsureComparandaRun recorded with its
+// run-wide review set, which names no paper. In a run not yet sealed it
+// reads back the results first, Seed.Invalid unless each holds the folder's
+// rows, then creates the set; in a sealed one it compares the set,
+// OUTCOME_DIFFERS when it is not the load's, and writes nothing.
+func SealComparandaRunLocal(ctx workflow.Context, req *SealComparandaRunInput, options ...*SealComparandaRunLocalActivityOptions) (*Ensured, error) {
+	return SealComparandaRunLocalAsync(ctx, req, options...).Get(ctx)
+}
+
+// SealComparandaRun seals the run EnsureComparandaRun recorded with its
+// run-wide review set, which names no paper. In a run not yet sealed it
+// reads back the results first, Seed.Invalid unless each holds the folder's
+// rows, then creates the set; in a sealed one it compares the set,
+// OUTCOME_DIFFERS when it is not the load's, and writes nothing.
+func SealComparandaRunLocalAsync(ctx workflow.Context, req *SealComparandaRunInput, options ...*SealComparandaRunLocalActivityOptions) *SealComparandaRunFuture {
+	var o *SealComparandaRunLocalActivityOptions
+	if len(options) > 0 && options[0] != nil {
+		o = options[0]
+	} else {
+		o = NewSealComparandaRunLocalActivityOptions()
+	}
+	var err error
+	if ctx, err = o.Build(ctx); err != nil {
+		errF, errS := workflow.NewFuture(ctx)
+		errS.SetError(err)
+		return &SealComparandaRunFuture{Future: errF}
+	}
+	var activity any
+	if o.fn != nil {
+		activity = o.fn
+	} else {
+		activity = SealComparandaRunActivityName
+	}
+	if o.dc != nil {
+		ctx = workflow.WithDataConverter(ctx, o.dc)
+	}
+	future := &SealComparandaRunFuture{Future: workflow.ExecuteLocalActivity(ctx, activity, req)}
+	return future
+}
+
+// SealComparandaRunActivityOptions provides configuration for a(n) seed.v1.SealComparandaRun activity
+type SealComparandaRunActivityOptions struct {
+	options                workflow.ActivityOptions
+	retryPolicy            *temporal.RetryPolicy
+	scheduleToCloseTimeout *time.Duration
+	startToCloseTimeout    *time.Duration
+	dc                     converter.DataConverter
+	heartbeatTimeout       *time.Duration
+	scheduleToStartTimeout *time.Duration
+	taskQueue              *string
+	waitForCancellation    *bool
+}
+
+// NewSealComparandaRunActivityOptions initializes a new SealComparandaRunActivityOptions value
+func NewSealComparandaRunActivityOptions() *SealComparandaRunActivityOptions {
+	return &SealComparandaRunActivityOptions{}
+}
+
+// Build initializes a workflow.Context with appropriate ActivityOptions values derived from schema defaults and any user-defined overrides
+func (o *SealComparandaRunActivityOptions) Build(ctx workflow.Context) (workflow.Context, error) {
+	opts := o.options
+	if v := o.heartbeatTimeout; v != nil {
+		opts.HeartbeatTimeout = *v
+	} else if opts.HeartbeatTimeout == 0 {
+		opts.HeartbeatTimeout = 120000000000 // 2 minutes
+	}
+	if v := o.retryPolicy; v != nil {
+		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
+	}
+	if v := o.scheduleToCloseTimeout; v != nil {
+		opts.ScheduleToCloseTimeout = *v
+	}
+	if v := o.scheduleToStartTimeout; v != nil {
+		opts.ScheduleToStartTimeout = *v
+	}
+	if v := o.startToCloseTimeout; v != nil {
+		opts.StartToCloseTimeout = *v
+	} else if opts.StartToCloseTimeout == 0 {
+		opts.StartToCloseTimeout = 600000000000 // 10 minutes
+	}
+	if v := o.taskQueue; v != nil {
+		opts.TaskQueue = *v
+	} else if opts.TaskQueue == "" {
+		opts.TaskQueue = SeedTaskQueue
+	}
+	if v := o.waitForCancellation; v != nil {
+		opts.WaitForCancellation = *v
+	}
+	return workflow.WithActivityOptions(ctx, opts), nil
+}
+
+// WithActivityOptions specifies an initial ActivityOptions value to which defaults will be applied
+func (o *SealComparandaRunActivityOptions) WithActivityOptions(options workflow.ActivityOptions) *SealComparandaRunActivityOptions {
+	o.options = options
+	return o
+}
+
+// WithDataConverter registers a DataConverter for the (local) activity
+func (o *SealComparandaRunActivityOptions) WithDataConverter(dc converter.DataConverter) *SealComparandaRunActivityOptions {
+	o.dc = dc
+	return o
+}
+
+// WithHeartbeatTimeout sets the HeartbeatTimeout value
+func (o *SealComparandaRunActivityOptions) WithHeartbeatTimeout(d time.Duration) *SealComparandaRunActivityOptions {
+	o.heartbeatTimeout = &d
+	return o
+}
+
+// WithRetryPolicy sets the RetryPolicy value
+func (o *SealComparandaRunActivityOptions) WithRetryPolicy(policy *temporal.RetryPolicy) *SealComparandaRunActivityOptions {
+	o.retryPolicy = policy
+	return o
+}
+
+// WithScheduleToCloseTimeout sets the ScheduleToCloseTimeout value
+func (o *SealComparandaRunActivityOptions) WithScheduleToCloseTimeout(d time.Duration) *SealComparandaRunActivityOptions {
+	o.scheduleToCloseTimeout = &d
+	return o
+}
+
+// WithScheduleToStartTimeout sets the ScheduleToStartTimeout value
+func (o *SealComparandaRunActivityOptions) WithScheduleToStartTimeout(d time.Duration) *SealComparandaRunActivityOptions {
+	o.scheduleToStartTimeout = &d
+	return o
+}
+
+// WithStartToCloseTimeout sets the StartToCloseTimeout value
+func (o *SealComparandaRunActivityOptions) WithStartToCloseTimeout(d time.Duration) *SealComparandaRunActivityOptions {
+	o.startToCloseTimeout = &d
+	return o
+}
+
+// WithTaskQueue sets the TaskQueue value
+func (o *SealComparandaRunActivityOptions) WithTaskQueue(tq string) *SealComparandaRunActivityOptions {
+	o.taskQueue = &tq
+	return o
+}
+
+// WithWaitForCancellation sets the WaitForCancellation value
+func (o *SealComparandaRunActivityOptions) WithWaitForCancellation(wait bool) *SealComparandaRunActivityOptions {
+	o.waitForCancellation = &wait
+	return o
+}
+
+// SealComparandaRunLocalActivityOptions provides configuration for a(n) seed.v1.SealComparandaRun activity
+type SealComparandaRunLocalActivityOptions struct {
+	options                workflow.LocalActivityOptions
+	retryPolicy            *temporal.RetryPolicy
+	scheduleToCloseTimeout *time.Duration
+	startToCloseTimeout    *time.Duration
+	dc                     converter.DataConverter
+	fn                     func(context.Context, *SealComparandaRunInput) (*Ensured, error)
+}
+
+// NewSealComparandaRunLocalActivityOptions initializes a new SealComparandaRunLocalActivityOptions value
+func NewSealComparandaRunLocalActivityOptions() *SealComparandaRunLocalActivityOptions {
+	return &SealComparandaRunLocalActivityOptions{}
+}
+
+// Build initializes a workflow.Context with appropriate LocalActivityOptions values derived from schema defaults and any user-defined overrides
+func (o *SealComparandaRunLocalActivityOptions) Build(ctx workflow.Context) (workflow.Context, error) {
+	opts := o.options
+	if v := o.retryPolicy; v != nil {
+		opts.RetryPolicy = v
+	} else if opts.RetryPolicy == nil {
+		opts.RetryPolicy = &temporal.RetryPolicy{MaximumInterval: 60000000000, MaximumAttempts: int32(10)}
+	}
+	if v := o.scheduleToCloseTimeout; v != nil {
+		opts.ScheduleToCloseTimeout = *v
+	}
+	if v := o.startToCloseTimeout; v != nil {
+		opts.StartToCloseTimeout = *v
+	} else if opts.StartToCloseTimeout == 0 {
+		opts.StartToCloseTimeout = 600000000000 // 10 minutes
+	}
+	return workflow.WithLocalActivityOptions(ctx, opts), nil
+}
+
+// Local specifies a custom seed.v1.SealComparandaRun implementation
+func (o *SealComparandaRunLocalActivityOptions) Local(fn func(context.Context, *SealComparandaRunInput) (*Ensured, error)) *SealComparandaRunLocalActivityOptions {
+	o.fn = fn
+	return o
+}
+
+// WithLocalActivityOptions specifies an initial LocalActivityOptions value to which defaults will be applied
+func (o *SealComparandaRunLocalActivityOptions) WithLocalActivityOptions(options workflow.LocalActivityOptions) *SealComparandaRunLocalActivityOptions {
+	o.options = options
+	return o
+}
+
+// WithDataConverter registers a DataConverter for the (local) activity
+func (o *SealComparandaRunLocalActivityOptions) WithDataConverter(dc converter.DataConverter) *SealComparandaRunLocalActivityOptions {
+	o.dc = dc
+	return o
+}
+
+// WithRetryPolicy sets the RetryPolicy value
+func (o *SealComparandaRunLocalActivityOptions) WithRetryPolicy(policy *temporal.RetryPolicy) *SealComparandaRunLocalActivityOptions {
+	o.retryPolicy = policy
+	return o
+}
+
+// WithScheduleToCloseTimeout sets the ScheduleToCloseTimeout value
+func (o *SealComparandaRunLocalActivityOptions) WithScheduleToCloseTimeout(d time.Duration) *SealComparandaRunLocalActivityOptions {
+	o.scheduleToCloseTimeout = &d
+	return o
+}
+
+// WithStartToCloseTimeout sets the StartToCloseTimeout value
+func (o *SealComparandaRunLocalActivityOptions) WithStartToCloseTimeout(d time.Duration) *SealComparandaRunLocalActivityOptions {
+	o.startToCloseTimeout = &d
+	return o
+}
+
 // RegisterSetVoteActivity registers a seed.v1.SetVote activity
 func RegisterSetVoteActivity(r worker.ActivityRegistry, fn func(context.Context, *SetVoteInput) (*Ensured, error)) {
 	r.RegisterActivityWithOptions(fn, activity.RegisterOptions{
@@ -6018,6 +7174,35 @@ func (c *TestSeedClient) GetLoadComparandaResults(ctx context.Context, workflowI
 	return &testLoadComparandaResultsRun{env: c.env, workflows: c.workflows}
 }
 
+// LoadComparandaRun executes a(n) seed.v1.LoadComparandaRun workflow in the test environment
+func (c *TestSeedClient) LoadComparandaRun(ctx context.Context, req *ComparandaRunInput, opts ...*LoadComparandaRunOptions) (*Loaded, error) {
+	run, err := c.LoadComparandaRunAsync(ctx, req, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return run.Get(ctx)
+}
+
+// LoadComparandaRunAsync executes a(n) seed.v1.LoadComparandaRun workflow in the test environment
+func (c *TestSeedClient) LoadComparandaRunAsync(ctx context.Context, req *ComparandaRunInput, options ...*LoadComparandaRunOptions) (LoadComparandaRunRun, error) {
+	var o *LoadComparandaRunOptions
+	if len(options) > 0 && options[0] != nil {
+		o = options[0]
+	} else {
+		o = NewLoadComparandaRunOptions()
+	}
+	opts, err := o.Build(req.ProtoReflect())
+	if err != nil {
+		return nil, fmt.Errorf("error initializing client.StartWorkflowOptions: %w", err)
+	}
+	return &testLoadComparandaRunRun{client: c, env: c.env, opts: &opts, req: req, workflows: c.workflows}, nil
+}
+
+// GetLoadComparandaRun is a noop
+func (c *TestSeedClient) GetLoadComparandaRun(ctx context.Context, workflowID string, runID string) LoadComparandaRunRun {
+	return &testLoadComparandaRunRun{env: c.env, workflows: c.workflows}
+}
+
 // LoadDataset executes a(n) seed.v1.LoadDataset workflow in the test environment
 func (c *TestSeedClient) LoadDataset(ctx context.Context, req *LoadDatasetInput, opts ...*LoadDatasetOptions) (*LoadDatasetOutput, error) {
 	run, err := c.LoadDatasetAsync(ctx, req, opts...)
@@ -6229,6 +7414,64 @@ func (r *testLoadComparandaResultsRun) RunID() string {
 
 // Terminate terminates a workflow in execution, returning an error if applicable
 func (r *testLoadComparandaResultsRun) Terminate(ctx context.Context, reason string, details ...interface{}) error {
+	return r.client.TerminateWorkflow(ctx, r.ID(), r.RunID(), reason, details...)
+}
+
+var _ LoadComparandaRunRun = &testLoadComparandaRunRun{}
+
+// testLoadComparandaRunRun provides convenience methods for interacting with a(n) seed.v1.LoadComparandaRun workflow in the test environment
+type testLoadComparandaRunRun struct {
+	client    *TestSeedClient
+	env       *testsuite.TestWorkflowEnvironment
+	isStarted atomic.Bool
+	opts      *client.StartWorkflowOptions
+	req       *ComparandaRunInput
+	workflows SeedWorkflows
+}
+
+// Cancel requests cancellation of a workflow in execution, returning an error if applicable
+func (r *testLoadComparandaRunRun) Cancel(ctx context.Context) error {
+	return r.client.CancelWorkflow(ctx, r.ID(), r.RunID())
+}
+
+// Get retrieves a test seed.v1.LoadComparandaRun workflow result
+func (r *testLoadComparandaRunRun) Get(context.Context) (*Loaded, error) {
+	if r.isStarted.CompareAndSwap(false, true) {
+		r.env.ExecuteWorkflow(LoadComparandaRunWorkflowName, r.req)
+	}
+	if !r.env.IsWorkflowCompleted() {
+		return nil, errors.New("workflow in progress")
+	}
+	if err := r.env.GetWorkflowError(); err != nil {
+		return nil, err
+	}
+	var result Loaded
+	if err := r.env.GetWorkflowResult(&result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// ID returns a test seed.v1.LoadComparandaRun workflow run's workflow ID
+func (r *testLoadComparandaRunRun) ID() string {
+	if r.opts != nil {
+		return r.opts.ID
+	}
+	return ""
+}
+
+// Run noop implementation
+func (r *testLoadComparandaRunRun) Run() client.WorkflowRun {
+	return nil
+}
+
+// RunID noop implementation
+func (r *testLoadComparandaRunRun) RunID() string {
+	return ""
+}
+
+// Terminate terminates a workflow in execution, returning an error if applicable
+func (r *testLoadComparandaRunRun) Terminate(ctx context.Context, reason string, details ...interface{}) error {
 	return r.client.TerminateWorkflow(ctx, r.ID(), r.RunID(), reason, details...)
 }
 

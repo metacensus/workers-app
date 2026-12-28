@@ -187,6 +187,63 @@ func TestActivities_IndexComparandaResults(t *testing.T) {
 	}
 }
 
+// TestActivities_CheckComparandaRun registers no expectation on the client:
+// a check makes no API call.
+func TestActivities_CheckComparandaRun(t *testing.T) {
+	in := func(edit func(*pb.ComparandaRunInput)) *pb.ComparandaRunInput {
+		out := &pb.ComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID}
+		if edit != nil {
+			edit(out)
+		}
+		return out
+	}
+	withFiles := func(r *pb.ComparandaRunInput) { r.Files = resFilesKey }
+	tests := []struct {
+		name    string
+		in      *pb.ComparandaRunInput
+		archive []byte // resZip's when nil
+		files   []byte // the files archive; none at resFilesKey when nil
+		wantErr string
+	}{
+		{name: "error - unknown topic", in: in(func(r *pb.ComparandaRunInput) { r.Topic = "nope" }), wantErr: seed.ErrTypeUnknownKey},
+		{name: "error - no topic id", in: in(func(r *pb.ComparandaRunInput) { r.TopicId = "" }), wantErr: seed.ErrTypeInvalid},
+		{name: "success - a finished run the API takes whole", in: in(nil)},
+		{name: "success - a files archive holding each paper's PDF", in: in(withFiles), files: filesZip(t, map[string][]byte{resRun + "/" + resPaper + ".pdf": resPDF})},
+		{name: "error - unknown archive", in: in(func(r *pb.ComparandaRunInput) { r.Key = "nope" }), wantErr: seed.ErrTypeUnknownKey},
+		{name: "error - a paper id ending in a year alone", in: in(nil), archive: resZipOf(t, "Smith_2019"), wantErr: seed.ErrTypeInvalid},
+		{name: "error - a paper id ending in a zero-led number", in: in(nil), archive: resZipOf(t, "Synth_2026_0001"), wantErr: seed.ErrTypeInvalid},
+		{name: "error - a table that does not parse", in: in(nil), archive: resZipEdited(t, resPaper, func(name string, b []byte) []byte {
+			if strings.HasSuffix(name, "/batchs.jsonl") {
+				return []byte("{")
+			}
+			return b
+		}), wantErr: seed.ErrTypeInvalid},
+		{name: "error - unknown files archive", in: in(withFiles), wantErr: seed.ErrTypeUnknownKey},
+		{name: "error - the files archive holds no PDF of the run's paper", in: in(withFiles), files: filesZip(t, map[string][]byte{resRun + "/Other_2019_1.pdf": resPDF}), wantErr: seed.ErrTypeInvalid},
+		{name: "error - a file that is not a PDF", in: in(withFiles), files: filesZip(t, map[string][]byte{resRun + "/" + resPaper + ".pdf": []byte("<html>")}), wantErr: seed.ErrTypeInvalid},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			archive := tt.archive
+			if archive == nil {
+				archive = resZip(t)
+			}
+			archives := keyedArchives{resKey: archive}
+			if tt.files != nil {
+				archives[resFilesKey] = tt.files
+			}
+			err := resActivities(t, seedv1.NewMockClient(t), archives).CheckComparandaRun(context.Background(), tt.in)
+			if tt.wantErr != "" {
+				requireErrType(t, err, tt.wantErr)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestActivities_EnsureComparandaRun(t *testing.T) {
 	b := resZip(t)
 	zr, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
@@ -197,9 +254,8 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows := uint32(len(plan.Papers[0].Result.GetRows()))
 	vocab := plan.Vocabularies[0].GetName()
-	in := &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID}
+	in := &pb.ComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID}
 
 	// publication expects the publication of the identifier and the topic's paper.
 	publication := func(scheme v1.Identifier_Scheme, value string) func(t *testing.T, m *seedv1.MockClient) {
@@ -213,10 +269,6 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 	}
 	// paper expects the publication of the run's PMID and the topic's paper.
 	paper := publication(v1.Identifier_Pmid, "12345678")
-	readBack := func(m *seedv1.MockClient, rows uint32) {
-		m.EXPECT().ListResults(mock.Anything, actToken("dana"), mock.Anything).
-			Return(&v1.ResultList{Items: []*v1.ResultSummary{{Id: "result:a", PaperId: actPaperID, Rows: rows}}}, nil).Once()
-	}
 	// created expects a first load's records, each created, after its paper's.
 	created := func(m *seedv1.MockClient) {
 		m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.RunList{}, nil).Once()
@@ -235,10 +287,6 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 		m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.ReviewSetCreateRequest) bool {
 			return req.GetPaperId() == actPaperID
 		})).Return(&v1.ReviewSet{Id: "review-set:a"}, nil).Once()
-		m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.ReviewSetCreateRequest) bool {
-			return req.GetPaperId() == "" && req.GetRunId() == resRunID
-		})).Return(&v1.ReviewSet{Id: "review-set:run"}, nil).Once()
-		readBack(m, rows)
 	}
 	k := func(kind, key, id string, o pb.Outcome) *pb.Ensured {
 		return &pb.Ensured{Key: kind + "/" + resRun + "/" + key, Id: id, Outcome: o}
@@ -246,7 +294,7 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 
 	tests := []struct {
 		name    string
-		in      *pb.EnsureComparandaRunInput
+		in      *pb.ComparandaRunInput
 		archive []byte // resZip's when nil
 		paper   string // the archive's paper, resPaper when empty
 		setup   func(t *testing.T, m *seedv1.MockClient)
@@ -255,7 +303,7 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 	}{
 		{
 			name: "success - the input's name records a new run beside the folder's",
-			in:   &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID, Name: "reload-2"},
+			in:   &pb.ComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID, Name: "reload-2"},
 			setup: func(t *testing.T, m *seedv1.MockClient) {
 				paper(t, m)
 				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).
@@ -271,10 +319,6 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 				m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.ReviewSetCreateRequest) bool {
 					return req.GetPaperId() == actPaperID
 				})).Return(&v1.ReviewSet{Id: "review-set:a"}, nil).Once()
-				m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.ReviewSetCreateRequest) bool {
-					return req.GetPaperId() == ""
-				})).Return(&v1.ReviewSet{Id: "review-set:run"}, nil).Once()
-				readBack(m, rows)
 			},
 			want: []*pb.Ensured{
 				k("publication", resPaper, actPubID, pb.Outcome_OUTCOME_FOUND),
@@ -283,11 +327,10 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 				k("vocabulary", vocab, "vocabulary:a", pb.Outcome_OUTCOME_CREATED),
 				k("result", resPaper, "result:a", pb.Outcome_OUTCOME_CREATED),
 				k("review-set", resPaper, "review-set:a", pb.Outcome_OUTCOME_CREATED),
-				k("review-set", "run", "review-set:run", pb.Outcome_OUTCOME_CREATED),
 			},
 		},
 		{
-			name: "success - first load creates the run and each record, the run-wide set last",
+			name: "success - first load creates the run and each record but the run-wide set",
 			in:   in,
 			setup: func(t *testing.T, m *seedv1.MockClient) {
 				paper(t, m)
@@ -300,7 +343,6 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 				k("vocabulary", vocab, "vocabulary:a", pb.Outcome_OUTCOME_CREATED),
 				k("result", resPaper, "result:a", pb.Outcome_OUTCOME_CREATED),
 				k("review-set", resPaper, "review-set:a", pb.Outcome_OUTCOME_CREATED),
-				k("review-set", "run", "review-set:run", pb.Outcome_OUTCOME_CREATED),
 			},
 		},
 		{
@@ -319,7 +361,6 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 				k("vocabulary", vocab, "vocabulary:a", pb.Outcome_OUTCOME_CREATED),
 				k("result", resDOIPaper, "result:a", pb.Outcome_OUTCOME_CREATED),
 				k("review-set", resDOIPaper, "review-set:a", pb.Outcome_OUTCOME_CREATED),
-				k("review-set", "run", "review-set:run", pb.Outcome_OUTCOME_CREATED),
 			},
 		},
 		{
@@ -328,7 +369,6 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			setup: func(t *testing.T, m *seedv1.MockClient) {
 				paper(t, m)
 				heldOf(plan).expectFound(m)
-				readBack(m, rows)
 			},
 			want: []*pb.Ensured{
 				k("publication", resPaper, actPubID, pb.Outcome_OUTCOME_FOUND),
@@ -337,7 +377,6 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 				k("vocabulary", vocab, "vocabulary:a", pb.Outcome_OUTCOME_FOUND),
 				k("result", resPaper, "result:a", pb.Outcome_OUTCOME_FOUND),
 				k("review-set", resPaper, "review-set:a", pb.Outcome_OUTCOME_FOUND),
-				k("review-set", "run", "review-set:run", pb.Outcome_OUTCOME_FOUND),
 			},
 		},
 		{
@@ -351,10 +390,6 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 				m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.ReviewSetCreateRequest) bool {
 					return req.GetPaperId() == actPaperID
 				})).Return(&v1.ReviewSet{Id: "review-set:a"}, nil).Once()
-				m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.ReviewSetCreateRequest) bool {
-					return req.GetPaperId() == ""
-				})).Return(&v1.ReviewSet{Id: "review-set:run"}, nil).Once()
-				readBack(m, rows)
 			},
 			want: []*pb.Ensured{
 				k("publication", resPaper, actPubID, pb.Outcome_OUTCOME_FOUND),
@@ -363,22 +398,21 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 				k("vocabulary", vocab, "vocabulary:a", pb.Outcome_OUTCOME_FOUND),
 				k("result", resPaper, "result:a", pb.Outcome_OUTCOME_FOUND),
 				k("review-set", resPaper, "review-set:a", pb.Outcome_OUTCOME_CREATED),
-				k("review-set", "run", "review-set:run", pb.Outcome_OUTCOME_CREATED),
 			},
 		},
 		{
-			name: "success - a complete run's records that differ are each reported, and nothing is written",
+			name: "success - a sealed run's records that differ are each reported, and nothing is written",
 			in:   in,
 			setup: func(t *testing.T, m *seedv1.MockClient) {
 				paper(t, m)
 				h := heldOf(plan)
+				h.run.Seal = &v1.Seal{}
 				h.vocabularies.Items[0].Version = "other"
 				h.result.Rows = append(h.result.Rows, &v1.ResultRow{Key: "other"})
 				for _, set := range h.sets.Items {
 					set.ReviewItems = append(set.ReviewItems, &v1.ReviewItem{Key: "other"})
 				}
 				h.expectFound(m)
-				readBack(m, rows+1)
 			},
 			want: []*pb.Ensured{
 				k("publication", resPaper, actPubID, pb.Outcome_OUTCOME_FOUND),
@@ -387,23 +421,7 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 				k("vocabulary", vocab, "vocabulary:a", pb.Outcome_OUTCOME_DIFFERS),
 				k("result", resPaper, "result:a", pb.Outcome_OUTCOME_DIFFERS),
 				k("review-set", resPaper, "review-set:a", pb.Outcome_OUTCOME_DIFFERS),
-				k("review-set", "run", "review-set:run", pb.Outcome_OUTCOME_DIFFERS),
 			},
-		},
-		{
-			name: "error - the read-back holds other rows than the folder",
-			in:   in,
-			setup: func(t *testing.T, m *seedv1.MockClient) {
-				paper(t, m)
-				m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.RunList{}, nil).Once()
-				m.EXPECT().CreateRun(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.Run{Id: resRunID}, nil).Once()
-				h := heldOf(plan)
-				h.sets.Items = h.sets.Items[:1]
-				h.expectRecords(m)
-				m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.ReviewSet{Id: "review-set:run"}, nil).Once()
-				readBack(m, rows+1)
-			},
-			wantErr: seed.ErrTypeInvalid,
 		},
 		{
 			name: "error - a result over the API's cap is refused as invalid",
@@ -478,30 +496,16 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 		},
 		// No create is expected: the differing record is seen before any write.
 		{
-			name: "error - a run not yet complete holds a record that differs",
+			name: "error - a run not yet sealed holds a record that differs",
 			in:   in,
 			setup: func(t *testing.T, m *seedv1.MockClient) {
 				paper(t, m)
 				h := heldOf(plan)
 				h.result.Rows[0].Cells = nil
-				h.sets.Items = nil
 				h.expectFound(m)
 			},
 			wantErr: seed.ErrTypeConflict,
 		},
-		// No call is expected: a paper id without its PMID fails before any write.
-		{name: "error - a paper id ending in a year alone", in: in, archive: resZipOf(t, "Smith_2019"), wantErr: seed.ErrTypeInvalid},
-		{name: "error - a paper id ending in a zero-led number", in: in, archive: resZipOf(t, "Synth_2026_0001"), wantErr: seed.ErrTypeInvalid},
-		// Nor here: the folder is read whole before any write.
-		{name: "error - a table that does not parse", in: in, archive: resZipEdited(t, resPaper, func(name string, b []byte) []byte {
-			if strings.HasSuffix(name, "/batchs.jsonl") {
-				return []byte("{")
-			}
-			return b
-		}), wantErr: seed.ErrTypeInvalid},
-		{name: "error - unknown topic", in: &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "nope", TopicId: actTopicID}, wantErr: seed.ErrTypeUnknownKey},
-		{name: "error - no topic id", in: &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd"}, wantErr: seed.ErrTypeInvalid},
-		{name: "error - unknown archive", in: &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: "nope", Run: resRun, Topic: "dpyd", TopicId: actTopicID}, wantErr: seed.ErrTypeUnknownKey},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -586,9 +590,6 @@ func (h heldPlan) expectRecords(m *seedv1.MockClient) {
 	m.EXPECT().ListResults(mock.Anything, tok, mock.Anything).Return(results, nil).Once()
 	m.EXPECT().ListReviewSets(mock.Anything, tok, &v1.ReviewSetListRequest{TopicId: actTopicID, RunId: resRunID, PaperId: actPaperID}).
 		Return(&v1.ReviewSetList{Items: h.sets.GetItems()[:min(1, len(h.sets.GetItems()))]}, nil).Once()
-	if len(h.sets.GetItems()) > 0 {
-		m.EXPECT().ListReviewSets(mock.Anything, tok, &v1.ReviewSetListRequest{TopicId: actTopicID, RunId: resRunID}).Return(h.sets, nil).Once()
-	}
 }
 
 // withFile is papers as a load naming files records them, each naming id.
@@ -617,15 +618,6 @@ func mustSub(t *testing.T, fsys fs.FS, dir string) fs.FS {
 // run names its papers with no publication file.
 func TestActivities_EnsureComparandaRun_CreatesNameTheirTopicAndRun(t *testing.T) {
 	b := resZip(t)
-	zr, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan, err := comparanda.Read(mustSub(t, zr, resRun), actTopicID, map[string]string{resPaper: actPaperID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	rows := uint32(len(plan.Papers[0].Result.GetRows()))
 	m := seedv1.NewMockClient(t)
 	actLogin(t, m, "dana", actToken("dana"))
 	tok := actToken("dana")
@@ -667,11 +659,9 @@ func TestActivities_EnsureComparandaRun_CreatesNameTheirTopicAndRun(t *testing.T
 	m.EXPECT().CreateReviewSet(mock.Anything, tok, mock.Anything).RunAndReturn(func(_ context.Context, _ string, r *v1.ReviewSetCreateRequest) (*v1.ReviewSet, error) {
 		check("review set", r.GetTopicId(), r.GetRunId(), true)
 		return &v1.ReviewSet{Id: "review-set:a"}, nil
-	}).Twice()
-	m.EXPECT().ListResults(mock.Anything, tok, mock.Anything).
-		Return(&v1.ResultList{Items: []*v1.ResultSummary{{Id: "result:a", PaperId: actPaperID, Rows: rows}}}, nil).Once()
+	}).Once()
 	a := resActivities(t, m, resArchives{b})
-	in := &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID}
+	in := &pb.ComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID}
 	if _, err := a.EnsureComparandaRun(context.Background(), in); err != nil {
 		t.Fatal(err)
 	}
@@ -681,8 +671,8 @@ func TestActivities_EnsureComparandaRun_CreatesNameTheirTopicAndRun(t *testing.T
 }
 
 // TestActivities_EnsureComparandaRun_ConflictAboutNoCell holds a run whose
-// sidecar has a conflict about no cell of its paper's result through to
-// completion.
+// sidecar has a conflict about no cell of its paper's result through its
+// write.
 func TestActivities_EnsureComparandaRun_ConflictAboutNoCell(t *testing.T) {
 	b := resZipEdited(t, resPaper, func(name string, b []byte) []byte {
 		if !strings.HasSuffix(name, "formal.json") {
@@ -729,12 +719,9 @@ func TestActivities_EnsureComparandaRun_ConflictAboutNoCell(t *testing.T) {
 			}
 		}
 		return true
-	})).Return(&v1.ReviewSet{Id: "review-set:a"}, nil).Twice()
-	m.EXPECT().ListResults(mock.Anything, tok, mock.Anything).RunAndReturn(func(context.Context, string, *v1.ResultListRequest) (*v1.ResultList, error) {
-		return &v1.ResultList{Items: []*v1.ResultSummary{{Id: "result:a", PaperId: actPaperID, Rows: uint32(len(held))}}}, nil
-	}).Once()
+	})).Return(&v1.ReviewSet{Id: "review-set:a"}, nil).Once()
 	a := resActivities(t, m, resArchives{b})
-	in := &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID}
+	in := &pb.ComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID}
 	if _, err := a.EnsureComparandaRun(context.Background(), in); err != nil {
 		t.Fatalf("a run holding a conflict about no cell: %v", err)
 	}
@@ -786,12 +773,11 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows := uint32(len(plan.Papers[0].Result.GetRows()))
 	vocab := plan.Vocabularies[0].GetName()
 	sum := sha256.Sum256(resPDF)
 	digest := hex.EncodeToString(sum[:])
 	tok := actToken("dana")
-	in := &pb.EnsureComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID, Files: resFilesKey}
+	in := &pb.ComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID, Files: resFilesKey}
 	withPDF := filesZip(t, map[string][]byte{resRun + "/" + resPaper + ".pdf": resPDF})
 	filed := withFile(plan.Run.GetPapers(), "file:a")
 	k := func(kind, key, id string, o pb.Outcome) *pb.Ensured {
@@ -809,15 +795,12 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 		h := heldOf(plan)
 		h.run.Papers = filed
 		h.expectFound(m)
-		m.EXPECT().ListResults(mock.Anything, tok, mock.Anything).
-			Return(&v1.ResultList{Items: []*v1.ResultSummary{{Id: "result:a", PaperId: actPaperID, Rows: rows}}}, nil).Once()
 	}
 	rest := []*pb.Ensured{
 		k("run", "run", resRunID, pb.Outcome_OUTCOME_FOUND),
 		k("vocabulary", vocab, "vocabulary:a", pb.Outcome_OUTCOME_FOUND),
 		k("result", resPaper, "result:a", pb.Outcome_OUTCOME_FOUND),
 		k("review-set", resPaper, "review-set:a", pb.Outcome_OUTCOME_FOUND),
-		k("review-set", "run", "review-set:run", pb.Outcome_OUTCOME_FOUND),
 	}
 	head := []*pb.Ensured{
 		k("publication", resPaper, actPubID, pb.Outcome_OUTCOME_FOUND),
@@ -884,12 +867,7 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 					ps := r.GetPapers()
 					return len(ps) == 1 && ps[0].GetPaperId() == actPaperID && ps[0].GetPublicationFileId() == "file:a"
 				})).Return(&v1.Run{Id: resRunID}, nil).Once()
-				h := heldOf(plan)
-				h.sets.Items = h.sets.Items[:1]
-				h.expectRecords(m)
-				m.EXPECT().ListResults(mock.Anything, tok, mock.Anything).
-					Return(&v1.ResultList{Items: []*v1.ResultSummary{{Id: "result:a", PaperId: actPaperID, Rows: rows}}}, nil).Once()
-				m.EXPECT().CreateReviewSet(mock.Anything, tok, mock.Anything).Return(&v1.ReviewSet{Id: "review-set:run"}, nil).Once()
+				heldOf(plan).expectRecords(m)
 			},
 			want: append(append(head,
 				k("publication-version", resPaper, "version:a", pb.Outcome_OUTCOME_FOUND),
@@ -897,8 +875,7 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 				k("run", "run", resRunID, pb.Outcome_OUTCOME_CREATED),
 				k("vocabulary", vocab, "vocabulary:a", pb.Outcome_OUTCOME_FOUND),
 				k("result", resPaper, "result:a", pb.Outcome_OUTCOME_FOUND),
-				k("review-set", resPaper, "review-set:a", pb.Outcome_OUTCOME_FOUND),
-				k("review-set", "run", "review-set:run", pb.Outcome_OUTCOME_CREATED)),
+				k("review-set", resPaper, "review-set:a", pb.Outcome_OUTCOME_FOUND)),
 		},
 		{
 			name:  "error - a run of the folder's name recorded without the papers' files",
@@ -913,10 +890,6 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 			},
 			wantErr: seed.ErrTypeConflict,
 		},
-		// No call is expected: a paper without its PDF fails before any write.
-		{name: "error - the files archive holds no PDF of the run's paper", files: filesZip(t, map[string][]byte{resRun + "/Other_2019_1.pdf": resPDF}), wantErr: seed.ErrTypeInvalid},
-		{name: "error - unknown files archive", wantErr: seed.ErrTypeUnknownKey},
-		{name: "error - a file that is not a PDF", files: filesZip(t, map[string][]byte{resRun + "/" + resPaper + ".pdf": []byte("<html>")}), wantErr: seed.ErrTypeInvalid},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -945,6 +918,145 @@ func TestActivities_EnsureComparandaRun_Files(t *testing.T) {
 	}
 }
 
+func TestActivities_SealComparandaRun(t *testing.T) {
+	b := resZip(t)
+	zr, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := comparanda.Read(mustSub(t, zr, resRun), actTopicID, map[string]string{resPaper: actPaperID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := uint32(len(plan.Papers[0].Result.GetRows()))
+	tok := actToken("dana")
+	papers := []*pb.Ensured{{Key: "paper/" + resRun + "/" + resPaper, Id: actPaperID, Outcome: pb.Outcome_OUTCOME_FOUND}}
+	in := func(runID string, papers []*pb.Ensured) *pb.SealComparandaRunInput {
+		return &pb.SealComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID, RunId: runID, Papers: papers}
+	}
+	// runs expects the sign-in and the topic's runs, the load's sealed when sealed is.
+	runs := func(t *testing.T, m *seedv1.MockClient, sealed bool) {
+		actLogin(t, m, "dana", tok)
+		run := heldOf(plan).run
+		if sealed {
+			run.Seal = &v1.Seal{}
+		}
+		m.EXPECT().ListRuns(mock.Anything, tok, &v1.RunListRequest{TopicId: actTopicID}).Return(&v1.RunList{Items: []*v1.Run{{Id: "run:other"}, run}}, nil).Once()
+	}
+	readBack := func(m *seedv1.MockClient, items ...*v1.ResultSummary) {
+		m.EXPECT().ListResults(mock.Anything, tok, &v1.ResultListRequest{TopicId: actTopicID, RunId: resRunID}).Return(&v1.ResultList{Items: items}, nil).Once()
+	}
+	// held expects the read of the run-wide set the API holds.
+	held := func(m *seedv1.MockClient, set *v1.ReviewSet) {
+		m.EXPECT().ListReviewSets(mock.Anything, tok, &v1.ReviewSetListRequest{TopicId: actTopicID, RunId: resRunID}).
+			Return(&v1.ReviewSetList{Items: []*v1.ReviewSet{heldOf(plan).sets.GetItems()[0], set}}, nil).Once()
+	}
+	result := &v1.ResultSummary{Id: "result:a", PaperId: actPaperID, Rows: rows}
+	sealed := proto.CloneOf(plan.RunWide)
+	sealed.RunId = resRunID
+	runWide := mock.MatchedBy(func(r *v1.ReviewSetCreateRequest) bool { return proto.Equal(sealed, r) })
+	setOf := func(o pb.Outcome) *pb.Ensured {
+		return &pb.Ensured{Key: "review-set/" + resRun + "/run", Id: "review-set:run", Outcome: o}
+	}
+
+	tests := []struct {
+		name    string
+		in      *pb.SealComparandaRunInput
+		setup   func(t *testing.T, m *seedv1.MockClient)
+		want    *pb.Ensured
+		wantErr string
+	}{
+		// No call is expected: each is refused before any.
+		{name: "error - no run id", in: in("", papers), wantErr: seed.ErrTypeInvalid},
+		{name: "error - a paper of the run without an id", in: in(resRunID, nil), wantErr: seed.ErrTypeInvalid},
+		{
+			name: "success - an unsealed run is read back, then sealed",
+			in:   in(resRunID, papers),
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				runs(t, m, false)
+				readBack(m, result)
+				m.EXPECT().CreateReviewSet(mock.Anything, tok, runWide).Return(&v1.ReviewSet{Id: "review-set:run"}, nil).Once()
+			},
+			want: setOf(pb.Outcome_OUTCOME_CREATED),
+		},
+		{
+			name: "success - a sealed run's set is found, and nothing is written",
+			in:   in(resRunID, papers),
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				runs(t, m, true)
+				held(m, heldOf(plan).sets.GetItems()[1])
+			},
+			want: setOf(pb.Outcome_OUTCOME_FOUND),
+		},
+		{
+			name: "success - a sealed run's set that differs is reported, and nothing is written",
+			in:   in(resRunID, papers),
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				runs(t, m, true)
+				set := heldOf(plan).sets.GetItems()[1]
+				set.ReviewItems = append(set.ReviewItems, &v1.ReviewItem{Key: "other"})
+				held(m, set)
+			},
+			want: setOf(pb.Outcome_OUTCOME_DIFFERS),
+		},
+		{
+			name: "error - the topic holds no run of the id",
+			in:   in("run:gone", papers),
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				runs(t, m, false)
+			},
+			wantErr: seed.ErrTypeInvalid,
+		},
+		// No set is created: a run whose rows disagree is never sealed.
+		{
+			name: "error - the read-back holds other rows than the folder",
+			in:   in(resRunID, papers),
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				runs(t, m, false)
+				readBack(m, &v1.ResultSummary{Id: "result:a", PaperId: actPaperID, Rows: rows + 1})
+			},
+			wantErr: seed.ErrTypeInvalid,
+		},
+		{
+			name: "error - the read-back holds fewer results than the folder's papers",
+			in:   in(resRunID, papers),
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				runs(t, m, false)
+				readBack(m)
+			},
+			wantErr: seed.ErrTypeInvalid,
+		},
+		{
+			name: "error - the API refuses the seal",
+			in:   in(resRunID, papers),
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				runs(t, m, false)
+				readBack(m, result)
+				m.EXPECT().CreateReviewSet(mock.Anything, tok, runWide).
+					Return(nil, &seed.APIError{RPC: "CreateReviewSet", Status: 422, Body: "seal_unverified"}).Once()
+			},
+			wantErr: seed.ErrTypeInvalid,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := seedv1.NewMockClient(t)
+			if tt.setup != nil {
+				tt.setup(t, m)
+			}
+			got, err := resActivities(t, m, resArchives{b}).SealComparandaRun(context.Background(), tt.in)
+			if tt.wantErr != "" {
+				requireErrType(t, err, tt.wantErr)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			requireProtoEqual(t, tt.want, got)
+		})
+	}
+}
+
 // countingArchives is keyedArchives that counts each key's reads.
 type countingArchives struct {
 	keyedArchives
@@ -960,23 +1072,34 @@ func (a *countingArchives) Get(ctx context.Context, key string) ([]byte, error) 
 // archives stay held between activities, so each is read once.
 func TestActivities_ArchivesReadOnce(t *testing.T) {
 	const thirdKey = "release/third.zip"
-	archives := &countingArchives{keyedArchives: keyedArchives{resKey: resZip(t), resFilesKey: filesZip(t, map[string][]byte{"run-a/x.pdf": resPDF}), thirdKey: resZip(t)}, reads: map[string]int{}}
-	a := resActivities(t, seedv1.NewMockClient(t), archives)
+	archives := &countingArchives{keyedArchives: keyedArchives{resKey: resZip(t), resFilesKey: filesZip(t, map[string][]byte{resRun + "/" + resPaper + ".pdf": resPDF}), thirdKey: resZip(t)}, reads: map[string]int{}}
+	m := seedv1.NewMockClient(t)
+	actLogin(t, m, "dana", actToken("dana"))
+	// Ensure and Seal stop at their first call, once the archives are read.
+	m.EXPECT().CreatePublication(mock.Anything, mock.Anything, mock.Anything).Return(nil, errAPIDown).Once()
+	m.EXPECT().ListRuns(mock.Anything, mock.Anything, mock.Anything).Return(nil, errAPIDown).Once()
+	a := resActivities(t, m, archives)
+	ctx := context.Background()
 	index := func(key string) {
-		_, _ = a.IndexComparandaResults(context.Background(), &pb.IndexComparandaResultsInput{Key: key}) //nolint:errcheck // only the reads are counted; the files archive holds no run folder, so its index fails
+		_, _ = a.IndexComparandaResults(ctx, &pb.IndexComparandaResultsInput{Key: key}) //nolint:errcheck // only the reads are counted; the files archive holds no run folder, so its index fails
 	}
-	for range 3 {
-		index(resKey)
-		index(resFilesKey)
+	run := &pb.ComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID, Files: resFilesKey}
+	index(resKey)
+	if err := a.CheckComparandaRun(ctx, run); err != nil {
+		t.Fatal(err)
 	}
+	_, _ = a.EnsureComparandaRun(ctx, run) //nolint:errcheck // only the reads are counted
+	seal := &pb.SealComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID, RunId: resRunID,
+		Papers: []*pb.Ensured{{Key: "paper/" + resRun + "/" + resPaper, Id: actPaperID}}}
+	_, _ = a.SealComparandaRun(ctx, seal) //nolint:errcheck // only the reads are counted
 	if archives.reads[resKey] != 1 || archives.reads[resFilesKey] != 1 {
 		t.Errorf("reads = %v, want each key once", archives.reads)
 	}
 	// A third key evicts the least recently opened; the other stays held.
 	index(thirdKey)
-	index(resFilesKey)
 	index(resKey)
-	if archives.reads[thirdKey] != 1 || archives.reads[resFilesKey] != 1 || archives.reads[resKey] != 2 {
+	index(resFilesKey)
+	if archives.reads[thirdKey] != 1 || archives.reads[resKey] != 1 || archives.reads[resFilesKey] != 2 {
 		t.Errorf("reads after a third key = %v, want the evicted key read again and the held ones not", archives.reads)
 	}
 }
