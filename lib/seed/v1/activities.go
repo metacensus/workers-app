@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"time"
 
 	v1 "github.com/metacensus/library-api/go/metacensus/v1"
@@ -205,9 +206,10 @@ func (a *Activities) signUp(ctx context.Context, user User, id *Identity) (strin
 }
 
 // EnsureTopic lists the topics as the topic's author and matches the
-// dataset's name and the author's key id; it creates the topic, signed by the
-// author, only when none matches.
-func (a *Activities) EnsureTopic(ctx context.Context, in *pb.EnsureInput) (*pb.Ensured, error) {
+// topic's name and the author's key id; it creates the topic, signed by the
+// author, only when none matches. The topic is the dataset's, or the one the
+// release the input names defines.
+func (a *Activities) EnsureTopic(ctx context.Context, in *pb.EnsureTopicInput) (*pb.Ensured, error) {
 	out, err := a.ensureTopic(ctx, in)
 	if err != nil {
 		return nil, fail("ensure topic", in.GetKey(), err)
@@ -215,12 +217,18 @@ func (a *Activities) EnsureTopic(ctx context.Context, in *pb.EnsureInput) (*pb.E
 	return out, nil
 }
 
-func (a *Activities) ensureTopic(ctx context.Context, in *pb.EnsureInput) (*pb.Ensured, error) {
+func (a *Activities) ensureTopic(ctx context.Context, in *pb.EnsureTopicInput) (*pb.Ensured, error) {
 	ds, err := a.datasets.Get(in.GetDataset())
 	if err != nil {
 		return nil, err
 	}
-	topic, err := ds.Topic(in.GetKey())
+	var release fs.FS
+	if in.GetRelease() != "" {
+		if release, err = a.archives.open(ctx, in.GetRelease()); err != nil {
+			return nil, err
+		}
+	}
+	topic, err := releaseTopic(ds, release, in.GetKey())
 	if err != nil {
 		return nil, err
 	}

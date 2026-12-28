@@ -15,17 +15,32 @@ workflow LoadDataset(dataset: DatasetVersion, environment: Environment, excludeU
 	# The users a review rejected drop out of the index, with everything that
 	# depends on them; the index lists what it dropped.
 	activity IndexDataset(dataset, excludeUsers) -> index
-	if (results && !(results.topic in index.topics)):
-		close fail(ErrUnknownKey)
+	# Results the load cannot record fail before any write. A release that
+	# defines its own topic names a new one, by a user the load writes.
+	if (results):
+		activity IndexComparandaResults(results.key) -> release
+		if (release.topic && results.topic):
+			close fail(ErrInvalid)
+		if (release.topic && !(release.topic.author in index.users)):
+			close fail(ErrUnknownKey)
+		if (release.topic && release.topic.key in index.topics):
+			close fail(ErrInvalid)
+		if (!release.topic && !(results.topic in index.topics)):
+			close fail(ErrUnknownKey)
+		if (!(results.runNames.keys in release.runs)):
+			close fail(ErrInvalid)
 	workflow LoadUsers(dataset, index.users) -> users
 	workflow LoadTopics(dataset, index.topics) -> topics
+	if (results && release.topic):
+		activity EnsureTopic(dataset, release.topic.key, results.key) -> ensured
+		topics = topics + ensured
 	await all:
 		workflow LoadPublicationsAndPapers(dataset, index.publications, index.papers, topics) -> papers
 		workflow LoadPropsAndVotes(dataset, index.props, index.votes, topics) -> props
 	# After the dataset's papers, so a run's papers find them.
 	loadedResults = []
 	if (results):
-		workflow LoadComparandaResults(dataset, results, topics) -> loadedResults
+		workflow LoadComparandaResults(dataset, results, topics, release) -> loadedResults
 	close complete(LoadReport{users, topics, papers, props, excluded: index.excluded, results: loadedResults})
 
 workflow LoadUsers(dataset: DatasetVersion, users: UserKeys) -> (Loaded):
@@ -40,7 +55,7 @@ workflow LoadTopics(dataset: DatasetVersion, topics: TopicKeys) -> (Loaded):
 	id_scheme: "seed/load/topics"
 	loaded = []
 	for (topic in topics):
-		activity EnsureTopic(dataset, topic) -> ensured
+		activity EnsureTopic(dataset, topic, "") -> ensured
 		loaded = loaded + ensured
 	close complete(Loaded{loaded})
 
@@ -66,17 +81,15 @@ workflow LoadPropsAndVotes(dataset: DatasetVersion, props: PropEntries, votes: V
 		loaded = loaded + ensured
 	close complete(Loaded{loaded})
 
-workflow LoadComparandaResults(dataset: DatasetVersion, results: ComparandaResults, topics: Loaded) -> (Loaded):
+workflow LoadComparandaResults(dataset: DatasetVersion, results: ComparandaResults, topics: Loaded, index: ComparandaResultsIndex) -> (Loaded):
 	id_scheme: "seed/load/results"
-	activity IndexComparandaResults(results.key) -> index
-	if (!(results.runNames.keys in index.runs)):
-		close fail(ErrInvalid)
+	topic = index.topic.key || results.topic
 	loaded = []
 	failed = []
 	# One run at a time: runs of a release share papers. A failed run does not
 	# stop the next; a cancellation stops at once.
 	for (run in index.runs):
-		workflow LoadComparandaRun(dataset, results.key, run, results.topic, topics.id(results.topic), results.runNames(run), results.files) -> outcome
+		workflow LoadComparandaRun(dataset, results.key, run, topic, topics.id(topic), results.runNames(run), results.files) -> outcome
 		if (outcome.failed):
 			failed = failed + outcome.failure
 		else:
@@ -106,9 +119,10 @@ activity IndexDataset(dataset: DatasetVersion, excludeUsers: UserKeys) -> (Datas
 activity EnsureUser(dataset: DatasetVersion, user: Key) -> (Ensured):
 	return api.loginOrSignUp(datasets.user(dataset, user), seed.derive(user))
 
-# Lists the topics and matches name and the author's key id; creates only when none does.
-activity EnsureTopic(dataset: DatasetVersion, topic: Key) -> (Ensured):
-	return api.findOrCreateTopic(datasets.topic(dataset, topic))
+# Lists the topics and matches name and the author's key id; creates only when
+# none does. The topic is the release's own when release names one.
+activity EnsureTopic(dataset: DatasetVersion, topic: Key, release: Key) -> (Ensured):
+	return api.findOrCreateTopic(results.topic(release, topic) || datasets.topic(dataset, topic))
 
 # Signed in as the author of the first kept paper that includes it. The API
 # already returns the publication holding the DOI or PMID.
@@ -126,24 +140,25 @@ activity EnsureProp(dataset: DatasetVersion, prop: Key, topicId: Id) -> (Ensured
 activity SetVote(dataset: DatasetVersion, vote: Key, topicId: Id, propId: Id) -> (Ensured):
 	return api.setVoteIfChanged(datasets.vote(dataset, vote), topicId, propId)
 
-# Held in memory between activities.
+# Held in memory between activities. Its topic is the one the archive's
+# topic.json defines, keys only.
 activity IndexComparandaResults(key: Key) -> (ComparandaResultsIndex):
 	return results.index(key)
 
 # Refuses, with no API call, a folder the API would refuse only partway.
 activity CheckComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id, name: RunName, files: Key):
-	results.check(results.run(key, run), results.files(files, run), datasets.topic(dataset, topic), topicId)
+	results.check(results.run(key, run), results.files(files, run), results.topic(key, topic) || datasets.topic(dataset, topic), topicId)
 
 # As the topic's author, all but the run-wide set; heartbeats between writes.
 # Each paper's PDF, when files names an archive, becomes the file of its
 # publication's version of record.
 activity EnsureComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id, name: RunName, files: Key) -> (Loaded):
-	return api.recordRun(results.run(key, run), results.files(files, run), datasets.topic(dataset, topic), topicId, name)
+	return api.recordRun(results.run(key, run), results.files(files, run), results.topic(key, topic) || datasets.topic(dataset, topic), topicId, name)
 
 # Reads the results back, then creates the run-wide set, which seals the run;
 # in a sealed run it compares the set and writes nothing.
 activity SealComparandaRun(dataset: DatasetVersion, key: Key, run: Key, topic: Key, topicId: Id, runId: Id, papers: Loaded) -> (Ensured):
-	return api.sealRun(results.run(key, run), datasets.topic(dataset, topic), topicId, runId, papers)
+	return api.sealRun(results.run(key, run), results.topic(key, topic) || datasets.topic(dataset, topic), topicId, runId, papers)
 
 # pseudo-twf(owner): image metacensus/workers-app-seed, Kubernetes namespace {environment} (the App
 # namespace), ENVIRONMENT, API_URL and SIGNING_ORIGIN injected, RESULTS_BUCKET and AWS_REGION where

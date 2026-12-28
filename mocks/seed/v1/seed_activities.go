@@ -306,7 +306,7 @@ func (_c *MockSeedActivities_EnsurePublication_Call) RunAndReturn(run func(conte
 }
 
 // EnsureTopic provides a mock function with given fields: ctx, req
-func (_m *MockSeedActivities) EnsureTopic(ctx context.Context, req *seedv1.EnsureInput) (*seedv1.Ensured, error) {
+func (_m *MockSeedActivities) EnsureTopic(ctx context.Context, req *seedv1.EnsureTopicInput) (*seedv1.Ensured, error) {
 	ret := _m.Called(ctx, req)
 
 	if len(ret) == 0 {
@@ -315,10 +315,10 @@ func (_m *MockSeedActivities) EnsureTopic(ctx context.Context, req *seedv1.Ensur
 
 	var r0 *seedv1.Ensured
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, *seedv1.EnsureInput) (*seedv1.Ensured, error)); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, *seedv1.EnsureTopicInput) (*seedv1.Ensured, error)); ok {
 		return rf(ctx, req)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, *seedv1.EnsureInput) *seedv1.Ensured); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, *seedv1.EnsureTopicInput) *seedv1.Ensured); ok {
 		r0 = rf(ctx, req)
 	} else {
 		if ret.Get(0) != nil {
@@ -326,7 +326,7 @@ func (_m *MockSeedActivities) EnsureTopic(ctx context.Context, req *seedv1.Ensur
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, *seedv1.EnsureInput) error); ok {
+	if rf, ok := ret.Get(1).(func(context.Context, *seedv1.EnsureTopicInput) error); ok {
 		r1 = rf(ctx, req)
 	} else {
 		r1 = ret.Error(1)
@@ -342,14 +342,14 @@ type MockSeedActivities_EnsureTopic_Call struct {
 
 // EnsureTopic is a helper method to define mock.On call
 //   - ctx context.Context
-//   - req *seedv1.EnsureInput
+//   - req *seedv1.EnsureTopicInput
 func (_e *MockSeedActivities_Expecter) EnsureTopic(ctx interface{}, req interface{}) *MockSeedActivities_EnsureTopic_Call {
 	return &MockSeedActivities_EnsureTopic_Call{Call: _e.mock.On("EnsureTopic", ctx, req)}
 }
 
-func (_c *MockSeedActivities_EnsureTopic_Call) Run(run func(ctx context.Context, req *seedv1.EnsureInput)) *MockSeedActivities_EnsureTopic_Call {
+func (_c *MockSeedActivities_EnsureTopic_Call) Run(run func(ctx context.Context, req *seedv1.EnsureTopicInput)) *MockSeedActivities_EnsureTopic_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(*seedv1.EnsureInput))
+		run(args[0].(context.Context), args[1].(*seedv1.EnsureTopicInput))
 	})
 	return _c
 }
@@ -359,7 +359,7 @@ func (_c *MockSeedActivities_EnsureTopic_Call) Return(_a0 *seedv1.Ensured, _a1 e
 	return _c
 }
 
-func (_c *MockSeedActivities_EnsureTopic_Call) RunAndReturn(run func(context.Context, *seedv1.EnsureInput) (*seedv1.Ensured, error)) *MockSeedActivities_EnsureTopic_Call {
+func (_c *MockSeedActivities_EnsureTopic_Call) RunAndReturn(run func(context.Context, *seedv1.EnsureTopicInput) (*seedv1.Ensured, error)) *MockSeedActivities_EnsureTopic_Call {
 	_c.Call.Return(run)
 	return _c
 }

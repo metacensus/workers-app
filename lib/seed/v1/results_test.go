@@ -90,6 +90,28 @@ func resZipOf(t *testing.T, paper string) []byte { return resZipEdited(t, paper,
 // resZipEdited is resZipOf with edit applied to each file's bytes, by its
 // path in the run, when it is not nil.
 func resZipEdited(t *testing.T, paper string, edit func(name string, b []byte) []byte) []byte {
+	return filesZip(t, resFiles(t, paper, edit))
+}
+
+// resZipWithTopic is resZip with b as the release's topic.json.
+func resZipWithTopic(t *testing.T, b []byte) []byte {
+	files := resFiles(t, resPaper, nil)
+	files["topic.json"] = b
+	return filesZip(t, files)
+}
+
+// resTopic is testdata/topic.json, the topic a test release defines.
+func resTopic(t *testing.T) []byte {
+	t.Helper()
+	b, err := os.ReadFile("testdata/topic.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// resFiles are resZipEdited's files, by their path in the archive.
+func resFiles(t *testing.T, paper string, edit func(name string, b []byte) []byte) map[string][]byte {
 	t.Helper()
 	src := os.DirFS("comparanda/testdata/synthetic-run")
 	out := map[string][]byte{}
@@ -103,27 +125,13 @@ func resZipEdited(t *testing.T, paper string, edit func(name string, b []byte) [
 		if edit != nil {
 			b = edit(name, b)
 		}
-		out[name] = b
+		out[path.Join(resRun, name)] = b
 		return err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	for p, b := range out {
-		w, err := zw.Create(path.Join(resRun, p))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := w.Write(b); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
+	return out
 }
 
 // resArchives serves one archive at resKey.
@@ -157,17 +165,28 @@ func resActivities(t *testing.T, c seed.Client, archives seed.Archives) *seed.Ac
 }
 
 func TestActivities_IndexComparandaResults(t *testing.T) {
+	withTopic := func(topic string) seed.Archives { return resArchives{resZipWithTopic(t, []byte(topic))} }
 	tests := []struct {
-		name     string
-		archives seed.Archives
-		key      string
-		want     []string
-		wantErr  string
+		name      string
+		archives  seed.Archives
+		key       string
+		want      []string
+		wantTopic *pb.TopicEntry
+		wantErr   string
 	}{
 		{name: "success - names each run folder", archives: resArchives{resZip(t)}, key: resKey, want: []string{resRun}},
+		{
+			name: "success - names the topic the release defines", archives: resArchives{resZipWithTopic(t, resTopic(t))}, key: resKey,
+			want: []string{resRun}, wantTopic: &pb.TopicEntry{Key: "synthetic-release", Author: "omar"},
+		},
 		{name: "error - no results bucket", key: resKey, wantErr: seed.ErrTypeInvalid},
 		{name: "error - unknown key", archives: resArchives{resZip(t)}, key: "nope", wantErr: seed.ErrTypeUnknownKey},
 		{name: "error - not a zip", archives: resArchives{[]byte("plain")}, key: resKey, wantErr: seed.ErrTypeInvalid},
+		{name: "error - a topic.json that is not JSON", archives: withTopic(`{`), key: resKey, wantErr: seed.ErrTypeInvalid},
+		{name: "error - a topic.json with an unknown field", archives: withTopic(`{"key": "t", "author": "omar", "content": {"name": "T"}, "owner": "omar"}`), key: resKey, wantErr: seed.ErrTypeInvalid},
+		{name: "error - a topic.json with no name", archives: withTopic(`{"key": "t", "author": "omar", "content": {"description": "D"}}`), key: resKey, wantErr: seed.ErrTypeInvalid},
+		{name: "error - a topic.json with a bad key", archives: withTopic(`{"key": "Bad Key", "author": "omar", "content": {"name": "T"}}`), key: resKey, wantErr: seed.ErrTypeInvalid},
+		{name: "error - a topic.json with no author", archives: withTopic(`{"key": "t", "content": {"name": "T"}}`), key: resKey, wantErr: seed.ErrTypeInvalid},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -182,6 +201,9 @@ func TestActivities_IndexComparandaResults(t *testing.T) {
 			}
 			if strings.Join(got.GetRuns(), ",") != strings.Join(tt.want, ",") {
 				t.Errorf("runs = %v, want %v", got.GetRuns(), tt.want)
+			}
+			if !proto.Equal(got.GetTopic(), tt.wantTopic) {
+				t.Errorf("topic = %v, want %v", got.GetTopic(), tt.wantTopic)
 			}
 		})
 	}
@@ -198,6 +220,7 @@ func TestActivities_CheckComparandaRun(t *testing.T) {
 		return out
 	}
 	withFiles := func(r *pb.ComparandaRunInput) { r.Files = resFilesKey }
+	releaseTopic := func(r *pb.ComparandaRunInput) { r.Topic = "synthetic-release" }
 	tests := []struct {
 		name    string
 		in      *pb.ComparandaRunInput
@@ -206,6 +229,8 @@ func TestActivities_CheckComparandaRun(t *testing.T) {
 		wantErr string
 	}{
 		{name: "error - unknown topic", in: in(func(r *pb.ComparandaRunInput) { r.Topic = "nope" }), wantErr: seed.ErrTypeUnknownKey},
+		{name: "success - the topic the release defines", in: in(releaseTopic), archive: resZipWithTopic(t, resTopic(t))},
+		{name: "error - the dataset's topic where the release defines its own", in: in(nil), archive: resZipWithTopic(t, resTopic(t)), wantErr: seed.ErrTypeInvalid},
 		{name: "error - no topic id", in: in(func(r *pb.ComparandaRunInput) { r.TopicId = "" }), wantErr: seed.ErrTypeInvalid},
 		{name: "success - a finished run the API takes whole", in: in(nil)},
 		{name: "success - a files archive holding each paper's PDF", in: in(withFiles), files: filesZip(t, map[string][]byte{resRun + "/" + resPaper + ".pdf": resPDF})},
@@ -257,34 +282,37 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 	vocab := plan.Vocabularies[0].GetName()
 	in := &pb.ComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID}
 
-	// publication expects the publication of the identifier and the topic's paper.
-	publication := func(scheme v1.Identifier_Scheme, value string) func(t *testing.T, m *seedv1.MockClient) {
+	// publication expects user's sign-in, the publication of the identifier
+	// and the topic's paper.
+	publication := func(user string, scheme v1.Identifier_Scheme, value string) func(t *testing.T, m *seedv1.MockClient) {
 		return func(t *testing.T, m *seedv1.MockClient) {
-			actLogin(t, m, "dana", actToken("dana"))
-			m.EXPECT().CreatePublication(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.PublicationCreateRequest) bool {
+			actLogin(t, m, user, actToken(user))
+			m.EXPECT().CreatePublication(mock.Anything, actToken(user), mock.MatchedBy(func(req *v1.PublicationCreateRequest) bool {
 				return req.GetIdentifier().GetScheme() == scheme && req.GetIdentifier().GetValue() == value
 			})).Return(&v1.Publication{Id: actPubID, Recorded: timestamppb.New(actNow.Add(-time.Hour))}, nil).Once()
-			m.EXPECT().ListPapers(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.PaperList{Items: []*v1.Paper{actPaperOf(actPaperID, actPubID)}}, nil).Once()
+			m.EXPECT().ListPapers(mock.Anything, actToken(user), mock.Anything).Return(&v1.PaperList{Items: []*v1.Paper{actPaperOf(actPaperID, actPubID)}}, nil).Once()
 		}
 	}
 	// paper expects the publication of the run's PMID and the topic's paper.
-	paper := publication(v1.Identifier_Pmid, "12345678")
-	// created expects a first load's records, each created, after its paper's.
-	created := func(m *seedv1.MockClient) {
-		m.EXPECT().ListRuns(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.RunList{}, nil).Once()
-		m.EXPECT().CreateRun(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.RunCreateRequest) bool {
+	paper := publication("dana", v1.Identifier_Pmid, "12345678")
+	// created expects a first load's records, each created by user, after its
+	// paper's.
+	created := func(m *seedv1.MockClient, user string) {
+		tok := actToken(user)
+		m.EXPECT().ListRuns(mock.Anything, tok, mock.Anything).Return(&v1.RunList{}, nil).Once()
+		m.EXPECT().CreateRun(mock.Anything, tok, mock.MatchedBy(func(req *v1.RunCreateRequest) bool {
 			return req.GetTopicId() == actTopicID
 		})).Return(&v1.Run{Id: resRunID}, nil).Once()
-		m.EXPECT().ListVocabularies(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.VocabularyList{}, nil).Once()
-		m.EXPECT().CreateVocabulary(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.VocabularyCreateRequest) bool {
+		m.EXPECT().ListVocabularies(mock.Anything, tok, mock.Anything).Return(&v1.VocabularyList{}, nil).Once()
+		m.EXPECT().CreateVocabulary(mock.Anything, tok, mock.MatchedBy(func(req *v1.VocabularyCreateRequest) bool {
 			return req.GetRunId() == resRunID
 		})).Return(&v1.Vocabulary{Id: "vocabulary:a"}, nil).Once()
-		m.EXPECT().ListResults(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.ResultList{}, nil).Once()
-		m.EXPECT().CreateResult(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.ResultCreateRequest) bool {
+		m.EXPECT().ListResults(mock.Anything, tok, mock.Anything).Return(&v1.ResultList{}, nil).Once()
+		m.EXPECT().CreateResult(mock.Anything, tok, mock.MatchedBy(func(req *v1.ResultCreateRequest) bool {
 			return req.GetRunId() == resRunID && req.GetPaperId() == actPaperID
 		})).Return(&v1.Result{Id: "result:a"}, nil).Once()
-		m.EXPECT().ListReviewSets(mock.Anything, actToken("dana"), mock.Anything).Return(&v1.ReviewSetList{}, nil).Once()
-		m.EXPECT().CreateReviewSet(mock.Anything, actToken("dana"), mock.MatchedBy(func(req *v1.ReviewSetCreateRequest) bool {
+		m.EXPECT().ListReviewSets(mock.Anything, tok, mock.Anything).Return(&v1.ReviewSetList{}, nil).Once()
+		m.EXPECT().CreateReviewSet(mock.Anything, tok, mock.MatchedBy(func(req *v1.ReviewSetCreateRequest) bool {
 			return req.GetPaperId() == actPaperID
 		})).Return(&v1.ReviewSet{Id: "review-set:a"}, nil).Once()
 	}
@@ -334,7 +362,24 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			in:   in,
 			setup: func(t *testing.T, m *seedv1.MockClient) {
 				paper(t, m)
-				created(m)
+				created(m, "dana")
+			},
+			want: []*pb.Ensured{
+				k("publication", resPaper, actPubID, pb.Outcome_OUTCOME_FOUND),
+				k("paper", resPaper, actPaperID, pb.Outcome_OUTCOME_FOUND),
+				k("run", "run", resRunID, pb.Outcome_OUTCOME_CREATED),
+				k("vocabulary", vocab, "vocabulary:a", pb.Outcome_OUTCOME_CREATED),
+				k("result", resPaper, "result:a", pb.Outcome_OUTCOME_CREATED),
+				k("review-set", resPaper, "review-set:a", pb.Outcome_OUTCOME_CREATED),
+			},
+		},
+		{
+			name:    "success - a release's own topic records as its author",
+			in:      &pb.ComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "synthetic-release", TopicId: actTopicID},
+			archive: resZipWithTopic(t, resTopic(t)),
+			setup: func(t *testing.T, m *seedv1.MockClient) {
+				publication("omar", v1.Identifier_Pmid, "12345678")(t, m)
+				created(m, "omar")
 			},
 			want: []*pb.Ensured{
 				k("publication", resPaper, actPubID, pb.Outcome_OUTCOME_FOUND),
@@ -351,8 +396,8 @@ func TestActivities_EnsureComparandaRun(t *testing.T) {
 			archive: resZipEdited(t, resDOIPaper, withIdentifier(t, resDOIPaper, "10.5555/synthetic.0001", "doi")),
 			paper:   resDOIPaper,
 			setup: func(t *testing.T, m *seedv1.MockClient) {
-				publication(v1.Identifier_Doi, "10.5555/synthetic.0001")(t, m)
-				created(m)
+				publication("dana", v1.Identifier_Doi, "10.5555/synthetic.0001")(t, m)
+				created(m, "dana")
 			},
 			want: []*pb.Ensured{
 				k("publication", resDOIPaper, actPubID, pb.Outcome_OUTCOME_FOUND),

@@ -33,6 +33,7 @@
     - [seed.v1.EnsurePaperInput](#seed-v1-ensurepaperinput)
     - [seed.v1.EnsurePropInput](#seed-v1-ensurepropinput)
     - [seed.v1.EnsurePublicationInput](#seed-v1-ensurepublicationinput)
+    - [seed.v1.EnsureTopicInput](#seed-v1-ensuretopicinput)
     - [seed.v1.Ensured](#seed-v1-ensured)
     - [seed.v1.Environment](#seed-v1-environment)
     - [seed.v1.IndexComparandaResultsInput](#seed-v1-indexcomparandaresultsinput)
@@ -51,6 +52,7 @@
     - [seed.v1.PublicationEntry](#seed-v1-publicationentry)
     - [seed.v1.SealComparandaRunInput](#seed-v1-sealcomparandaruninput)
     - [seed.v1.SetVoteInput](#seed-v1-setvoteinput)
+    - [seed.v1.TopicEntry](#seed-v1-topicentry)
     - [seed.v1.VoteEntry](#seed-v1-voteentry)
     - [seed.v1.Warning](#seed-v1-warning)
 
@@ -184,6 +186,8 @@ go_name: Results</pre></td>
 <td>topics</td>
 <td><a href="#seed-v1-loaded">seed.v1.Loaded</a></td>
 <td><pre>
+The dataset's topics, then the release's when it defines one.<br>
+
 json_name: topics
 go_name: Topics</pre></td>
 </tr><tr>
@@ -485,7 +489,7 @@ go_name: Warnings</pre></td>
 
 <pre>
 LoadComparandaResults records each run of a release archive of
-Comparanda's results in the topic its input names, as the topic's author:
+Comparanda's results in the release's topic, as the topic's author:
 one LoadComparandaRun child per run, in the archive's order, one at a
 time, since runs of a release share papers. A run that fails does not
 stop the next; a cancellation stops at once. Once every run is done, a
@@ -508,6 +512,14 @@ Loaded of the runs that loaded as its details.
 <td><pre>
 json_name: dataset
 go_name: Dataset</pre></td>
+</tr><tr>
+<td>index</td>
+<td><a href="#seed-v1-comparandaresultsindex">seed.v1.ComparandaResultsIndex</a></td>
+<td><pre>
+IndexComparandaResults' output, read before the load's first write.<br>
+
+json_name: index
+go_name: Index</pre></td>
 </tr><tr>
 <td>results</td>
 <td><a href="#seed-v1-comparandaresults">seed.v1.ComparandaResults</a></td>
@@ -616,7 +628,8 @@ go_name: Run</pre></td>
 <td>topic</td>
 <td>string</td>
 <td><pre>
-As ComparandaResults.topic.<br>
+The topic's key: the release's when it defines one, else
+ComparandaResults.topic.<br>
 
 json_name: topic
 go_name: Topic</pre></td>
@@ -845,12 +858,13 @@ go_name: Outcome</pre></td>
 ### seed.v1.EnsureTopic
 
 <pre>
-EnsureTopic lists the topics and matches the dataset's name and its
+EnsureTopic lists the topics and matches the topic's name and its
 author's key id; it creates the topic, signed by the author, only when
-none matches.
+none matches. The topic is the dataset's, or the release's when the input
+names one.
 </pre>
 
-**Input:** [seed.v1.EnsureInput](#seed-v1-ensureinput)
+**Input:** [seed.v1.EnsureTopicInput](#seed-v1-ensuretopicinput)
 
 <table>
 <tr>
@@ -868,8 +882,19 @@ go_name: Dataset</pre></td>
 <td>key</td>
 <td>string</td>
 <td><pre>
+The topic's key.<br>
+
 json_name: key
 go_name: Key</pre></td>
+</tr><tr>
+<td>release</td>
+<td>string</td>
+<td><pre>
+As ComparandaResults.key: when set, the topic is the one the archive's
+topic.json defines, and key must be its key.<br>
+
+json_name: release
+go_name: Release</pre></td>
 </tr>
 </table>
 
@@ -1257,9 +1282,11 @@ go_name: Outcome</pre></td>
 
 <pre>
 IndexComparandaResults reads the archive at the key in the worker's
-results bucket and names its runs: each top-level folder holding a
-manifest.json. Seed.Invalid when the worker has no results bucket,
-Seed.UnknownKey when the bucket holds no such key.
+results bucket and names its runs, each top-level folder holding a
+manifest.json, and the topic its root's topic.json defines, written as
+one entry of a dataset's topics.json. Seed.Invalid when
+the worker has no results bucket or topic.json breaks a rule of
+topics.json's, Seed.UnknownKey when the bucket holds no such key.
 </pre>
 
 **Input:** [seed.v1.IndexComparandaResultsInput](#seed-v1-indexcomparandaresultsinput)
@@ -1297,6 +1324,14 @@ The run folders' names, in the archive's order.<br>
 
 json_name: runs
 go_name: Runs</pre></td>
+</tr><tr>
+<td>topic</td>
+<td><a href="#seed-v1-topicentry">seed.v1.TopicEntry</a></td>
+<td><pre>
+The topic the archive's topic.json defines; unset when it holds none.<br>
+
+json_name: topic
+go_name: Topic</pre></td>
 </tr>
 </table>
 
@@ -1375,7 +1410,8 @@ go_name: Run</pre></td>
 <td>topic</td>
 <td>string</td>
 <td><pre>
-As ComparandaResults.topic.<br>
+The topic's key: the release's when it defines one, else
+ComparandaResults.topic.<br>
 
 json_name: topic
 go_name: Topic</pre></td>
@@ -1470,7 +1506,8 @@ go_name: Run</pre></td>
 <td>topic</td>
 <td>string</td>
 <td><pre>
-As ComparandaResults.topic.<br>
+The topic's key: the release's when it defines one, else
+ComparandaResults.topic.<br>
 
 json_name: topic
 go_name: Topic</pre></td>
@@ -1579,7 +1616,8 @@ go_name: RunId</pre></td>
 <td>topic</td>
 <td>string</td>
 <td><pre>
-As ComparandaResults.topic.<br>
+The topic's key: the release's when it defines one, else
+ComparandaResults.topic.<br>
 
 json_name: topic
 go_name: Topic</pre></td>
@@ -1683,7 +1721,7 @@ its folder in the archive. A folder it names is recorded under that
 name; any other under its manifest's run_name, else its run_id. A name
 the topic's author has not recorded makes a new run, so a reload under a
 new name records the folder afresh. A key that names no folder of the
-archive is Seed.Invalid before any run is written.<br>
+archive is Seed.Invalid before any write.<br>
 
 json_name: runNames
 go_name: RunNames</pre></td>
@@ -1691,8 +1729,9 @@ go_name: RunNames</pre></td>
 <td>topic</td>
 <td>string</td>
 <td><pre>
-The dataset key of the topic; its author records the runs. A topic the
-load does not write fails it before any write.<br>
+The dataset key of the topic, for a release whose archive defines none;
+its author records the runs. A topic the load does not write, or one
+named beside the release's own, fails the load before any write.<br>
 
 json_name: topic
 go_name: Topic</pre></td>
@@ -1744,6 +1783,14 @@ The run folders' names, in the archive's order.<br>
 
 json_name: runs
 go_name: Runs</pre></td>
+</tr><tr>
+<td>topic</td>
+<td><a href="#seed-v1-topicentry">seed.v1.TopicEntry</a></td>
+<td><pre>
+The topic the archive's topic.json defines; unset when it holds none.<br>
+
+json_name: topic
+go_name: Topic</pre></td>
 </tr>
 </table>
 
@@ -1800,7 +1847,8 @@ go_name: Run</pre></td>
 <td>topic</td>
 <td>string</td>
 <td><pre>
-As ComparandaResults.topic.<br>
+The topic's key: the release's when it defines one, else
+ComparandaResults.topic.<br>
 
 json_name: topic
 go_name: Topic</pre></td>
@@ -2016,6 +2064,43 @@ go_name: Key</pre></td>
 
 
 
+<a name="seed-v1-ensuretopicinput"></a>
+### seed.v1.EnsureTopicInput
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>dataset</td>
+<td>string</td>
+<td><pre>
+json_name: dataset
+go_name: Dataset</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+The topic's key.<br>
+
+json_name: key
+go_name: Key</pre></td>
+</tr><tr>
+<td>release</td>
+<td>string</td>
+<td><pre>
+As ComparandaResults.key: when set, the topic is the one the archive's
+topic.json defines, and key must be its key.<br>
+
+json_name: release
+go_name: Release</pre></td>
+</tr>
+</table>
+
+
+
 <a name="seed-v1-ensured"></a>
 ### seed.v1.Ensured
 
@@ -2145,6 +2230,14 @@ go_name: ExcludeUsers</pre></td>
 json_name: dataset
 go_name: Dataset</pre></td>
 </tr><tr>
+<td>index</td>
+<td><a href="#seed-v1-comparandaresultsindex">seed.v1.ComparandaResultsIndex</a></td>
+<td><pre>
+IndexComparandaResults' output, read before the load's first write.<br>
+
+json_name: index
+go_name: Index</pre></td>
+</tr><tr>
 <td>results</td>
 <td><a href="#seed-v1-comparandaresults">seed.v1.ComparandaResults</a></td>
 <td><pre>
@@ -2260,6 +2353,8 @@ go_name: Results</pre></td>
 <td>topics</td>
 <td><a href="#seed-v1-loaded">seed.v1.Loaded</a></td>
 <td><pre>
+The dataset's topics, then the release's when it defines one.<br>
+
 json_name: topics
 go_name: Topics</pre></td>
 </tr><tr>
@@ -2614,7 +2709,8 @@ go_name: RunId</pre></td>
 <td>topic</td>
 <td>string</td>
 <td><pre>
-As ComparandaResults.topic.<br>
+The topic's key: the release's when it defines one, else
+ComparandaResults.topic.<br>
 
 json_name: topic
 go_name: Topic</pre></td>
@@ -2662,6 +2758,34 @@ go_name: PropId</pre></td>
 <td><pre>
 json_name: topicId
 go_name: TopicId</pre></td>
+</tr>
+</table>
+
+
+
+<a name="seed-v1-topicentry"></a>
+### seed.v1.TopicEntry
+
+<table>
+<tr>
+<th>Attribute</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+<tr>
+<td>author</td>
+<td>string</td>
+<td><pre>
+The dataset key of the user who creates it.<br>
+
+json_name: author
+go_name: Author</pre></td>
+</tr><tr>
+<td>key</td>
+<td>string</td>
+<td><pre>
+json_name: key
+go_name: Key</pre></td>
 </tr>
 </table>
 

@@ -76,11 +76,12 @@ type loadDataset struct {
 	req         *pb.LoadDatasetInput
 }
 
-// Execute loads users, then topics, then publications-and-papers beside
-// props-and-votes, waiting on both, then Comparanda's results when the input
-// names them, and returns every outcome, with the records the index dropped
-// as excluded. A start for another environment than the worker's fails
-// before any activity or child.
+// Execute loads users, then topics, the release's among them when it defines
+// one, then publications-and-papers beside props-and-votes, waiting on both,
+// then Comparanda's results when the input names them, and returns every
+// outcome, with the records the index dropped as excluded. A start for
+// another environment than the worker's fails before any activity or child,
+// and results the load cannot record fail before any write.
 func (l *loadDataset) Execute(ctx workflow.Context) (*pb.LoadDatasetOutput, error) {
 	if got := l.req.GetEnvironment(); got != l.environment {
 		return nil, temporal.NewNonRetryableApplicationError(
@@ -93,10 +94,15 @@ func (l *loadDataset) Execute(ctx workflow.Context) (*pb.LoadDatasetOutput, erro
 	if err != nil {
 		return nil, err
 	}
-	// Results name a topic the load writes, known before the first write.
-	if results := l.req.GetResults(); results != nil && !slices.Contains(index.GetTopics(), results.GetTopic()) {
-		return nil, temporal.NewNonRetryableApplicationError(
-			fmt.Sprintf("seed: results name topic %q, which this load does not write", results.GetTopic()), ErrTypeUnknownKey, nil)
+	results := l.req.GetResults()
+	var release *pb.ComparandaResultsIndex
+	if results != nil {
+		if release, err = pb.IndexComparandaResults(ctx, &pb.IndexComparandaResultsInput{Key: results.GetKey()}); err != nil {
+			return nil, err
+		}
+		if err := checkResults(results, release, index); err != nil {
+			return nil, err
+		}
 	}
 	users, err := pb.LoadUsersChild(ctx, &pb.LoadUsersInput{Dataset: dataset, Users: index.GetUsers()})
 	if err != nil {
@@ -105,6 +111,13 @@ func (l *loadDataset) Execute(ctx workflow.Context) (*pb.LoadDatasetOutput, erro
 	topics, err := pb.LoadTopicsChild(ctx, &pb.LoadTopicsInput{Dataset: dataset, Topics: index.GetTopics()})
 	if err != nil {
 		return nil, err
+	}
+	if topic := release.GetTopic(); topic != nil {
+		ensured, err := pb.EnsureTopic(ctx, &pb.EnsureTopicInput{Dataset: dataset, Key: topic.GetKey(), Release: results.GetKey()})
+		if err != nil {
+			return nil, err
+		}
+		topics.Items = append(topics.Items, ensured)
 	}
 
 	papersRun, err := pb.LoadPublicationsAndPapersChildAsync(ctx, &pb.LoadPublicationsAndPapersInput{
@@ -137,39 +150,54 @@ func (l *loadDataset) Execute(ctx workflow.Context) (*pb.LoadDatasetOutput, erro
 	}
 	out := &pb.LoadDatasetOutput{Users: users, Topics: topics, Papers: papers, Props: props, Excluded: &pb.Loaded{Items: index.GetExcluded()}}
 	// After the dataset's papers, so the run's papers find them.
-	if results := l.req.GetResults(); results != nil {
-		if out.Results, err = pb.LoadComparandaResultsChild(ctx, &pb.LoadComparandaResultsInput{Dataset: dataset, Results: results, Topics: topics}); err != nil {
+	if results != nil {
+		if out.Results, err = pb.LoadComparandaResultsChild(ctx, &pb.LoadComparandaResultsInput{Dataset: dataset, Results: results, Topics: topics, Index: release}); err != nil {
 			return nil, err
 		}
 	}
 	return out, nil
 }
 
-type loadComparandaResults struct {
-	req *pb.LoadComparandaResultsInput
-}
-
-// Execute indexes the archive's runs, then loads each in turn, in a child of
-// its own, in the topic the input names. A failed run does not stop the next;
-// once every run is done, the load fails if any did, with the first failure's
-// type and the runs that loaded as its details.
-func (l *loadComparandaResults) Execute(ctx workflow.Context) (*pb.Loaded, error) {
-	results := l.req.GetResults()
-	topicID, err := idOf(l.req.GetTopics(), "topic", results.GetTopic())
-	if err != nil {
-		return nil, err
+// checkResults refuses, non-retryably, results the load cannot record, read
+// from the dataset's index and the release's.
+func checkResults(results *pb.ComparandaResults, release *pb.ComparandaResultsIndex, index *pb.DatasetIndex) error {
+	refuse := func(errType, format string, args ...any) error {
+		return temporal.NewNonRetryableApplicationError("seed: "+fmt.Sprintf(format, args...), errType, nil)
 	}
-	index, err := pb.IndexComparandaResults(ctx, &pb.IndexComparandaResultsInput{Key: results.GetKey()})
-	if err != nil {
-		return nil, err
+	switch topic := release.GetTopic(); {
+	case topic != nil && results.GetTopic() != "":
+		return refuse(ErrTypeInvalid, "results name topic %q, and release %s defines its own", results.GetTopic(), results.GetKey())
+	case topic != nil && !slices.Contains(index.GetUsers(), topic.GetAuthor()):
+		return refuse(ErrTypeUnknownKey, "release %s's topic %q is by %q, whom this load does not write", results.GetKey(), topic.GetKey(), topic.GetAuthor())
+	case topic != nil && slices.Contains(index.GetTopics(), topic.GetKey()):
+		return refuse(ErrTypeInvalid, "release %s defines topic %q, which the dataset holds", results.GetKey(), topic.GetKey())
+	case topic == nil && !slices.Contains(index.GetTopics(), results.GetTopic()):
+		return refuse(ErrTypeUnknownKey, "results name topic %q, which this load does not write", results.GetTopic())
 	}
 	//workflowcheck:ignore the keys are sorted, so every replay names the same missing folder
 	folders := slices.Sorted(maps.Keys(results.GetRunNames()))
 	for _, folder := range folders {
-		if !slices.Contains(index.GetRuns(), folder) {
-			return nil, temporal.NewNonRetryableApplicationError(
-				fmt.Sprintf("seed: run_names names %q, no run folder of %s", folder, results.GetKey()), ErrTypeInvalid, nil)
+		if !slices.Contains(release.GetRuns(), folder) {
+			return refuse(ErrTypeInvalid, "run_names names %q, no run folder of %s", folder, results.GetKey())
 		}
+	}
+	return nil
+}
+
+type loadComparandaResults struct {
+	req *pb.LoadComparandaResultsInput
+}
+
+// Execute loads each run the input's index names in turn, in a child of its
+// own, in the release's topic, else the one the results name. A failed run
+// does not stop the next; once every run is done, the load fails if any did,
+// with the first failure's type and the runs that loaded as its details.
+func (l *loadComparandaResults) Execute(ctx workflow.Context) (*pb.Loaded, error) {
+	results, index := l.req.GetResults(), l.req.GetIndex()
+	topic := cmp.Or(index.GetTopic().GetKey(), results.GetTopic())
+	topicID, err := idOf(l.req.GetTopics(), "topic", topic)
+	if err != nil {
+		return nil, err
 	}
 	loaded := &pb.Loaded{}
 	var failed []string
@@ -179,7 +207,7 @@ func (l *loadComparandaResults) Execute(ctx workflow.Context) (*pb.Loaded, error
 			Dataset: l.req.GetDataset(),
 			Key:     results.GetKey(),
 			Run:     run,
-			Topic:   results.GetTopic(),
+			Topic:   topic,
 			TopicId: topicID,
 			Name:    results.GetRunNames()[run],
 			Files:   results.GetFiles(),
@@ -270,7 +298,7 @@ type loadTopics struct{ req *pb.LoadTopicsInput }
 func (l *loadTopics) Execute(ctx workflow.Context) (*pb.Loaded, error) {
 	loaded := &pb.Loaded{}
 	for _, topic := range l.req.GetTopics() {
-		ensured, err := pb.EnsureTopic(ctx, &pb.EnsureInput{Dataset: l.req.GetDataset(), Key: topic})
+		ensured, err := pb.EnsureTopic(ctx, &pb.EnsureTopicInput{Dataset: l.req.GetDataset(), Key: topic})
 		if err != nil {
 			return nil, err
 		}
