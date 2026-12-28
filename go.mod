@@ -8,9 +8,9 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.118.1
 	github.com/cludden/protoc-gen-go-temporal v1.17.7
 	github.com/google/go-cmp v0.7.0
-	github.com/metacensus/library-api v0.76.0
+	github.com/metacensus/library-api v0.81.0
 	github.com/stretchr/testify v1.11.1
-	go.temporal.io/api v1.64.4
+	go.temporal.io/api v1.64.6
 	go.temporal.io/sdk v1.53.0
 	go.uber.org/fx v1.24.0
 	go.yaml.in/yaml/v3 v3.0.5

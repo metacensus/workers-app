@@ -6,14 +6,18 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"time"
 
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
+	"go.temporal.io/sdk/workflow"
 	"go.uber.org/fx"
+
+	"github.com/metacensus/library-api/go/kit"
+	"github.com/metacensus/library-api/go/kit/propagate"
 
 	pb "github.com/metacensus/workers-app/gen/seed/v1"
 )
@@ -21,7 +25,11 @@ import (
 // NewTemporalClient dials the worker's namespace over mTLS when the TLS paths
 // are set, and in plaintext when none is.
 func NewTemporalClient(lc fx.Lifecycle, cfg *Config) (client.Client, error) {
-	opts := client.Options{HostPort: cfg.TemporalAddress, Namespace: cfg.TemporalNamespace}
+	opts := client.Options{
+		HostPort:           cfg.TemporalAddress,
+		Namespace:          cfg.TemporalNamespace,
+		ContextPropagators: []workflow.ContextPropagator{propagate.RequestID()},
+	}
 	if cfg.TLSCertPath != "" {
 		tlsCfg, err := loadTLS(cfg)
 		if err != nil {
@@ -58,43 +66,53 @@ func loadTLS(cfg *Config) (*tls.Config, error) {
 	}, nil
 }
 
+// NewLogger is the worker's one logger: JSON on stderr, each record carrying
+// the request id of the context it is logged with.
+func NewLogger() *slog.Logger { return kit.NewLogger(os.Stderr) }
+
 // NewWorker is the worker on seed.v1's task queue, the one its generated
 // child workflow and activity options name.
 func NewWorker(c client.Client) worker.Worker {
 	return worker.New(c, pb.SeedTaskQueue, worker.Options{})
 }
 
-// Run starts the worker and its healthcheck with the fx lifecycle, and stops
-// both with it. /health and /ready answer 200 while Temporal answers.
-func Run(lc fx.Lifecycle, sd fx.Shutdowner, w worker.Worker, c client.Client, cfg *Config) {
+// healthTimeout bounds the readiness check's call to Temporal.
+const healthTimeout = 5 * time.Second
+
+// Handler serves /health, which answers 200 while the process answers, and
+// /ready, which answers 200 while Temporal answers and 503 naming the check
+// otherwise, behind the request id and the access log.
+func Handler(log *slog.Logger, ping func(context.Context) error) http.Handler {
+	live, ready := kit.Health(kit.Check{Name: "temporal", Timeout: healthTimeout, Ping: ping})
 	mux := http.NewServeMux()
-	health := func(rw http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-		defer cancel()
-		if _, err := c.CheckHealth(ctx, &client.CheckHealthRequest{}); err != nil {
-			rw.WriteHeader(http.StatusServiceUnavailable)
-			return
-		}
-		rw.WriteHeader(http.StatusOK)
+	mux.Handle("/health", live)
+	mux.Handle("/ready", ready)
+	return kit.Handler(log, mux)
+}
+
+// Run starts the worker and its healthcheck with the fx lifecycle, and stops
+// both with it. /health and /ready answer as Handler says.
+func Run(lc fx.Lifecycle, sd fx.Shutdowner, w worker.Worker, c client.Client, cfg *Config, log *slog.Logger) {
+	ping := func(ctx context.Context) error {
+		_, err := c.CheckHealth(ctx, &client.CheckHealthRequest{})
+		return err
 	}
-	mux.HandleFunc("/health", health)
-	mux.HandleFunc("/ready", health)
-	srv := &http.Server{Addr: cfg.HealthCheckAddress, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Addr: cfg.HealthCheckAddress, Handler: Handler(log, ping), ReadHeaderTimeout: 5 * time.Second}
 
 	lc.Append(fx.Hook{
 		OnStart: func(context.Context) error {
 			go func() {
 				if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-					log.Printf("healthcheck: %v", err)
+					log.Error("healthcheck", "error", err)
 					if err := sd.Shutdown(fx.ExitCode(1)); err != nil {
-						log.Printf("healthcheck: shut down: %v", err)
+						log.Error("healthcheck: shut down", "error", err)
 					}
 				}
 			}()
 			if err := w.Start(); err != nil {
 				return fmt.Errorf("start worker: %w", err)
 			}
-			log.Printf("worker %s serving %s, namespace %s, task queue %s", Version, EnvironmentName(cfg.Environment), cfg.TemporalNamespace, pb.SeedTaskQueue)
+			log.Info("worker serving", "version", Version, "environment", EnvironmentName(cfg.Environment), "namespace", cfg.TemporalNamespace, "task_queue", pb.SeedTaskQueue)
 			return nil
 		},
 		OnStop: func(ctx context.Context) error {
