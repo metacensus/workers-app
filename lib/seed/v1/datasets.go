@@ -317,6 +317,18 @@ func (v *validator) ref(file, key, field, target, kind string, set map[string]bo
 	}
 }
 
+// topicOf is r as a topic, failing v where its content is not one.
+func topicOf(v *validator, file string, r record) Topic {
+	c := &v1.Topic{}
+	if err := decode(r, c); err != nil {
+		v.fail(file, r.Key, "content: %v", err)
+	}
+	if c.GetName() == "" {
+		v.fail(file, r.Key, "content needs a name")
+	}
+	return Topic{Key: r.Key, Author: r.Author, Content: c}
+}
+
 func (s *Datasets) load(version string) (*Dataset, error) {
 	d := &Dataset{Version: version}
 	v := &validator{}
@@ -347,16 +359,10 @@ func (s *Datasets) load(version string) (*Dataset, error) {
 	// together, so excluding a member never keeps a topic without its question.
 	topicAuthor := map[string]string{}
 	for _, r := range files["topics"] {
-		c := &v1.Topic{}
-		if err := decode(r, c); err != nil {
-			v.fail("topics.json", r.Key, "content: %v", err)
-		}
-		if c.GetName() == "" {
-			v.fail("topics.json", r.Key, "content needs a name")
-		}
+		t := topicOf(v, "topics.json", r)
 		v.ref("topics.json", r.Key, "author", r.Author, "user", userKeys)
 		topicAuthor[r.Key] = r.Author
-		d.Topics = append(d.Topics, Topic{Key: r.Key, Author: r.Author, Content: c})
+		d.Topics = append(d.Topics, t)
 	}
 	for _, r := range files["publications"] {
 		if r.DOI == "" && r.PMID == "" {

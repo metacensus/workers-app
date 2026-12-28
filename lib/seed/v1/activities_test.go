@@ -75,6 +75,9 @@ var (
 
 	actTopic = &v1.Topic{Name: "DPYD", Description: "Dose and toxicity."}
 
+	// actReleaseTopic is testdata/topic.json's content.
+	actReleaseTopic = &v1.Topic{Name: "Synthetic release topic", Description: "A topic only a test release defines."}
+
 	actPaper = &v1.Paper{TopicId: actTopicID, PublicationId: actPubID}
 
 	actProp = &v1.Prop{TopicId: actTopicID, Type: v1.Prop_Statement, Description: "Genotype first."}
@@ -206,9 +209,11 @@ func actEnsureUser(dataset, key string) actRun {
 	}
 }
 
-func actEnsureTopic(dataset, key string) actRun {
+func actEnsureTopic(dataset, key string) actRun { return actEnsureReleaseTopic(dataset, key, "") }
+
+func actEnsureReleaseTopic(dataset, key, release string) actRun {
 	return func(a *seed.Activities) (*pb.Ensured, error) {
-		return a.EnsureTopic(context.Background(), &pb.EnsureInput{Dataset: dataset, Key: key})
+		return a.EnsureTopic(context.Background(), &pb.EnsureTopicInput{Dataset: dataset, Key: key, Release: release})
 	}
 }
 
@@ -241,6 +246,7 @@ type actCase struct {
 	name      string
 	call      actRun
 	now       func() time.Time // the fixed clock when nil
+	archives  seed.Archives    // the results bucket, at the fixed clock; none when nil
 	setupMock func(t *testing.T, m *seedv1.MockClient)
 	want      *pb.Ensured
 	wantErr   string // the application error type; empty for success
@@ -257,7 +263,11 @@ func runActCases(t *testing.T, tests []actCase) {
 			if tt.setupMock != nil {
 				tt.setupMock(t, m)
 			}
-			got, err := tt.call(newActivities(t, m, tt.now))
+			a := newActivities(t, m, tt.now)
+			if tt.archives != nil {
+				a = resActivities(t, m, tt.archives)
+			}
+			got, err := tt.call(a)
 			if tt.wantErr != "" {
 				var appErr *temporal.ApplicationError
 				if !errors.As(err, &appErr) {
@@ -495,10 +505,15 @@ func TestActivities_EnsureTopic(t *testing.T) {
 		})).Return(result, err).Once()
 	}
 	login := func(t *testing.T, m *seedv1.MockClient) { actLogin(t, m, "dana", actToken("dana")) }
+	release := resArchives{resZipWithTopic(t, resTopic(t))}
+	ensureRelease := actEnsureReleaseTopic(actDataset, "synthetic-release", resKey)
 
 	tests := []actCase{
 		{name: "error - unknown dataset", call: actEnsureTopic("v9.9.9", "dpyd"), wantErr: seed.ErrTypeUnknownDataset},
 		{name: "error - unknown key", call: actEnsureTopic(actDataset, "nobody"), wantErr: seed.ErrTypeUnknownKey},
+		{name: "error - a key that is not the release's topic", call: actEnsureReleaseTopic(actDataset, "dpyd", resKey), archives: release, wantErr: seed.ErrTypeInvalid},
+		{name: "error - unknown release", call: actEnsureReleaseTopic(actDataset, "synthetic-release", "nope"), archives: release, wantErr: seed.ErrTypeUnknownKey},
+		{name: "error - no results bucket", call: ensureRelease, wantErr: seed.ErrTypeInvalid},
 		{
 			name: "success - topic already there", call: actEnsureTopic(actDataset, "dpyd"),
 			setupMock: func(t *testing.T, m *seedv1.MockClient) {
@@ -526,6 +541,30 @@ func TestActivities_EnsureTopic(t *testing.T) {
 				createTopic(t, m, &v1.TopicSigned{Id: actTopicID}, nil)
 			},
 			want: actCreated("topic", "dpyd", actTopicID),
+		},
+		{
+			name: "success - creates the release's topic, signed by its author", call: ensureRelease, archives: release,
+			setupMock: func(t *testing.T, m *seedv1.MockClient) {
+				actLogin(t, m, "omar", actToken("omar"))
+				m.EXPECT().ListTopics(mock.Anything, actToken("omar"), mock.Anything).
+					Return(&v1.TopicList{Items: []*v1.TopicSigned{actTopicSigned(t, "topic:imposter", actReleaseTopic.GetName(), "dana")}}, nil).Once()
+				m.EXPECT().CreateTopic(mock.Anything, actToken("omar"), mock.MatchedBy(func(req *v1.TopicCreateRequest) bool {
+					return proto.Equal(req.GetContent(), actReleaseTopic) &&
+						actSigned(t, "omar", req.GetContent(), req.GetInterpretation(), req.GetUserSignature())
+				})).Return(&v1.TopicSigned{Id: "topic:release"}, nil).Once()
+			},
+			want: actCreated("topic", "synthetic-release", "topic:release"),
+		},
+		{
+			name: "success - finds the release's topic by its name and author", call: ensureRelease, archives: release,
+			setupMock: func(t *testing.T, m *seedv1.MockClient) {
+				actLogin(t, m, "omar", actToken("omar"))
+				m.EXPECT().ListTopics(mock.Anything, actToken("omar"), mock.Anything).Return(&v1.TopicList{Items: []*v1.TopicSigned{
+					actTopicSigned(t, "topic:imposter", actReleaseTopic.GetName(), "dana"),
+					actTopicSigned(t, "topic:release", actReleaseTopic.GetName(), "omar"),
+				}}, nil).Once()
+			},
+			want: actFound("topic", "synthetic-release", "topic:release"),
 		},
 		{
 			name: "error - sign-in unavailable", call: actEnsureTopic(actDataset, "dpyd"),

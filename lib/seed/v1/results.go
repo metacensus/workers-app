@@ -1,10 +1,12 @@
 package seed
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -23,8 +25,9 @@ import (
 	"github.com/metacensus/workers-app/lib/seed/v1/comparanda"
 )
 
-// IndexComparandaResults names the runs of the archive at the input's key:
-// each top-level folder holding a manifest.json, in the archive's order.
+// IndexComparandaResults names the runs of the archive at the input's key,
+// each top-level folder holding a manifest.json, in the archive's order, and
+// the topic its topic.json defines.
 func (a *Activities) IndexComparandaResults(ctx context.Context, in *pb.IndexComparandaResultsInput) (*pb.ComparandaResultsIndex, error) {
 	out, err := a.indexComparandaResults(ctx, in)
 	if err != nil {
@@ -51,7 +54,69 @@ func (a *Activities) indexComparandaResults(ctx context.Context, in *pb.IndexCom
 	if len(out.Runs) == 0 {
 		return nil, fmt.Errorf("%w: %q holds no run folder", ErrInvalid, in.GetKey())
 	}
+	topic, err := topicOfRelease(zr)
+	if err != nil {
+		return nil, err
+	}
+	if topic != nil {
+		out.Topic = &pb.TopicEntry{Key: topic.Key, Author: topic.Author}
+	}
 	return out, nil
+}
+
+// releaseTopicFile is where a release archive defines its own topic, as one
+// entry of a dataset's topics.json.
+const releaseTopicFile = "topic.json"
+
+// topicOfRelease is the topic the release's topic.json defines, or nil when
+// it holds none. ErrInvalid when the entry breaks a rule of topics.json's or
+// names no author; that the author is a user of the load is the workflow's to
+// check.
+func topicOfRelease(release fs.FS) (*Topic, error) {
+	b, err := fs.ReadFile(release, releaseTopicFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s: %v", ErrInvalid, releaseTopicFile, err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	var r record
+	if err := dec.Decode(&r); err != nil {
+		return nil, fmt.Errorf("%w: %s: %v", ErrInvalid, releaseTopicFile, err)
+	}
+	if dec.More() {
+		return nil, fmt.Errorf("%w: %s: data after the topic", ErrInvalid, releaseTopicFile)
+	}
+	v := &validator{}
+	v.keys(releaseTopicFile, []record{r})
+	if r.Author == "" {
+		v.fail(releaseTopicFile, r.Key, "author is empty")
+	}
+	topic := topicOf(v, releaseTopicFile, r)
+	if len(v.errs) > 0 {
+		return nil, errors.Join(v.errs...)
+	}
+	return &topic, nil
+}
+
+// releaseTopic is the topic of key: the one release defines, when it is not
+// nil and defines one, and key must then be its key; else the dataset's.
+func releaseTopic(ds *Dataset, release fs.FS, key string) (Topic, error) {
+	if release != nil {
+		topic, err := topicOfRelease(release)
+		if err != nil {
+			return Topic{}, err
+		}
+		if topic != nil {
+			if topic.Key != key {
+				return Topic{}, fmt.Errorf("%w: the release defines topic %q, not %q", ErrInvalid, topic.Key, key)
+			}
+			return *topic, nil
+		}
+	}
+	return ds.Topic(key)
 }
 
 // runRead is one run folder of an archive, read whole, and the dataset whose
@@ -72,15 +137,15 @@ func (a *Activities) readRun(ctx context.Context, dataset, topicKey, key, run, t
 	if err != nil {
 		return nil, err
 	}
-	topic, err := ds.Topic(topicKey)
-	if err != nil {
-		return nil, err
-	}
 	if topicID == "" || run == "" {
 		return nil, fmt.Errorf("%w: a run needs its folder and a topic id", ErrInvalid)
 	}
 	heartbeat(ctx)
 	zr, err := a.archives.open(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	topic, err := releaseTopic(ds, zr, topicKey)
 	if err != nil {
 		return nil, err
 	}

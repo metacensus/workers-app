@@ -77,7 +77,7 @@ service Seed {
   }
 
   // LoadComparandaResults records each run of a release archive of
-  // Comparanda's results in the topic its input names, as the topic's author:
+  // Comparanda's results in the release's topic, as the topic's author:
   // one LoadComparandaRun child per run, in the archive's order, one at a
   // time, since runs of a release share papers. A run that fails does not
   // stop the next; a cancellation stops at once. Once every run is done, a
@@ -133,10 +133,11 @@ service Seed {
     };
   }
 
-  // EnsureTopic lists the topics and matches the dataset's name and its
+  // EnsureTopic lists the topics and matches the topic's name and its
   // author's key id; it creates the topic, signed by the author, only when
-  // none matches.
-  rpc EnsureTopic(EnsureInput) returns (Ensured) {
+  // none matches. The topic is the dataset's, or the release's when the input
+  // names one.
+  rpc EnsureTopic(EnsureTopicInput) returns (Ensured) {
     option (temporal.v1.activity) = {
       name: "seed.v1.EnsureTopic"
       start_to_close_timeout: {seconds: 60}
@@ -202,9 +203,11 @@ service Seed {
   }
 
   // IndexComparandaResults reads the archive at the key in the worker's
-  // results bucket and names its runs: each top-level folder holding a
-  // manifest.json. Seed.Invalid when the worker has no results bucket,
-  // Seed.UnknownKey when the bucket holds no such key.
+  // results bucket and names its runs, each top-level folder holding a
+  // manifest.json, and the topic its root's topic.json defines, written as
+  // one entry of a dataset's topics.json. Seed.Invalid when
+  // the worker has no results bucket or topic.json breaks a rule of
+  // topics.json's, Seed.UnknownKey when the bucket holds no such key.
   rpc IndexComparandaResults(IndexComparandaResultsInput) returns (ComparandaResultsIndex) {
     option (temporal.v1.activity) = {
       name: "seed.v1.IndexComparandaResults"
@@ -327,15 +330,16 @@ message ComparandaResults {
   // A zip of one folder per run, keyed by the release's version. A key names
   // one release and is never overwritten.
   string key = 1;
-  // The dataset key of the topic; its author records the runs. A topic the
-  // load does not write fails it before any write.
+  // The dataset key of the topic, for a release whose archive defines none;
+  // its author records the runs. A topic the load does not write, or one
+  // named beside the release's own, fails the load before any write.
   string topic = 2;
   // Each run's name, the label people know the extraction by, matched to
   // its folder in the archive. A folder it names is recorded under that
   // name; any other under its manifest's run_name, else its run_id. A name
   // the topic's author has not recorded makes a new run, so a reload under a
   // new name records the folder afresh. A key that names no folder of the
-  // archive is Seed.Invalid before any run is written.
+  // archive is Seed.Invalid before any write.
   map<string, string> run_names = 3;
   // A zip of the runs' papers' PDFs, by its key in the worker's results
   // bucket, never its content: "<run folder>/<engine paper id>.pdf", one for
@@ -348,6 +352,7 @@ message ComparandaResults {
 // all OUTCOME_FOUND, but for a run's records that differ.
 message LoadDatasetOutput {
   Loaded users = 1;
+  // The dataset's topics, then the release's when it defines one.
   Loaded topics = 2;
   // Publications and papers.
   Loaded papers = 3;
@@ -464,6 +469,15 @@ message EnsureInput {
   string key = 2;
 }
 
+message EnsureTopicInput {
+  string dataset = 1;
+  // The topic's key.
+  string key = 2;
+  // As ComparandaResults.key: when set, the topic is the one the archive's
+  // topic.json defines, and key must be its key.
+  string release = 3;
+}
+
 message EnsurePublicationInput {
   string dataset = 1;
   string key = 2;
@@ -496,6 +510,8 @@ message LoadComparandaResultsInput {
   ComparandaResults results = 2;
   // LoadTopics' output, which resolves the topic.
   Loaded topics = 3;
+  // IndexComparandaResults' output, read before the load's first write.
+  ComparandaResultsIndex index = 4;
 }
 
 message IndexComparandaResultsInput {
@@ -506,6 +522,14 @@ message IndexComparandaResultsInput {
 message ComparandaResultsIndex {
   // The run folders' names, in the archive's order.
   repeated string runs = 1;
+  // The topic the archive's topic.json defines; unset when it holds none.
+  TopicEntry topic = 2;
+}
+
+message TopicEntry {
+  string key = 1;
+  // The dataset key of the user who creates it.
+  string author = 2;
 }
 
 message ComparandaRunInput {
@@ -514,7 +538,8 @@ message ComparandaRunInput {
   string key = 2;
   // The run's folder in the archive.
   string run = 3;
-  // As ComparandaResults.topic.
+  // The topic's key: the release's when it defines one, else
+  // ComparandaResults.topic.
   string topic = 4;
   string topic_id = 5;
   // The run's name; empty for its manifest's, as ComparandaResults.run_names.
@@ -529,7 +554,8 @@ message SealComparandaRunInput {
   string key = 2;
   // The run's folder in the archive.
   string run = 3;
-  // As ComparandaResults.topic.
+  // The topic's key: the release's when it defines one, else
+  // ComparandaResults.topic.
   string topic = 4;
   string topic_id = 5;
   // The run EnsureComparandaRun found or created.

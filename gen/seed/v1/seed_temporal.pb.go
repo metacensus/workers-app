@@ -71,7 +71,7 @@ const (
 // SeedClient describes a client for a(n) seed.v1.Seed worker
 type SeedClient interface {
 	// LoadComparandaResults records each run of a release archive of
-	// Comparanda's results in the topic its input names, as the topic's author:
+	// Comparanda's results in the release's topic, as the topic's author:
 	// one LoadComparandaRun child per run, in the archive's order, one at a
 	// time, since runs of a release share papers. A run that fails does not
 	// stop the next; a cancellation stops at once. Once every run is done, a
@@ -219,7 +219,7 @@ func (opts *seedClientOptions) getLogger() *slog.Logger {
 }
 
 // LoadComparandaResults records each run of a release archive of
-// Comparanda's results in the topic its input names, as the topic's author:
+// Comparanda's results in the release's topic, as the topic's author:
 // one LoadComparandaRun child per run, in the archive's order, one at a
 // time, since runs of a release share papers. A run that fails does not
 // stop the next; a cancellation stops at once. Once every run is done, a
@@ -235,7 +235,7 @@ func (c *seedClient) LoadComparandaResults(ctx context.Context, req *LoadCompara
 }
 
 // LoadComparandaResults records each run of a release archive of
-// Comparanda's results in the topic its input names, as the topic's author:
+// Comparanda's results in the release's topic, as the topic's author:
 // one LoadComparandaRun child per run, in the archive's order, one at a
 // time, since runs of a release share papers. A run that fails does not
 // stop the next; a cancellation stops at once. Once every run is done, a
@@ -1836,7 +1836,7 @@ var (
 	// seedRegistrationMutex is a mutex for registering seed.v1.Seed workflows
 	seedRegistrationMutex sync.Mutex
 	// LoadComparandaResults records each run of a release archive of
-	// Comparanda's results in the topic its input names, as the topic's author:
+	// Comparanda's results in the release's topic, as the topic's author:
 	// one LoadComparandaRun child per run, in the archive's order, one at a
 	// time, since runs of a release share papers. A run that fails does not
 	// stop the next; a cancellation stops at once. Once every run is done, a
@@ -1869,7 +1869,7 @@ type (
 	// SeedWorkflowFunctions describes a mockable dependency for inlining workflows within other workflows
 	SeedWorkflowFunctions interface {
 		// LoadComparandaResults records each run of a release archive of
-		// Comparanda's results in the topic its input names, as the topic's author:
+		// Comparanda's results in the release's topic, as the topic's author:
 		// one LoadComparandaRun child per run, in the archive's order, one at a
 		// time, since runs of a release share papers. A run that fails does not
 		// stop the next; a cancellation stops at once. Once every run is done, a
@@ -1905,7 +1905,7 @@ func NewSeedWorkflowFunctions() SeedWorkflowFunctions {
 }
 
 // LoadComparandaResults records each run of a release archive of
-// Comparanda's results in the topic its input names, as the topic's author:
+// Comparanda's results in the release's topic, as the topic's author:
 // one LoadComparandaRun child per run, in the archive's order, one at a
 // time, since runs of a release share papers. A run that fails does not
 // stop the next; a cancellation stops at once. Once every run is done, a
@@ -1976,7 +1976,7 @@ func (f *seedWorkflowFunctions) LoadUsers(ctx workflow.Context, req *LoadUsersIn
 // SeedWorkflows provides methods for initializing new seed.v1.Seed workflow values
 type SeedWorkflows interface {
 	// LoadComparandaResults records each run of a release archive of
-	// Comparanda's results in the topic its input names, as the topic's author:
+	// Comparanda's results in the release's topic, as the topic's author:
 	// one LoadComparandaRun child per run, in the archive's order, one at a
 	// time, since runs of a release share papers. A run that fails does not
 	// stop the next; a cancellation stops at once. Once every run is done, a
@@ -2054,7 +2054,7 @@ type LoadComparandaResultsWorkflowInput struct {
 }
 
 // LoadComparandaResults records each run of a release archive of
-// Comparanda's results in the topic its input names, as the topic's author:
+// Comparanda's results in the release's topic, as the topic's author:
 // one LoadComparandaRun child per run, in the archive's order, one at a
 // time, since runs of a release share papers. A run that fails does not
 // stop the next; a cancellation stops at once. Once every run is done, a
@@ -2069,7 +2069,7 @@ type LoadComparandaResultsWorkflow interface {
 }
 
 // LoadComparandaResults records each run of a release archive of
-// Comparanda's results in the topic its input names, as the topic's author:
+// Comparanda's results in the release's topic, as the topic's author:
 // one LoadComparandaRun child per run, in the archive's order, one at a
 // time, since runs of a release share papers. A run that fails does not
 // stop the next; a cancellation stops at once. Once every run is done, a
@@ -2085,7 +2085,7 @@ func LoadComparandaResultsChild(ctx workflow.Context, req *LoadComparandaResults
 }
 
 // LoadComparandaResults records each run of a release archive of
-// Comparanda's results in the topic its input names, as the topic's author:
+// Comparanda's results in the release's topic, as the topic's author:
 // one LoadComparandaRun child per run, in the archive's order, one at a
 // time, since runs of a release share papers. A run that fails does not
 // stop the next; a cancellation stops at once. Once every run is done, a
@@ -4002,10 +4002,11 @@ type SeedActivities interface {
 	// asks its bibliographic provider only when none does.
 	EnsurePublication(ctx context.Context, req *EnsurePublicationInput) (*Ensured, error)
 
-	// EnsureTopic lists the topics and matches the dataset's name and its
+	// EnsureTopic lists the topics and matches the topic's name and its
 	// author's key id; it creates the topic, signed by the author, only when
-	// none matches.
-	EnsureTopic(ctx context.Context, req *EnsureInput) (*Ensured, error)
+	// none matches. The topic is the dataset's, or the release's when the input
+	// names one.
+	EnsureTopic(ctx context.Context, req *EnsureTopicInput) (*Ensured, error)
 
 	// EnsureUser signs in with an assertion from the key derived for the user,
 	// over a fresh LoginChallenge, and signs up, enrolling that key, only when
@@ -4013,9 +4014,11 @@ type SeedActivities interface {
 	EnsureUser(ctx context.Context, req *EnsureInput) (*Ensured, error)
 
 	// IndexComparandaResults reads the archive at the key in the worker's
-	// results bucket and names its runs: each top-level folder holding a
-	// manifest.json. Seed.Invalid when the worker has no results bucket,
-	// Seed.UnknownKey when the bucket holds no such key.
+	// results bucket and names its runs, each top-level folder holding a
+	// manifest.json, and the topic its root's topic.json defines, written as
+	// one entry of a dataset's topics.json. Seed.Invalid when
+	// the worker has no results bucket or topic.json breaks a rule of
+	// topics.json's, Seed.UnknownKey when the bucket holds no such key.
 	IndexComparandaResults(ctx context.Context, req *IndexComparandaResultsInput) (*ComparandaResultsIndex, error)
 
 	// IndexDataset reads the dataset the worker was built with and returns the
@@ -5477,7 +5480,7 @@ func (o *EnsurePublicationLocalActivityOptions) WithStartToCloseTimeout(d time.D
 }
 
 // RegisterEnsureTopicActivity registers a seed.v1.EnsureTopic activity
-func RegisterEnsureTopicActivity(r worker.ActivityRegistry, fn func(context.Context, *EnsureInput) (*Ensured, error)) {
+func RegisterEnsureTopicActivity(r worker.ActivityRegistry, fn func(context.Context, *EnsureTopicInput) (*Ensured, error)) {
 	r.RegisterActivityWithOptions(fn, activity.RegisterOptions{
 		Name: EnsureTopicActivityName,
 	})
@@ -5506,17 +5509,19 @@ func (f *EnsureTopicFuture) Select(sel workflow.Selector, fn func(*EnsureTopicFu
 	})
 }
 
-// EnsureTopic lists the topics and matches the dataset's name and its
+// EnsureTopic lists the topics and matches the topic's name and its
 // author's key id; it creates the topic, signed by the author, only when
-// none matches.
-func EnsureTopic(ctx workflow.Context, req *EnsureInput, options ...*EnsureTopicActivityOptions) (*Ensured, error) {
+// none matches. The topic is the dataset's, or the release's when the input
+// names one.
+func EnsureTopic(ctx workflow.Context, req *EnsureTopicInput, options ...*EnsureTopicActivityOptions) (*Ensured, error) {
 	return EnsureTopicAsync(ctx, req, options...).Get(ctx)
 }
 
-// EnsureTopic lists the topics and matches the dataset's name and its
+// EnsureTopic lists the topics and matches the topic's name and its
 // author's key id; it creates the topic, signed by the author, only when
-// none matches.
-func EnsureTopicAsync(ctx workflow.Context, req *EnsureInput, options ...*EnsureTopicActivityOptions) *EnsureTopicFuture {
+// none matches. The topic is the dataset's, or the release's when the input
+// names one.
+func EnsureTopicAsync(ctx workflow.Context, req *EnsureTopicInput, options ...*EnsureTopicActivityOptions) *EnsureTopicFuture {
 	var o *EnsureTopicActivityOptions
 	if len(options) > 0 && options[0] != nil {
 		o = options[0]
@@ -5537,17 +5542,19 @@ func EnsureTopicAsync(ctx workflow.Context, req *EnsureInput, options ...*Ensure
 	return future
 }
 
-// EnsureTopic lists the topics and matches the dataset's name and its
+// EnsureTopic lists the topics and matches the topic's name and its
 // author's key id; it creates the topic, signed by the author, only when
-// none matches.
-func EnsureTopicLocal(ctx workflow.Context, req *EnsureInput, options ...*EnsureTopicLocalActivityOptions) (*Ensured, error) {
+// none matches. The topic is the dataset's, or the release's when the input
+// names one.
+func EnsureTopicLocal(ctx workflow.Context, req *EnsureTopicInput, options ...*EnsureTopicLocalActivityOptions) (*Ensured, error) {
 	return EnsureTopicLocalAsync(ctx, req, options...).Get(ctx)
 }
 
-// EnsureTopic lists the topics and matches the dataset's name and its
+// EnsureTopic lists the topics and matches the topic's name and its
 // author's key id; it creates the topic, signed by the author, only when
-// none matches.
-func EnsureTopicLocalAsync(ctx workflow.Context, req *EnsureInput, options ...*EnsureTopicLocalActivityOptions) *EnsureTopicFuture {
+// none matches. The topic is the dataset's, or the release's when the input
+// names one.
+func EnsureTopicLocalAsync(ctx workflow.Context, req *EnsureTopicInput, options ...*EnsureTopicLocalActivityOptions) *EnsureTopicFuture {
 	var o *EnsureTopicLocalActivityOptions
 	if len(options) > 0 && options[0] != nil {
 		o = options[0]
@@ -5685,7 +5692,7 @@ type EnsureTopicLocalActivityOptions struct {
 	scheduleToCloseTimeout *time.Duration
 	startToCloseTimeout    *time.Duration
 	dc                     converter.DataConverter
-	fn                     func(context.Context, *EnsureInput) (*Ensured, error)
+	fn                     func(context.Context, *EnsureTopicInput) (*Ensured, error)
 }
 
 // NewEnsureTopicLocalActivityOptions initializes a new EnsureTopicLocalActivityOptions value
@@ -5713,7 +5720,7 @@ func (o *EnsureTopicLocalActivityOptions) Build(ctx workflow.Context) (workflow.
 }
 
 // Local specifies a custom seed.v1.EnsureTopic implementation
-func (o *EnsureTopicLocalActivityOptions) Local(fn func(context.Context, *EnsureInput) (*Ensured, error)) *EnsureTopicLocalActivityOptions {
+func (o *EnsureTopicLocalActivityOptions) Local(fn func(context.Context, *EnsureTopicInput) (*Ensured, error)) *EnsureTopicLocalActivityOptions {
 	o.fn = fn
 	return o
 }
@@ -6051,17 +6058,21 @@ func (f *IndexComparandaResultsFuture) Select(sel workflow.Selector, fn func(*In
 }
 
 // IndexComparandaResults reads the archive at the key in the worker's
-// results bucket and names its runs: each top-level folder holding a
-// manifest.json. Seed.Invalid when the worker has no results bucket,
-// Seed.UnknownKey when the bucket holds no such key.
+// results bucket and names its runs, each top-level folder holding a
+// manifest.json, and the topic its root's topic.json defines, written as
+// one entry of a dataset's topics.json. Seed.Invalid when
+// the worker has no results bucket or topic.json breaks a rule of
+// topics.json's, Seed.UnknownKey when the bucket holds no such key.
 func IndexComparandaResults(ctx workflow.Context, req *IndexComparandaResultsInput, options ...*IndexComparandaResultsActivityOptions) (*ComparandaResultsIndex, error) {
 	return IndexComparandaResultsAsync(ctx, req, options...).Get(ctx)
 }
 
 // IndexComparandaResults reads the archive at the key in the worker's
-// results bucket and names its runs: each top-level folder holding a
-// manifest.json. Seed.Invalid when the worker has no results bucket,
-// Seed.UnknownKey when the bucket holds no such key.
+// results bucket and names its runs, each top-level folder holding a
+// manifest.json, and the topic its root's topic.json defines, written as
+// one entry of a dataset's topics.json. Seed.Invalid when
+// the worker has no results bucket or topic.json breaks a rule of
+// topics.json's, Seed.UnknownKey when the bucket holds no such key.
 func IndexComparandaResultsAsync(ctx workflow.Context, req *IndexComparandaResultsInput, options ...*IndexComparandaResultsActivityOptions) *IndexComparandaResultsFuture {
 	var o *IndexComparandaResultsActivityOptions
 	if len(options) > 0 && options[0] != nil {
@@ -6084,17 +6095,21 @@ func IndexComparandaResultsAsync(ctx workflow.Context, req *IndexComparandaResul
 }
 
 // IndexComparandaResults reads the archive at the key in the worker's
-// results bucket and names its runs: each top-level folder holding a
-// manifest.json. Seed.Invalid when the worker has no results bucket,
-// Seed.UnknownKey when the bucket holds no such key.
+// results bucket and names its runs, each top-level folder holding a
+// manifest.json, and the topic its root's topic.json defines, written as
+// one entry of a dataset's topics.json. Seed.Invalid when
+// the worker has no results bucket or topic.json breaks a rule of
+// topics.json's, Seed.UnknownKey when the bucket holds no such key.
 func IndexComparandaResultsLocal(ctx workflow.Context, req *IndexComparandaResultsInput, options ...*IndexComparandaResultsLocalActivityOptions) (*ComparandaResultsIndex, error) {
 	return IndexComparandaResultsLocalAsync(ctx, req, options...).Get(ctx)
 }
 
 // IndexComparandaResults reads the archive at the key in the worker's
-// results bucket and names its runs: each top-level folder holding a
-// manifest.json. Seed.Invalid when the worker has no results bucket,
-// Seed.UnknownKey when the bucket holds no such key.
+// results bucket and names its runs, each top-level folder holding a
+// manifest.json, and the topic its root's topic.json defines, written as
+// one entry of a dataset's topics.json. Seed.Invalid when
+// the worker has no results bucket or topic.json breaks a rule of
+// topics.json's, Seed.UnknownKey when the bucket holds no such key.
 func IndexComparandaResultsLocalAsync(ctx workflow.Context, req *IndexComparandaResultsInput, options ...*IndexComparandaResultsLocalActivityOptions) *IndexComparandaResultsFuture {
 	var o *IndexComparandaResultsLocalActivityOptions
 	if len(options) > 0 && options[0] != nil {

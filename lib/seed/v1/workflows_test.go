@@ -31,6 +31,8 @@ const (
 	paperID   = "paper:pub-a-in-dpyd"
 	propID    = "prop:genotype-first"
 	otherProp = "prop:other"
+	// releaseTopicID is the id of the topic a release defines.
+	releaseTopicID = "topic:synthetic-release"
 )
 
 // ensured is a mocked activity's result for kind and key, whose id is empty
@@ -49,6 +51,12 @@ func failure(errType string) error {
 func ensureInput(key string) any {
 	return mock.MatchedBy(func(r *pb.EnsureInput) bool {
 		return r.GetDataset() == testDataset && r.GetKey() == key
+	})
+}
+
+func topicInput(key, release string) any {
+	return mock.MatchedBy(func(r *pb.EnsureTopicInput) bool {
+		return r.GetDataset() == testDataset && r.GetKey() == key && r.GetRelease() == release
 	})
 }
 
@@ -98,7 +106,7 @@ func expectUsersAndTopics(m *mocks.MockSeedActivities, outcome pb.Outcome) {
 	m.EXPECT().IndexDataset(mock.Anything, &pb.IndexDatasetInput{Dataset: testDataset}).Return(datasetIndex(), nil).Once()
 	m.EXPECT().EnsureUser(mock.Anything, ensureInput("dana")).Return(ensured("user", "dana", danaID, outcome), nil).Once()
 	m.EXPECT().EnsureUser(mock.Anything, ensureInput("omar")).Return(ensured("user", "omar", omarID, outcome), nil).Once()
-	m.EXPECT().EnsureTopic(mock.Anything, ensureInput("dpyd")).Return(ensured("topic", "dpyd", topicID, outcome), nil).Once()
+	m.EXPECT().EnsureTopic(mock.Anything, topicInput("dpyd", "")).Return(ensured("topic", "dpyd", topicID, outcome), nil).Once()
 }
 
 func expectPublicationsAndPapers(m *mocks.MockSeedActivities, outcome pb.Outcome) {
@@ -139,6 +147,16 @@ func runInput(run, name, files string) *pb.ComparandaRunInput {
 	return &pb.ComparandaRunInput{Dataset: testDataset, Key: resultsKey, Run: run, Topic: "dpyd", TopicId: topicID, Name: name, Files: files}
 }
 
+// releaseRunInput is runInput into the topic the release defines.
+func releaseRunInput(run string) *pb.ComparandaRunInput {
+	in := runInput(run, "", "")
+	in.Topic, in.TopicId = releaseTopic.GetKey(), releaseTopicID
+	return in
+}
+
+// releaseTopic is the topic the release defines, in the mocked index.
+var releaseTopic = &pb.TopicEntry{Key: "synthetic-release", Author: "omar"}
+
 // runPaper is the paper item the mocked EnsureComparandaRun writes of run.
 func runPaper(run string) *pb.Ensured {
 	return ensured("paper", run+"/p1", paperID, pb.Outcome_OUTCOME_FOUND)
@@ -162,9 +180,11 @@ func runSealed(run string) *pb.Ensured {
 	return ensured("review-set", run+"/run", "review-set:"+run, pb.Outcome_OUTCOME_CREATED)
 }
 
-// sealInput is the seal of run after runWritten: its run id and paper items.
-func sealInput(run string) *pb.SealComparandaRunInput {
-	return &pb.SealComparandaRunInput{Dataset: testDataset, Key: resultsKey, Run: run, Topic: "dpyd", TopicId: topicID, RunId: "run:" + run, Papers: []*pb.Ensured{runPaper(run)}}
+// sealInput is the seal of in's run after runWritten: its run id and paper
+// items.
+func sealInput(in *pb.ComparandaRunInput) *pb.SealComparandaRunInput {
+	run := in.GetRun()
+	return &pb.SealComparandaRunInput{Dataset: testDataset, Key: resultsKey, Run: run, Topic: in.GetTopic(), TopicId: in.GetTopicId(), RunId: "run:" + run, Papers: []*pb.Ensured{runPaper(run)}}
 }
 
 // runLoaded is what the child of run returns once it is sealed.
@@ -183,7 +203,7 @@ func protoArg[M proto.Message](want M) any {
 func expectRun(m *mocks.MockSeedActivities, in *pb.ComparandaRunInput) {
 	m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(nil).Once()
 	m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(in)).Return(runWritten(in.GetRun()), nil).Once()
-	m.EXPECT().SealComparandaRun(mock.Anything, protoArg(sealInput(in.GetRun()))).Return(runSealed(in.GetRun()), nil).Once()
+	m.EXPECT().SealComparandaRun(mock.Anything, protoArg(sealInput(in))).Return(runSealed(in.GetRun()), nil).Once()
 }
 
 // newEnv is a test environment of a worker serving workerEnv, against
@@ -320,7 +340,7 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 				m.EXPECT().IndexDataset(mock.Anything, mock.Anything).Return(datasetIndex(), nil).Once()
 				m.EXPECT().EnsureUser(mock.Anything, ensureInput("dana")).Return(ensured("user", "dana", danaID, pb.Outcome_OUTCOME_CREATED), nil).Once()
 				m.EXPECT().EnsureUser(mock.Anything, ensureInput("omar")).Return(ensured("user", "omar", omarID, pb.Outcome_OUTCOME_CREATED), nil).Once()
-				m.EXPECT().EnsureTopic(mock.Anything, ensureInput("dpyd")).
+				m.EXPECT().EnsureTopic(mock.Anything, topicInput("dpyd", "")).
 					Return(nil, failure(seed.ErrTypeInvalid)).Once()
 			},
 			wantErrType: seed.ErrTypeInvalid,
@@ -358,7 +378,7 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 				index.Papers[0].Topic = "missing"
 				m.EXPECT().IndexDataset(mock.Anything, mock.Anything).Return(index, nil).Once()
 				m.EXPECT().EnsureUser(mock.Anything, mock.Anything).Return(ensured("user", "dana", danaID, pb.Outcome_OUTCOME_CREATED), nil).Twice()
-				m.EXPECT().EnsureTopic(mock.Anything, ensureInput("dpyd")).Return(ensured("topic", "dpyd", topicID, pb.Outcome_OUTCOME_CREATED), nil).Once()
+				m.EXPECT().EnsureTopic(mock.Anything, topicInput("dpyd", "")).Return(ensured("topic", "dpyd", topicID, pb.Outcome_OUTCOME_CREATED), nil).Once()
 				m.EXPECT().EnsurePublication(mock.Anything, publicationInput("pub-a", "dana")).Return(ensured("publication", "pub-a", pubID, pb.Outcome_OUTCOME_CREATED), nil).Once()
 				expectPropsAndVotes(m, pb.Outcome_OUTCOME_CREATED)
 			},
@@ -401,20 +421,67 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: resultsKey, Topic: "missing"}},
 			setup: func(m *mocks.MockSeedActivities) {
 				m.EXPECT().IndexDataset(mock.Anything, mock.Anything).Return(datasetIndex(), nil).Once()
+				m.EXPECT().IndexComparandaResults(mock.Anything, mock.Anything).Return(&pb.ComparandaResultsIndex{Runs: []string{"a", "b"}}, nil).Once()
 			},
 			wantErrType: seed.ErrTypeUnknownKey,
 		},
 		{
-			name:      "error - run_names names no folder of the archive, and no run is started",
+			name:      "error - run_names names no folder of the archive, and nothing is written",
 			workerEnv: staging,
 			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: resultsKey, Topic: "dpyd", RunNames: map[string]string{"typo": "a-2"}}},
 			setup: func(m *mocks.MockSeedActivities) {
-				expectUsersAndTopics(m, pb.Outcome_OUTCOME_FOUND)
-				expectPublicationsAndPapers(m, pb.Outcome_OUTCOME_FOUND)
-				expectPropsAndVotes(m, pb.Outcome_OUTCOME_FOUND)
+				m.EXPECT().IndexDataset(mock.Anything, mock.Anything).Return(datasetIndex(), nil).Once()
 				m.EXPECT().IndexComparandaResults(mock.Anything, mock.Anything).Return(&pb.ComparandaResultsIndex{Runs: []string{"a", "b"}}, nil).Once()
 			},
 			wantErrType: seed.ErrTypeInvalid,
+		},
+		{
+			name:      "success - the release's topic is ensured after the dataset's, before any paper, and its runs record there",
+			workerEnv: staging,
+			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: resultsKey}},
+			setup: func(m *mocks.MockSeedActivities) {
+				m.EXPECT().IndexDataset(mock.Anything, &pb.IndexDatasetInput{Dataset: testDataset}).Return(datasetIndex(), nil).Once()
+				m.EXPECT().IndexComparandaResults(mock.Anything, &pb.IndexComparandaResultsInput{Key: resultsKey}).
+					Return(&pb.ComparandaResultsIndex{Runs: []string{"a"}, Topic: releaseTopic}, nil).Once()
+				m.EXPECT().EnsureUser(mock.Anything, ensureInput("dana")).Return(ensured("user", "dana", danaID, pb.Outcome_OUTCOME_FOUND), nil).Once()
+				m.EXPECT().EnsureUser(mock.Anything, ensureInput("omar")).Return(ensured("user", "omar", omarID, pb.Outcome_OUTCOME_FOUND), nil).Once()
+				dataset := m.EXPECT().EnsureTopic(mock.Anything, topicInput("dpyd", "")).Return(ensured("topic", "dpyd", topicID, pb.Outcome_OUTCOME_FOUND), nil).Once()
+				release := m.EXPECT().EnsureTopic(mock.Anything, topicInput("synthetic-release", resultsKey)).
+					Return(ensured("topic", "synthetic-release", releaseTopicID, pb.Outcome_OUTCOME_CREATED), nil).Once().NotBefore(dataset)
+				m.EXPECT().EnsurePublication(mock.Anything, publicationInput("pub-a", "dana")).Return(ensured("publication", "pub-a", pubID, pb.Outcome_OUTCOME_FOUND), nil).Once().NotBefore(release)
+				m.EXPECT().EnsurePaper(mock.Anything, paperInput("pub-a-in-dpyd", topicID, pubID)).Return(ensured("paper", "pub-a-in-dpyd", paperID, pb.Outcome_OUTCOME_FOUND), nil).Once()
+				m.EXPECT().EnsureProp(mock.Anything, propInput("genotype-first", topicID)).Return(ensured("prop", "genotype-first", propID, pb.Outcome_OUTCOME_FOUND), nil).Once().NotBefore(release)
+				m.EXPECT().SetVote(mock.Anything, voteInput("omar-on-genotype-first", topicID, propID)).Return(ensured("vote", "omar-on-genotype-first", "", pb.Outcome_OUTCOME_FOUND), nil).Once()
+				expectRun(m, releaseRunInput("a"))
+			},
+			want: func() *pb.LoadDatasetOutput {
+				out := loadedDataset(pb.Outcome_OUTCOME_FOUND)
+				out.Topics.Items = append(out.Topics.Items, ensured("topic", "synthetic-release", releaseTopicID, pb.Outcome_OUTCOME_CREATED))
+				out.Results = runLoaded("a")
+				return out
+			}(),
+		},
+		{
+			name:      "error - the release's topic is by a user the load does not write, and nothing is written",
+			workerEnv: staging,
+			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: resultsKey}},
+			setup: func(m *mocks.MockSeedActivities) {
+				m.EXPECT().IndexDataset(mock.Anything, mock.Anything).Return(datasetIndex(), nil).Once()
+				m.EXPECT().IndexComparandaResults(mock.Anything, mock.Anything).
+					Return(&pb.ComparandaResultsIndex{Runs: []string{"a"}, Topic: &pb.TopicEntry{Key: "synthetic-release", Author: "nobody"}}, nil).Once()
+			},
+			wantErrType: seed.ErrTypeUnknownKey,
+		},
+		{
+			name:      "error - results name a topic beside the release's own, and nothing is written",
+			workerEnv: staging,
+			input:     &pb.LoadDatasetInput{Dataset: testDataset, Environment: staging, Results: &pb.ComparandaResults{Key: resultsKey, Topic: "dpyd"}},
+			setup: func(m *mocks.MockSeedActivities) {
+				m.EXPECT().IndexDataset(mock.Anything, mock.Anything).Return(datasetIndex(), nil).Once()
+				m.EXPECT().IndexComparandaResults(mock.Anything, mock.Anything).Return(&pb.ComparandaResultsIndex{Runs: []string{"a"}, Topic: releaseTopic}, nil).Once()
+			},
+			wantErrType: seed.ErrTypeInvalid,
+			wantErrIn:   "and release " + resultsKey + " defines its own",
 		},
 		{
 			name:      "error - a run fails, the next still loads, and the load fails with the failed run's type, naming it",
@@ -447,7 +514,7 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 					return r.GetDataset() == testDataset && slices.Equal(r.GetExcludeUsers(), []string{"omar"})
 				})).Return(index, nil).Once()
 				m.EXPECT().EnsureUser(mock.Anything, ensureInput("dana")).Return(ensured("user", "dana", danaID, pb.Outcome_OUTCOME_CREATED), nil).Once()
-				m.EXPECT().EnsureTopic(mock.Anything, ensureInput("dpyd")).Return(ensured("topic", "dpyd", topicID, pb.Outcome_OUTCOME_CREATED), nil).Once()
+				m.EXPECT().EnsureTopic(mock.Anything, topicInput("dpyd", "")).Return(ensured("topic", "dpyd", topicID, pb.Outcome_OUTCOME_CREATED), nil).Once()
 				expectPublicationsAndPapers(m, pb.Outcome_OUTCOME_CREATED)
 				m.EXPECT().EnsureProp(mock.Anything, propInput("genotype-first", topicID)).Return(ensured("prop", "genotype-first", propID, pb.Outcome_OUTCOME_CREATED), nil).Once()
 			},
@@ -534,7 +601,7 @@ func TestWorkflows_LoadComparandaRun(t *testing.T) {
 				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(nil).Once()
 				m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(in)).Return(nil, unavailable).Once()
 				m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(in)).Return(runWritten("a"), nil).Once()
-				m.EXPECT().SealComparandaRun(mock.Anything, protoArg(sealInput("a"))).Return(runSealed("a"), nil).Once()
+				m.EXPECT().SealComparandaRun(mock.Anything, protoArg(sealInput(in))).Return(runSealed("a"), nil).Once()
 			},
 			want: runLoaded("a"),
 		},
@@ -566,7 +633,7 @@ func TestWorkflows_LoadComparandaRun(t *testing.T) {
 			setup: func(m *mocks.MockSeedActivities) {
 				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(nil).Once()
 				m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(in)).Return(runWritten("a"), nil).Once()
-				m.EXPECT().SealComparandaRun(mock.Anything, protoArg(sealInput("a"))).Return(nil, failure(seed.ErrTypeInvalid)).Once()
+				m.EXPECT().SealComparandaRun(mock.Anything, protoArg(sealInput(in))).Return(nil, failure(seed.ErrTypeInvalid)).Once()
 			},
 			wantErrType: seed.ErrTypeInvalid,
 		},
@@ -586,14 +653,13 @@ func TestWorkflows_LoadComparandaRun(t *testing.T) {
 }
 
 func TestWorkflows_LoadComparandaResults(t *testing.T) {
-	topics := loaded(ensured("topic", "dpyd", topicID, pb.Outcome_OUTCOME_FOUND))
-	index := func(m *mocks.MockSeedActivities) {
-		m.EXPECT().IndexComparandaResults(mock.Anything, &pb.IndexComparandaResultsInput{Key: resultsKey}).
-			Return(&pb.ComparandaResultsIndex{Runs: []string{"a", "b"}}, nil).Once()
-	}
+	topics := loaded(
+		ensured("topic", "dpyd", topicID, pb.Outcome_OUTCOME_FOUND),
+		ensured("topic", "synthetic-release", releaseTopicID, pb.Outcome_OUTCOME_FOUND),
+	)
 	tests := []struct {
 		name         string
-		runNames     map[string]string
+		topic        *pb.TopicEntry // the release's; none when nil, and the results name dpyd
 		setup        func(*mocks.MockSeedActivities)
 		wantChildren []string
 		want         *pb.Loaded
@@ -603,16 +669,8 @@ func TestWorkflows_LoadComparandaResults(t *testing.T) {
 		wantCanceled bool
 	}{
 		{
-			name:     "error - run_names names no folder of the archive, and no child starts",
-			runNames: map[string]string{"typo": "a-2"},
-			setup:    index,
-			// The mock fails the test on any activity a child would run.
-			wantErrType: seed.ErrTypeInvalid,
-		},
-		{
 			name: "success - each run loads in a child named by its folder, in the archive's order",
 			setup: func(m *mocks.MockSeedActivities) {
-				index(m)
 				expectRun(m, runInput("a", "", ""))
 				expectRun(m, runInput("b", "", ""))
 			},
@@ -623,9 +681,21 @@ func TestWorkflows_LoadComparandaResults(t *testing.T) {
 			}(),
 		},
 		{
+			name:  "success - runs record in the topic the release defines",
+			topic: releaseTopic,
+			setup: func(m *mocks.MockSeedActivities) {
+				expectRun(m, releaseRunInput("a"))
+				expectRun(m, releaseRunInput("b"))
+			},
+			wantChildren: []string{"seed/load/results/a", "seed/load/results/b"},
+			want: func() *pb.Loaded {
+				a, b := runLoaded("a"), runLoaded("b")
+				return &pb.Loaded{Items: append(a.Items, b.Items...), Warnings: append(a.Warnings, b.Warnings...)}
+			}(),
+		},
+		{
 			name: "error - a failed run does not stop the next, and the runs that loaded are the details",
 			setup: func(m *mocks.MockSeedActivities) {
-				index(m)
 				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(runInput("a", "", ""))).Return(failure(seed.ErrTypeInvalid)).Once()
 				expectRun(m, runInput("b", "", ""))
 			},
@@ -637,7 +707,6 @@ func TestWorkflows_LoadComparandaResults(t *testing.T) {
 		{
 			name: "error - every run fails, and the load takes the first failure's type",
 			setup: func(m *mocks.MockSeedActivities) {
-				index(m)
 				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(runInput("a", "", ""))).Return(nil).Once()
 				m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(runInput("a", "", ""))).Return(nil, failure(seed.ErrTypeConflict)).Once()
 				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(runInput("b", "", ""))).Return(failure(seed.ErrTypeInvalid)).Once()
@@ -650,7 +719,6 @@ func TestWorkflows_LoadComparandaResults(t *testing.T) {
 		{
 			name: "error - a canceled run stops the load, and the next is not started",
 			setup: func(m *mocks.MockSeedActivities) {
-				index(m)
 				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(runInput("a", "", ""))).Return(temporal.NewCanceledError()).Once()
 			},
 			wantChildren: []string{"seed/load/results/a"},
@@ -664,7 +732,12 @@ func TestWorkflows_LoadComparandaResults(t *testing.T) {
 			env.SetOnChildWorkflowStartedListener(func(info *workflow.Info, _ workflow.Context, _ converter.EncodedValues) {
 				children = append(children, info.WorkflowExecution.ID)
 			})
-			input := &pb.LoadComparandaResultsInput{Dataset: testDataset, Results: &pb.ComparandaResults{Key: resultsKey, Topic: "dpyd", RunNames: tt.runNames}, Topics: topics}
+			results := &pb.ComparandaResults{Key: resultsKey, Topic: "dpyd"}
+			if tt.topic != nil {
+				results.Topic = ""
+			}
+			index := &pb.ComparandaResultsIndex{Runs: []string{"a", "b"}, Topic: tt.topic}
+			input := &pb.LoadComparandaResultsInput{Dataset: testDataset, Results: results, Topics: topics, Index: index}
 			got, err := executeIn[*pb.Loaded](t, env, pb.LoadComparandaResultsWorkflowName, input)
 			assert.Equal(t, tt.wantChildren, children)
 			if tt.wantCanceled {
@@ -751,7 +824,7 @@ func TestWorkflows_LoadTopics(t *testing.T) {
 			name:  "error - a topic fails and the next is not ensured",
 			input: &pb.LoadTopicsInput{Dataset: testDataset, Topics: []string{"dpyd", "other"}},
 			setup: func(m *mocks.MockSeedActivities) {
-				m.EXPECT().EnsureTopic(mock.Anything, ensureInput("dpyd")).
+				m.EXPECT().EnsureTopic(mock.Anything, topicInput("dpyd", "")).
 					Return(nil, failure(seed.ErrTypeInvalid)).Once()
 			},
 			wantErrType: seed.ErrTypeInvalid,
@@ -760,8 +833,8 @@ func TestWorkflows_LoadTopics(t *testing.T) {
 			name:  "success - each topic in order",
 			input: &pb.LoadTopicsInput{Dataset: testDataset, Topics: []string{"dpyd", "other"}},
 			setup: func(m *mocks.MockSeedActivities) {
-				m.EXPECT().EnsureTopic(mock.Anything, ensureInput("dpyd")).Return(ensured("topic", "dpyd", topicID, pb.Outcome_OUTCOME_CREATED), nil).Once()
-				m.EXPECT().EnsureTopic(mock.Anything, ensureInput("other")).Return(ensured("topic", "other", "topic:other", pb.Outcome_OUTCOME_FOUND), nil).Once()
+				m.EXPECT().EnsureTopic(mock.Anything, topicInput("dpyd", "")).Return(ensured("topic", "dpyd", topicID, pb.Outcome_OUTCOME_CREATED), nil).Once()
+				m.EXPECT().EnsureTopic(mock.Anything, topicInput("other", "")).Return(ensured("topic", "other", "topic:other", pb.Outcome_OUTCOME_FOUND), nil).Once()
 			},
 			want: loaded(
 				ensured("topic", "dpyd", topicID, pb.Outcome_OUTCOME_CREATED),
