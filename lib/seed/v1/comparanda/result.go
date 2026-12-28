@@ -56,8 +56,8 @@ func (l *paperLosses) warnings(ws *[]Warning, paper string) {
 
 // readResult reads one paper's entity tables and its formal sidecar into
 // its Result.
-func readResult(fsys fs.FS, pdir, paper, paperID string, l *loaded, frames []*v1.RunFrame, trace map[string]any) (*v1.ResultCreateRequest, []*row, *paperLosses, error) {
-	res := &v1.ResultCreateRequest{PaperId: paperID, SchemaVersion: l.file.Version}
+func readResult(fsys fs.FS, pdir, paper string, l *loaded, frames []*v1.RunFrame, trace map[string]any) (*v1.ResultCreateRequest, []*row, *paperLosses, error) {
+	res := &v1.ResultCreateRequest{SchemaVersion: l.file.Version}
 	lost := &paperLosses{atoms: map[string]bool{}, columns: map[string]int{}}
 	evidence := map[string]*v1.ResultEvidence{}
 	for ref, raw := range mapOf(trace["atoms"]) {

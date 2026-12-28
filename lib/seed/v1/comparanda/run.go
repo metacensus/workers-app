@@ -1,9 +1,10 @@
 // Package comparanda reads a finished Comparanda run's folder into the
 // requests that record it through library-api's run routes: its Run, each
 // Vocabulary, each paper's Result and ReviewSet, and last the run-wide
-// ReviewSet. A folder is the engine's own, with its finished curated branch
-// under branches/, or an export of one branch, which holds that branch's
-// summary.json, schema/ and tables/ at its root.
+// ReviewSet. ReadRun reads what is the run's, ReadPaper what is one paper's,
+// and Plan composes the two. A folder is the engine's own, with its finished
+// curated branch under branches/, or an export of one branch, which holds
+// that branch's summary.json, schema/ and tables/ at its root.
 package comparanda
 
 import (
@@ -288,26 +289,6 @@ func missingReasons(f fieldDef) []string {
 	return []string{"not_reported", "not_applicable"}
 }
 
-// PaperIDs are the run's papers, as its engine names them: every paper it was
-// given, then any it holds tables for.
-func PaperIDs(fsys fs.FS) ([]string, error) {
-	_, listed, err := paperIDs(fsys)
-	return listed, err
-}
-
-func paperIDs(fsys fs.FS) (*manifest, []string, error) {
-	m, err := readManifest(fsys)
-	if err != nil {
-		return nil, nil, err
-	}
-	stateDir, _, err := chooseState(fsys, ".", m)
-	if err != nil {
-		return nil, nil, err
-	}
-	listed, _, err := listPapers(fsys, m, path.Join(stateDir, "tables"))
-	return m, listed, err
-}
-
 // identifierSchemes are the manifest's identifier schemes, as the API names them.
 var identifierSchemes = map[string]v1.Identifier_Scheme{
 	"doi":   v1.Identifier_Doi,
@@ -320,19 +301,16 @@ var identifierSchemes = map[string]v1.Identifier_Scheme{
 // "Author_2019_31234567".
 var paperPMID = regexp.MustCompile(`^.+_\d{4}_([1-9]\d{0,8})$`)
 
-// Identifiers are the publication identifiers of the papers PaperIDs lists,
-// by paper id: the one the manifest's identifiers name, else the PMID the id
-// ends in. A paper with neither is an error, as are two sharing one.
-func Identifiers(fsys fs.FS) (map[string]*v1.Identifier, error) {
-	m, listed, err := paperIDs(fsys)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]*v1.Identifier, len(listed))
-	byIdentifier := make(map[string]string, len(listed))
-	for _, p := range listed {
+// Identifiers are the publication identifiers of the run's papers, by key:
+// the one the manifest's identifiers name, else the PMID the key ends in. A
+// paper with neither is an error, as are two sharing one.
+func (r *Run) Identifiers() (map[string]*v1.Identifier, error) {
+	out := make(map[string]*v1.Identifier, len(r.Papers))
+	byIdentifier := make(map[string]string, len(r.Papers))
+	for _, rp := range r.Papers {
+		p := rp.Key
 		var id *v1.Identifier
-		if named, ok := m.Identifiers[p]; ok {
+		if named, ok := r.m.Identifiers[p]; ok {
 			scheme, known := identifierSchemes[named.Scheme]
 			if !known || named.Identifier == "" {
 				return nil, fmt.Errorf("manifest.json names paper %q's identifier %q of scheme %q, and needs one of doi, pmid, pmcid or arxiv", p, named.Identifier, named.Scheme)
@@ -387,18 +365,46 @@ func listPapers(fsys fs.FS, m *manifest, tablesDir string) ([]string, map[string
 	return listed, extracted, nil
 }
 
-// Read reads the run folder at the root of fsys into the requests that
-// record it in the topic. papers maps each of the run's paper ids, as
-// PaperIDs lists them, to the topic's. A folder readManifest, chooseState or
-// listPapers refuses is an error, as is a plan the API would refuse only at
-// its end, once records it cannot take back are written.
-func Read(fsys fs.FS, topicID string, papers map[string]string) (*Plan, error) {
+// Run is a run folder's run-level read: its manifest, the state the run
+// ended in, the run's identity, its vocabularies and its papers. ReadPaper
+// reads each extracted paper, and Plan composes the reads into the requests
+// that record the run.
+type Run struct {
+	// Identity is the run's name, engine, roles, frames and run-wide pins;
+	// its topic and its papers are each plan's.
+	Identity *v1.RunCreateRequest
+	// Vocabularies are the run's vocabularies as it ended: one per store a
+	// frame field names.
+	Vocabularies []*v1.VocabularyCreateRequest
+	// Papers are every paper the run was given, then any it holds tables for.
+	Papers []RunPaper
+
+	fsys     fs.FS
+	m        *manifest
+	stateDir string
+	current  *loaded
+	terms    map[string]*v1.VocabularyCreateRequest // store field -> vocabulary
+	shared   []string                               // the lookup tables shared_lookups/ holds
+	log      reviewLog
+}
+
+// RunPaper is one of a run's papers.
+type RunPaper struct {
+	// Key is the paper's id as the engine names it.
+	Key string
+	// Extracted is whether the run holds the paper's tables, which only
+	// ReadPaper reads.
+	Extracted bool
+}
+
+// ReadRun reads the run-level files of the run folder at the root of fsys. A
+// folder readManifest, chooseState or listPapers refuses is an error.
+func ReadRun(fsys fs.FS) (*Run, error) {
 	const dir = "."
 	m, err := readManifest(fsys)
 	if err != nil {
 		return nil, err
 	}
-	p := &Plan{}
 	stateDir, version, err := chooseState(fsys, dir, m)
 	if err != nil {
 		return nil, err
@@ -407,7 +413,7 @@ func Read(fsys fs.FS, topicID string, papers map[string]string) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	var current *loaded
+	r := &Run{fsys: fsys, m: m, stateDir: stateDir, terms: map[string]*v1.VocabularyCreateRequest{}}
 	var frames []*v1.RunFrame
 	for _, v := range versions {
 		l, err := loadSchema(fsys, path.Join(stateDir, "schema", v))
@@ -420,27 +426,23 @@ func Read(fsys fs.FS, topicID string, papers map[string]string) (*Plan, error) {
 		}
 		frames = append(frames, fr)
 		if v == version {
-			current = l
+			r.current = l
 		}
 	}
-	if current == nil {
+	if r.current == nil {
 		return nil, fmt.Errorf("%s holds no schema %q", stateDir, version)
 	}
 
-	tablesDir := path.Join(stateDir, "tables")
-	listed, extracted, err := listPapers(fsys, m, tablesDir)
+	listed, extracted, err := listPapers(fsys, m, path.Join(stateDir, "tables"))
 	if err != nil {
 		return nil, err
 	}
 	for _, paper := range listed {
-		if _, ok := papers[paper]; !ok {
-			return nil, fmt.Errorf("the run's paper %q has no paper of the topic", paper)
-		}
+		r.Papers = append(r.Papers, RunPaper{Key: paper, Extracted: extracted[paper]})
 	}
 
-	run := &v1.RunCreateRequest{
-		TopicId: topicID,
-		Name:    firstOf(m.RunName, m.RunID),
+	r.Identity = &v1.RunCreateRequest{
+		Name: firstOf(m.RunName, m.RunID),
 		Engine: &v1.RunEngine{
 			Name: engineName, Version: m.Code.GitSHA, Modified: m.Code.GitDirtySrc,
 			SourceSha256: prefixed(m.Code.SrcTreeSHA256),
@@ -449,148 +451,217 @@ func Read(fsys fs.FS, topicID string, papers map[string]string) (*Plan, error) {
 	}
 	for _, role := range sortedKeys(m.Models) {
 		route := m.Models[role]
-		r := &v1.RunRole{Name: role, PromptSha256: prefixed(m.Prompts[role]["composed"])}
+		rr := &v1.RunRole{Name: role, PromptSha256: prefixed(m.Prompts[role]["composed"])}
 		if route.Provider != "" || route.Model != "" {
-			r.Model = &v1.Model{Provider: route.Provider, Name: route.Model, Effort: route.Thinking}
+			rr.Model = &v1.Model{Provider: route.Provider, Name: route.Model, Effort: route.Thinking}
 		}
-		run.Roles = append(run.Roles, r)
+		r.Identity.Roles = append(r.Identity.Roles, rr)
 	}
-	shared, err := sharedLookups(fsys, dir)
-	if err != nil {
+	if r.shared, err = sharedLookups(fsys, dir); err != nil {
 		return nil, err
 	}
-	for _, paper := range listed {
-		rp := &v1.RunPaper{PaperId: papers[paper], InputSha256: prefixed(m.Inputs.Bundles[paper]), Outcome: v1.RunPaper_Extracted}
-		if extracted[paper] {
-			if rp.Pins, err = paperPins(fsys, dir, stateDir, paper, shared); err != nil {
-				return nil, err
-			}
-		} else {
-			rp.Outcome = v1.RunPaper_Failed
-			rp.Reason = failedReason(m, paper)
-		}
-		run.Papers = append(run.Papers, rp)
-	}
-	if run.Pins, err = runPins(fsys, dir, stateDir, versions, m); err != nil {
+	if r.Identity.Pins, err = runPins(fsys, dir, stateDir, versions, m); err != nil {
 		return nil, err
 	}
-	p.Run = run
 
-	// Vocabularies, as the run ended: one per store a frame field names.
-	terms := map[string]*v1.VocabularyCreateRequest{} // store field -> vocabulary
-	for _, e := range current.file.Entities {
+	for _, e := range r.current.file.Entities {
 		for _, f := range e.Fields {
 			name := e.Name + "." + f.Name
-			if f.Vocabulary == nil || current.vocabs[storeKey(f)] != name {
+			if f.Vocabulary == nil || r.current.vocabs[storeKey(f)] != name {
 				continue
 			}
 			var v *v1.VocabularyCreateRequest
 			// As the engine does, an authority table wins over a store.
 			if f.Vocabulary.AuthorityTable != "" {
-				v, err = readAuthorityTable(fsys, current.dir, f, name)
+				v, err = readAuthorityTable(fsys, r.current.dir, f, name)
 			} else {
-				v, err = readVocabulary(fsys, path.Join(current.dir, f.Vocabulary.Store), name, f.Vocabulary.Mode == "closed", f.Vocabulary.Authority)
+				v, err = readVocabulary(fsys, path.Join(r.current.dir, f.Vocabulary.Store), name, f.Vocabulary.Mode == "closed", f.Vocabulary.Authority)
 			}
 			if err != nil {
 				return nil, err
 			}
-			p.Vocabularies = append(p.Vocabularies, v)
-			terms[f.Name] = v
+			r.Vocabularies = append(r.Vocabularies, v)
+			r.terms[f.Name] = v
 		}
 	}
+	if r.log, err = readReviewLog(fsys, path.Join(dir, "logs")); err != nil {
+		return nil, err
+	}
+	return r, nil
+}
 
-	// Results and review sets, paper by paper, then the run-wide set.
-	rs := newReviewItems(*m, terms)
-	var lost []*paperLosses
-	for _, paper := range listed {
-		if !extracted[paper] {
-			continue
-		}
-		l, err := p.readPaper(fsys, dir, path.Join(tablesDir, paper), paper, papers[paper], current, rs)
-		if err != nil {
+// Paper is one extracted paper's read: its result, the files the run wrote
+// for it, and what its folder holds that the records carry only in part.
+type Paper struct {
+	// Key is the paper's key among the run's papers.
+	Key string
+	// Result is the paper's result; its topic, run and paper ids are each
+	// plan's.
+	Result *v1.ResultCreateRequest
+	// Pins digest the files the run wrote for the paper.
+	Pins []*v1.RunPin
+	// Warnings are the paper's own; Plan adds those of its review set.
+	Warnings []Warning
+
+	trace    map[string]any // the paper's formal record; nil where it has none
+	rows     []*row
+	selected map[string]bool // the item keys its certificate chose
+	lost     *paperLosses
+}
+
+// ReadPaper reads the files the run wrote for its extracted paper of the
+// key. A key of no paper the run extracted is an error.
+func (r *Run) ReadPaper(key string) (*Paper, error) {
+	const dir = "."
+	if !slices.Contains(r.Papers, RunPaper{Key: key, Extracted: true}) {
+		return nil, fmt.Errorf("the run extracted no paper %q", key)
+	}
+	p := &Paper{Key: key}
+	var err error
+	if p.Pins, err = paperPins(r.fsys, dir, r.stateDir, key, r.shared); err != nil {
+		return nil, err
+	}
+	pdir := path.Join(r.stateDir, "tables", key)
+	if err := readJSON(r.fsys, path.Join(pdir, "formal.json"), &p.trace); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	if v := p.trace["formal_ir_version"]; v != nil && !slices.Contains(formalFormats, fmt.Sprint(v)) {
+		return nil, fmt.Errorf("the formal record of %s has format %q, not one of %q", key, fmt.Sprint(v), formalFormats)
+	}
+	if p.Result, p.rows, p.lost, err = readResult(r.fsys, pdir, key, r.current, r.Identity.GetFrames(), p.trace); err != nil {
+		return nil, err
+	}
+	if p.trace == nil {
+		p.lost.noAtom = 0 // the missing record is the loss
+		warn(&p.Warnings, key, "the paper has no formal record, so its cells cite no atom and it has no review items", 1)
+	} else {
+		var certified bool
+		if p.selected, certified, err = certificateSelection(r.fsys, dir, pdir, key, p.trace); err != nil {
 			return nil, err
 		}
-		lost = append(lost, l)
+		if !certified {
+			warn(&p.Warnings, key, "no certificate, so selected is false on its review items because none was computed", 1)
+		}
 	}
-	logged, err := readReviewLog(fsys, path.Join(dir, "logs"))
+	p.lost.warnings(&p.Warnings, key)
+	return p, nil
+}
+
+// Read reads the run folder at the root of fsys into the requests that
+// record it in the topic: ReadRun, ReadPaper of each extracted paper, then
+// Plan.
+func Read(fsys fs.FS, topicID string, papers map[string]string) (*Plan, error) {
+	r, err := ReadRun(fsys)
 	if err != nil {
 		return nil, err
 	}
-	for _, kind := range sortedKeys(logged.others) {
-		warn(&p.Warnings, "", "log lines are not loaded: "+kind, logged.others[kind])
+	var read []*Paper
+	for _, rp := range r.Papers {
+		if !rp.Extracted {
+			continue
+		}
+		p, err := r.ReadPaper(rp.Key)
+		if err != nil {
+			return nil, err
+		}
+		read = append(read, p)
 	}
-	warn(&p.Warnings, "", "log lines are of another branch or an earlier attempt, and are not loaded", logged.outside)
-	for _, l := range logged.items {
+	return r.Plan(topicID, papers, read)
+}
+
+// Plan composes the run's read and the reads of its extracted papers into
+// the requests that record it in the topic: a paper's review set holds what
+// its paper alone claims, and the run-wide set what spans papers. papers maps
+// each of the run's keys to the topic's paper id. A paper the reads lack is an
+// error, as is a plan the API would refuse only at its end, once records it
+// cannot take back are written. Plan changes no read, so one read plans more
+// than once.
+func (r *Run) Plan(topicID string, papers map[string]string, read []*Paper) (*Plan, error) {
+	byKey := make(map[string]*Paper, len(read))
+	for _, p := range read {
+		byKey[p.Key] = p
+	}
+	p := &Plan{Run: proto.CloneOf(r.Identity)}
+	p.Run.TopicId = topicID
+	var reads []*Paper // in the run's order
+	extracted := map[string]bool{}
+	for _, rp := range r.Papers {
+		id, ok := papers[rp.Key]
+		if !ok {
+			return nil, fmt.Errorf("the run's paper %q has no paper of the topic", rp.Key)
+		}
+		out := &v1.RunPaper{PaperId: id, InputSha256: prefixed(r.m.Inputs.Bundles[rp.Key]), Outcome: v1.RunPaper_Extracted}
+		if rp.Extracted {
+			pr := byKey[rp.Key]
+			if pr == nil {
+				return nil, fmt.Errorf("the plan has no read of the run's paper %q", rp.Key)
+			}
+			out.Pins = pr.Pins
+			reads = append(reads, pr)
+			extracted[rp.Key] = true
+		} else {
+			out.Outcome, out.Reason = v1.RunPaper_Failed, failedReason(r.m, rp.Key)
+		}
+		p.Run.Papers = append(p.Run.Papers, out)
+	}
+	for _, v := range r.Vocabularies {
+		p.Vocabularies = append(p.Vocabularies, proto.CloneOf(v))
+	}
+
+	// Results and review sets, paper by paper, then the run-wide set.
+	rs := newReviewItems(*r.m, r.terms)
+	for _, pr := range reads {
+		p.Warnings = append(p.Warnings, pr.Warnings...)
+		if pr.trace != nil {
+			rs.addPaper(pr.Key, pr.trace, pr.rows, pr.selected)
+		}
+		res := proto.CloneOf(pr.Result)
+		res.PaperId = papers[pr.Key]
+		p.Papers = append(p.Papers, PaperRecords{Result: res})
+	}
+	for _, kind := range sortedKeys(r.log.others) {
+		warn(&p.Warnings, "", "log lines are not loaded: "+kind, r.log.others[kind])
+	}
+	warn(&p.Warnings, "", "log lines are of another branch or an earlier attempt, and are not loaded", r.log.outside)
+	for _, l := range r.log.items {
 		paper := l.paper
 		if !extracted[paper] {
 			paper = ""
 		}
 		rs.addLogged(paper, l.item)
 	}
-	for i, paper := range slices.DeleteFunc(slices.Clone(listed), func(s string) bool { return !extracted[s] }) {
+	for i, pr := range reads {
 		// An item shows only evidence its paper's result holds.
 		held := map[string]bool{}
 		for _, e := range p.Papers[i].Result.GetEvidence() {
 			held[e.GetKey()] = true
 		}
-		items, dropped := rs.itemsOf(paper), 0
+		items, dropped := rs.itemsOf(pr.Key), 0
 		for _, item := range items {
 			item.EvidenceKeys = slices.DeleteFunc(item.EvidenceKeys, func(k string) bool {
 				gone := !held[k]
-				if gone && !lost[i].atoms[k] { // those are counted already
+				if gone && !pr.lost.atoms[k] { // those are counted already
 					dropped++
 				}
 				return gone
 			})
 		}
-		warn(&p.Warnings, paper, "review items cite evidence the result does not hold, and drop those citations", dropped)
-		p.Papers[i].ReviewSet = &v1.ReviewSetCreateRequest{TopicId: topicID, PaperId: papers[paper], ReviewItems: items}
+		warn(&p.Warnings, pr.Key, "review items cite evidence the result does not hold, and drop those citations", dropped)
+		p.Papers[i].ReviewSet = &v1.ReviewSetCreateRequest{TopicId: topicID, PaperId: papers[pr.Key], ReviewItems: items}
 
 		var cells []*v1.ResultCell
 		for _, row := range p.Papers[i].Result.GetRows() {
 			cells = append(cells, row.GetCells()...)
 		}
-		replaceNULs(&p.Warnings, paper, "evidence passages", p.Papers[i].Result.GetEvidence())
-		replaceNULs(&p.Warnings, paper, "cells", cells)
-		replaceNULs(&p.Warnings, paper, "review items", items)
+		replaceNULs(&p.Warnings, pr.Key, "evidence passages", p.Papers[i].Result.GetEvidence())
+		replaceNULs(&p.Warnings, pr.Key, "cells", cells)
+		replaceNULs(&p.Warnings, pr.Key, "review items", items)
 	}
 	p.RunWide = &v1.ReviewSetCreateRequest{TopicId: topicID, ReviewItems: rs.itemsOf("")}
 	replaceNULs(&p.Warnings, "", "review items", p.RunWide.GetReviewItems())
 	replaceNULs(&p.Warnings, "", "vocabularies", p.Vocabularies)
 	p.Warnings = append(p.Warnings, rs.warnings...)
 	return p, p.whole()
-}
-
-// readPaper adds one extracted paper's result to the plan and its review
-// items to rs, and is what the paper's folder holds that they cannot carry.
-func (p *Plan) readPaper(fsys fs.FS, dir, pdir, paper, paperID string, current *loaded, rs *reviewItems) (*paperLosses, error) {
-	var trace map[string]any
-	if err := readJSON(fsys, path.Join(pdir, "formal.json"), &trace); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
-	}
-	if v := trace["formal_ir_version"]; v != nil && !slices.Contains(formalFormats, fmt.Sprint(v)) {
-		return nil, fmt.Errorf("the formal record of %s has format %q, not one of %q", paper, fmt.Sprint(v), formalFormats)
-	}
-	res, rows, lost, err := readResult(fsys, pdir, paper, paperID, current, p.Run.GetFrames(), trace)
-	if err != nil {
-		return nil, err
-	}
-	if trace == nil {
-		lost.noAtom = 0 // the missing record is the loss
-		warn(&p.Warnings, paper, "the paper has no formal record, so its cells cite no atom and it has no review items", 1)
-	} else {
-		selected, certified, err := certificateSelection(fsys, dir, pdir, paper, trace)
-		if err != nil {
-			return nil, err
-		}
-		if !certified {
-			warn(&p.Warnings, paper, "no certificate, so selected is false on its review items because none was computed", 1)
-		}
-		rs.addPaper(paper, trace, rows, selected)
-	}
-	lost.warnings(&p.Warnings, paper)
-	p.Papers = append(p.Papers, PaperRecords{Result: res})
-	return lost, nil
 }
 
 // The API's caps on a request body: service-api-standard takes a run's
@@ -602,7 +673,7 @@ const (
 )
 
 // idPlace is as long as any id the API gives, and stands for each a request
-// may carry when a body is measured: Read may run before the ids are known, or
+// may carry when a body is measured: Plan may run before the ids are known, or
 // whether the load names files.
 var idPlace = strings.Repeat("x", 64)
 
