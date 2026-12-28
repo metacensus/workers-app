@@ -78,7 +78,6 @@ func TestActivities_EnsureComparandaRun_Format4(t *testing.T) {
 					k("vocabulary", plan.Vocabularies[0].GetName(), "vocabulary:a"),
 					k("result", resPaper, "result:a"),
 					k("review-set", resPaper, "review-set:a"),
-					k("review-set", "run", "review-set:run"),
 				},
 				Warnings: []*pb.Warning{{
 					Key:   resRun + "/" + resPaper,
@@ -96,13 +95,10 @@ func TestActivities_EnsureComparandaRun_Format4(t *testing.T) {
 				Return(&v1.Publication{Id: actPubID, Recorded: timestamppb.New(actNow.Add(-time.Hour))}, nil).Once()
 			m.EXPECT().ListPapers(mock.Anything, actToken("dana"), mock.Anything).
 				Return(&v1.PaperList{Items: []*v1.Paper{actPaperOf(actPaperID, actPubID)}}, nil).Once()
-			h := heldOf(plan)
-			h.expectFound(m)
-			m.EXPECT().ListResults(mock.Anything, actToken("dana"), mock.Anything).
-				Return(&v1.ResultList{Items: []*v1.ResultSummary{{Id: "result:a", PaperId: actPaperID, Rows: uint32(len(plan.Papers[0].Result.GetRows()))}}}, nil).Once()
+			heldOf(plan).expectFound(m)
 			a := resActivities(t, m, resArchives{b})
 			got, err := a.EnsureComparandaRun(context.Background(),
-				&pb.EnsureComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID})
+				&pb.ComparandaRunInput{Dataset: actDataset, Key: resKey, Run: resRun, Topic: "dpyd", TopicId: actTopicID})
 			if err != nil {
 				t.Fatal(err)
 			}
