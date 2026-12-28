@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.temporal.io/sdk/temporal"
@@ -65,8 +66,8 @@ func (w *Workflows) LoadComparandaResults(_ workflow.Context, in *pb.LoadCompara
 	return &loadComparandaResults{req: in.Req}, nil
 }
 
-// LoadComparandaRun constructs the workflow that checks, records, then seals
-// one run of a results archive.
+// LoadComparandaRun constructs the workflow that checks, records paper by
+// paper, then seals one run of a results archive.
 func (w *Workflows) LoadComparandaRun(_ workflow.Context, in *pb.LoadComparandaRunWorkflowInput) (pb.LoadComparandaRunWorkflow, error) {
 	return &loadComparandaRun{req: in.Req}, nil
 }
@@ -200,8 +201,7 @@ func (l *loadComparandaResults) Execute(ctx workflow.Context) (*pb.Loaded, error
 		return nil, err
 	}
 	loaded := &pb.Loaded{}
-	var failed []string
-	var firstType string
+	var failed failures
 	for _, run := range index.GetRuns() {
 		got, err := pb.LoadComparandaRunChild(ctx, &pb.ComparandaRunInput{
 			Dataset: l.req.GetDataset(),
@@ -216,65 +216,131 @@ func (l *loadComparandaResults) Execute(ctx workflow.Context) (*pb.Loaded, error
 			return nil, err
 		}
 		if err != nil {
-			// The run's own error, not the child's wrapping of it.
-			errType, msg := ErrTypeUnavailable, err.Error()
-			var appErr *temporal.ApplicationError
-			if errors.As(err, &appErr) {
-				errType, msg = appErr.Type(), appErr.Message()
-			}
-			failed = append(failed, run+": "+msg)
-			firstType = cmp.Or(firstType, errType)
+			failed.add(run, err)
 			continue
 		}
 		loaded.Items = append(loaded.Items, got.GetItems()...)
 		loaded.Warnings = append(loaded.Warnings, got.GetWarnings()...)
 	}
-	if len(failed) > 0 {
-		return nil, temporal.NewNonRetryableApplicationError(
-			fmt.Sprintf("seed: %d of %d runs of %s failed: %s", len(failed), len(index.GetRuns()), results.GetKey(), strings.Join(failed, "; ")),
-			firstType, nil, loaded)
+	if err := failed.err(len(index.GetRuns()), "runs of "+results.GetKey(), loaded); err != nil {
+		return nil, err
 	}
 	return loaded, nil
+}
+
+// failures are the errors of a loop in which a failed key does not stop the
+// next.
+type failures struct {
+	msgs      []string
+	firstType string
+}
+
+// add records key's error: its own message, not a child's wrapping of it,
+// after the key unless the message already names it, and its type,
+// Seed.Unavailable when it carries none.
+func (f *failures) add(key string, err error) {
+	errType, msg := ErrTypeUnavailable, err.Error()
+	var appErr *temporal.ApplicationError
+	if errors.As(err, &appErr) {
+		errType, msg = appErr.Type(), appErr.Message()
+	}
+	if !strings.Contains(msg, strconv.Quote(key)) {
+		msg = key + ": " + msg
+	}
+	f.msgs = append(f.msgs, msg)
+	f.firstType = cmp.Or(f.firstType, errType)
+}
+
+// err is nil when no key failed, else non-retryable with the first failure's
+// type, naming each failure of the n keys of what, with details.
+func (f *failures) err(n int, what string, details ...any) error {
+	if len(f.msgs) == 0 {
+		return nil
+	}
+	return temporal.NewNonRetryableApplicationError(
+		fmt.Sprintf("seed: %d of %d %s failed: %s", len(f.msgs), n, what, strings.Join(f.msgs, "; ")),
+		f.firstType, nil, details...)
 }
 
 type loadComparandaRun struct {
 	req *pb.ComparandaRunInput
 }
 
-// Execute checks the run, records it, then seals it with the run id and
-// papers the record names.
+// Execute checks the run, ensures each of its papers, records the run, then
+// each extracted paper's records, then seals the run with its id and the
+// papers. A failed paper does not stop the next of its phase; the run fails
+// once the phase is done, before the next is started.
 func (l *loadComparandaRun) Execute(ctx workflow.Context) (*pb.Loaded, error) {
-	if err := pb.CheckComparandaRun(ctx, l.req); err != nil {
-		return nil, err
-	}
-	written, err := pb.EnsureComparandaRun(ctx, l.req)
+	index, err := pb.CheckComparandaRun(ctx, l.req)
 	if err != nil {
 		return nil, err
 	}
 	run := l.req.GetRun()
-	runID, err := idOf(written, "run", run+"/run")
-	if err != nil {
+	what := "papers of run " + run
+
+	papers := &pb.Loaded{}
+	var failed failures
+	for _, paper := range index.GetPapers() {
+		got, err := pb.EnsureComparandaPaper(ctx, &pb.ComparandaPaperInput{Run: l.req, Paper: paper})
+		if temporal.IsCanceledError(err) {
+			return nil, err
+		}
+		if err != nil {
+			failed.add(paper, err)
+			continue
+		}
+		papers.Items = append(papers.Items, got.GetItems()...)
+	}
+	if err := failed.err(len(index.GetPapers()), what); err != nil {
 		return nil, err
 	}
-	in := &pb.SealComparandaRunInput{
-		Dataset: l.req.GetDataset(),
-		Key:     l.req.GetKey(),
-		Run:     run,
-		Topic:   l.req.GetTopic(),
-		TopicId: l.req.GetTopicId(),
-		RunId:   runID,
-	}
-	for _, item := range written.GetItems() {
-		if strings.HasPrefix(item.GetKey(), "paper/"+run+"/") {
+
+	in := &pb.ComparandaRunPapersInput{Run: l.req}
+	seal := &pb.SealComparandaRunInput{Run: l.req}
+	for _, item := range papers.GetItems() {
+		switch key := item.GetKey(); {
+		case strings.HasPrefix(key, "paper/"+run+"/"):
+			in.Papers = append(in.Papers, item)
+			seal.Papers = append(seal.Papers, item)
+		case strings.HasPrefix(key, "publication-file/"+run+"/"):
 			in.Papers = append(in.Papers, item)
 		}
 	}
-	sealed, err := pb.SealComparandaRun(ctx, in)
+	written, err := pb.EnsureComparandaRun(ctx, in)
 	if err != nil {
 		return nil, err
 	}
-	written.Items = append(written.Items, sealed)
-	return written, nil
+	if seal.RunId, err = idOf(written, "run", run+"/run"); err != nil {
+		return nil, err
+	}
+
+	records := &pb.Loaded{}
+	for _, paper := range index.GetExtracted() {
+		paperID, err := idOf(papers, "paper", run+"/"+paper)
+		if err != nil {
+			return nil, err
+		}
+		got, err := pb.EnsureComparandaPaperRecords(ctx, &pb.ComparandaPaperRecordsInput{Run: l.req, Paper: paper, PaperId: paperID, RunId: seal.RunId})
+		if temporal.IsCanceledError(err) {
+			return nil, err
+		}
+		if err != nil {
+			failed.add(paper, err)
+			continue
+		}
+		records.Items = append(records.Items, got.GetItems()...)
+		records.Warnings = append(records.Warnings, got.GetWarnings()...)
+	}
+	if err := failed.err(len(index.GetExtracted()), what); err != nil {
+		return nil, err
+	}
+
+	sealed, err := pb.SealComparandaRun(ctx, seal)
+	if err != nil {
+		return nil, err
+	}
+	items := slices.Concat(papers.GetItems(), written.GetItems(), records.GetItems(), []*pb.Ensured{sealed})
+	return &pb.Loaded{Items: items, Warnings: slices.Concat(written.GetWarnings(), records.GetWarnings())}, nil
 }
 
 type loadUsers struct{ req *pb.LoadUsersInput }

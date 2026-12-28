@@ -1,6 +1,7 @@
 package seed
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -12,10 +13,24 @@ import (
 )
 
 func TestWarningsOf(t *testing.T) {
-	got := warningsOf("run-a", []comparanda.Warning{{What: "of the run", Count: 1}, {Paper: "Synth_2019_1", What: "of a paper", Count: 3}})
-	want := []*pb.Warning{{Key: "run-a", What: "of the run", Count: 1}, {Key: "run-a/Synth_2019_1", What: "of a paper", Count: 3}}
-	if diff := cmp.Diff(want, got, protocmp.Transform()); diff != "" {
-		t.Errorf("warnings (-want +got):\n%s", diff)
+	ws := []comparanda.Warning{{What: "of the run", Count: 1}, {Paper: "Synth_2019_1", What: "of a paper", Count: 3}}
+	ofRun := &pb.Warning{Key: "run-a", What: "of the run", Count: 1}
+	ofPaper := &pb.Warning{Key: "run-a/Synth_2019_1", What: "of a paper", Count: 3}
+	tests := []struct {
+		name string
+		keep func(comparanda.Warning) bool
+		want []*pb.Warning
+	}{
+		{name: "success - every warning under its run's or paper's key", keep: func(comparanda.Warning) bool { return true }, want: []*pb.Warning{ofRun, ofPaper}},
+		{name: "success - only those kept", keep: func(w comparanda.Warning) bool { return w.Paper != "" }, want: []*pb.Warning{ofPaper}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := warningsOf(context.Background(), "run-a", ws, tt.keep)
+			if diff := cmp.Diff(tt.want, got, protocmp.Transform()); diff != "" {
+				t.Errorf("warnings (-want +got):\n%s", diff)
+			}
+		})
 	}
 }
 

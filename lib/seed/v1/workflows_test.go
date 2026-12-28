@@ -1,7 +1,9 @@
 package seed_test
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -157,21 +159,47 @@ func releaseRunInput(run string) *pb.ComparandaRunInput {
 // releaseTopic is the topic the release defines, in the mocked index.
 var releaseTopic = &pb.TopicEntry{Key: "synthetic-release", Author: "omar"}
 
-// runPaper is the paper item the mocked EnsureComparandaRun writes of run.
-func runPaper(run string) *pb.Ensured {
-	return ensured("paper", run+"/p1", paperID, pb.Outcome_OUTCOME_FOUND)
+// runIndex is what the mocked CheckComparandaRun names: two papers, each
+// extracted.
+func runIndex() *pb.ComparandaRunIndex {
+	return &pb.ComparandaRunIndex{Papers: []string{"p1", "p2"}, Extracted: []string{"p1", "p2"}}
+}
+
+// runPaper is the paper item the mocked EnsureComparandaPaper writes of run's
+// paper.
+func runPaper(run, paper string) *pb.Ensured {
+	return ensured("paper", run+"/"+paper, "paper:"+paper, pb.Outcome_OUTCOME_FOUND)
+}
+
+// paperWritten is what the mocked EnsureComparandaPaper writes of run's paper.
+func paperWritten(run, paper string) *pb.Loaded {
+	return loaded(
+		ensured("publication", run+"/"+paper, "publication:"+paper, pb.Outcome_OUTCOME_FOUND),
+		runPaper(run, paper),
+		ensured("publication-file", run+"/"+paper, "file:"+paper, pb.Outcome_OUTCOME_FOUND),
+	)
 }
 
 // runWritten is what the mocked EnsureComparandaRun writes of run.
 func runWritten(run string) *pb.Loaded {
 	return &pb.Loaded{
 		Items: []*pb.Ensured{
-			ensured("publication", run+"/p1", pubID, pb.Outcome_OUTCOME_FOUND),
-			runPaper(run),
 			ensured("run", run+"/run", "run:"+run, pb.Outcome_OUTCOME_CREATED),
-			ensured("result", run+"/p1", "result:"+run, pb.Outcome_OUTCOME_CREATED),
+			ensured("vocabulary", run+"/v", "vocabulary:"+run, pb.Outcome_OUTCOME_CREATED),
 		},
 		Warnings: []*pb.Warning{{Key: run, What: "w", Count: 2}},
+	}
+}
+
+// recordsWritten is what the mocked EnsureComparandaPaperRecords writes of
+// run's paper.
+func recordsWritten(run, paper string) *pb.Loaded {
+	return &pb.Loaded{
+		Items: []*pb.Ensured{
+			ensured("result", run+"/"+paper, "result:"+paper, pb.Outcome_OUTCOME_CREATED),
+			ensured("review-set", run+"/"+paper, "review-set:"+paper, pb.Outcome_OUTCOME_CREATED),
+		},
+		Warnings: []*pb.Warning{{Key: run + "/" + paper, What: "w", Count: 1}},
 	}
 }
 
@@ -180,16 +208,53 @@ func runSealed(run string) *pb.Ensured {
 	return ensured("review-set", run+"/run", "review-set:"+run, pb.Outcome_OUTCOME_CREATED)
 }
 
-// sealInput is the seal of in's run after runWritten: its run id and paper
-// items.
-func sealInput(in *pb.ComparandaRunInput) *pb.SealComparandaRunInput {
-	run := in.GetRun()
-	return &pb.SealComparandaRunInput{Dataset: testDataset, Key: resultsKey, Run: run, Topic: in.GetTopic(), TopicId: in.GetTopicId(), RunId: "run:" + run, Papers: []*pb.Ensured{runPaper(run)}}
+func paperIn(in *pb.ComparandaRunInput, paper string) *pb.ComparandaPaperInput {
+	return &pb.ComparandaPaperInput{Run: in, Paper: paper}
 }
 
-// runLoaded is what the child of run returns once it is sealed.
-func runLoaded(run string) *pb.Loaded {
-	out := runWritten(run)
+// runPapersIn is the write of in's run after paperWritten of each paper: its
+// paper and file items.
+func runPapersIn(in *pb.ComparandaRunInput, papers []string) *pb.ComparandaRunPapersInput {
+	out := &pb.ComparandaRunPapersInput{Run: in}
+	for _, p := range papers {
+		w := paperWritten(in.GetRun(), p).GetItems()
+		out.Papers = append(out.Papers, w[1], w[2])
+	}
+	return out
+}
+
+func recordsIn(in *pb.ComparandaRunInput, paper string) *pb.ComparandaPaperRecordsInput {
+	return &pb.ComparandaPaperRecordsInput{Run: in, Paper: paper, PaperId: "paper:" + paper, RunId: "run:" + in.GetRun()}
+}
+
+// sealIn is the seal of in's run after runWritten: its run id and paper items.
+func sealIn(in *pb.ComparandaRunInput, papers []string) *pb.SealComparandaRunInput {
+	out := &pb.SealComparandaRunInput{Run: in, RunId: "run:" + in.GetRun()}
+	for _, p := range papers {
+		out.Papers = append(out.Papers, runPaper(in.GetRun(), p))
+	}
+	return out
+}
+
+// runLoaded is what the child of run returns once it is sealed, its papers
+// runIndex's.
+func runLoaded(run string) *pb.Loaded { return runLoadedOf(run, runIndex()) }
+
+// runLoadedOf is what the child of run returns once it is sealed, its papers
+// index's.
+func runLoadedOf(run string, index *pb.ComparandaRunIndex) *pb.Loaded {
+	out := &pb.Loaded{}
+	for _, p := range index.GetPapers() {
+		out.Items = append(out.Items, paperWritten(run, p).GetItems()...)
+	}
+	written := runWritten(run)
+	out.Items = append(out.Items, written.GetItems()...)
+	out.Warnings = written.GetWarnings()
+	for _, p := range index.GetExtracted() {
+		records := recordsWritten(run, p)
+		out.Items = append(out.Items, records.GetItems()...)
+		out.Warnings = append(out.Warnings, records.GetWarnings()...)
+	}
 	out.Items = append(out.Items, runSealed(run))
 	return out
 }
@@ -199,11 +264,24 @@ func protoArg[M proto.Message](want M) any {
 	return mock.MatchedBy(func(got M) bool { return proto.Equal(want, got) })
 }
 
-// expectRun expects the child of in to check, write, then seal its run.
+// expectRun expects the child of in to load the papers of runIndex.
 func expectRun(m *mocks.MockSeedActivities, in *pb.ComparandaRunInput) {
-	m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(nil).Once()
-	m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(in)).Return(runWritten(in.GetRun()), nil).Once()
-	m.EXPECT().SealComparandaRun(mock.Anything, protoArg(sealInput(in))).Return(runSealed(in.GetRun()), nil).Once()
+	expectRunOf(m, in, runIndex())
+}
+
+// expectRunOf expects the child of in to check its run, then ensure each of
+// index's papers, write the run, record each extracted paper and seal it.
+func expectRunOf(m *mocks.MockSeedActivities, in *pb.ComparandaRunInput, index *pb.ComparandaRunIndex) {
+	run := in.GetRun()
+	m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(index, nil).Once()
+	for _, p := range index.GetPapers() {
+		m.EXPECT().EnsureComparandaPaper(mock.Anything, protoArg(paperIn(in, p))).Return(paperWritten(run, p), nil).Once()
+	}
+	m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(runPapersIn(in, index.GetPapers()))).Return(runWritten(run), nil).Once()
+	for _, p := range index.GetExtracted() {
+		m.EXPECT().EnsureComparandaPaperRecords(mock.Anything, protoArg(recordsIn(in, p))).Return(recordsWritten(run, p), nil).Once()
+	}
+	m.EXPECT().SealComparandaRun(mock.Anything, protoArg(sealIn(in, index.GetPapers()))).Return(runSealed(run), nil).Once()
 }
 
 // newEnv is a test environment of a worker serving workerEnv, against
@@ -492,7 +570,7 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 				expectPublicationsAndPapers(m, pb.Outcome_OUTCOME_FOUND)
 				expectPropsAndVotes(m, pb.Outcome_OUTCOME_FOUND)
 				m.EXPECT().IndexComparandaResults(mock.Anything, mock.Anything).Return(&pb.ComparandaResultsIndex{Runs: []string{"a", "b"}}, nil).Once()
-				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(runInput("a", "", ""))).Return(failure(seed.ErrTypeInvalid)).Once()
+				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(runInput("a", "", ""))).Return(nil, failure(seed.ErrTypeInvalid)).Once()
 				expectRun(m, runInput("b", "", ""))
 			},
 			wantErrType: seed.ErrTypeInvalid,
@@ -584,56 +662,157 @@ func TestWorkflows_LoadDataset(t *testing.T) {
 func TestWorkflows_LoadComparandaRun(t *testing.T) {
 	unavailable := temporal.NewApplicationError("api down", seed.ErrTypeUnavailable)
 	in := runInput("a", "", "")
+	both := []string{"p1", "p2"}
+	// checked expects the check to name runIndex's papers, then each paper
+	// ensured.
+	checked := func(m *mocks.MockSeedActivities) {
+		m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(runIndex(), nil).Once()
+		for _, p := range both {
+			m.EXPECT().EnsureComparandaPaper(mock.Anything, protoArg(paperIn(in, p))).Return(paperWritten("a", p), nil).Once()
+		}
+	}
+	// written expects checked, then the run written.
+	written := func(m *mocks.MockSeedActivities) {
+		checked(m)
+		m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(runPapersIn(in, both))).Return(runWritten("a"), nil).Once()
+	}
+	// recorded expects written, then each paper's records.
+	recorded := func(m *mocks.MockSeedActivities) {
+		written(m)
+		for _, p := range both {
+			m.EXPECT().EnsureComparandaPaperRecords(mock.Anything, protoArg(recordsIn(in, p))).Return(recordsWritten("a", p), nil).Once()
+		}
+	}
+	// many is a run of a thousand papers, each extracted.
+	many := &pb.ComparandaRunIndex{}
+	for i := range 1000 {
+		p := fmt.Sprintf("Synthetic_2019_%08d", i+1)
+		many.Papers, many.Extracted = append(many.Papers, p), append(many.Extracted, p)
+	}
+	// small matches an activity input whose payload is under 512 KiB.
+	small := func(in proto.Message) bool {
+		p, err := converter.GetDefaultDataConverter().ToPayload(in)
+		return err == nil && p.Size() < 512<<10
+	}
 	tests := []struct {
-		name        string
-		setup       func(*mocks.MockSeedActivities)
-		want        *pb.Loaded
-		wantErrType string
+		name         string
+		setup        func(*mocks.MockSeedActivities)
+		want         *pb.Loaded
+		wantErrType  string
+		wantErrIn    string // a part of the error's message
+		wantCanceled bool
 	}{
 		{
-			name:  "success - checks, writes, then seals with the run id and paper items",
+			name:  "success - checks, ensures each paper, writes the run, records each paper, then seals with the run id and paper items",
 			setup: func(m *mocks.MockSeedActivities) { expectRun(m, in) },
 			want:  runLoaded("a"),
 		},
 		{
-			name: "success - a write retried after the API was unavailable is sealed once",
+			name: "success - a paper the run did not extract is ensured and gets no records",
 			setup: func(m *mocks.MockSeedActivities) {
-				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(nil).Once()
-				m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(in)).Return(nil, unavailable).Once()
-				m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(in)).Return(runWritten("a"), nil).Once()
-				m.EXPECT().SealComparandaRun(mock.Anything, protoArg(sealInput(in))).Return(runSealed("a"), nil).Once()
+				expectRunOf(m, in, &pb.ComparandaRunIndex{Papers: both, Extracted: []string{"p2"}})
+			},
+			want: runLoadedOf("a", &pb.ComparandaRunIndex{Papers: both, Extracted: []string{"p2"}}),
+		},
+		{
+			name: "success - a paper's records retried after the API was unavailable are written once, and every other activity runs once",
+			setup: func(m *mocks.MockSeedActivities) {
+				written(m)
+				m.EXPECT().EnsureComparandaPaperRecords(mock.Anything, protoArg(recordsIn(in, "p1"))).Return(nil, unavailable).Once()
+				m.EXPECT().EnsureComparandaPaperRecords(mock.Anything, protoArg(recordsIn(in, "p1"))).Return(recordsWritten("a", "p1"), nil).Once()
+				m.EXPECT().EnsureComparandaPaperRecords(mock.Anything, protoArg(recordsIn(in, "p2"))).Return(recordsWritten("a", "p2"), nil).Once()
+				m.EXPECT().SealComparandaRun(mock.Anything, protoArg(sealIn(in, both))).Return(runSealed("a"), nil).Once()
 			},
 			want: runLoaded("a"),
 		},
 		{
+			name: "success - a run of a thousand papers sends each activity an input under 512 KiB",
+			setup: func(m *mocks.MockSeedActivities) {
+				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(many, nil).Once()
+				m.EXPECT().EnsureComparandaPaper(mock.Anything, mock.MatchedBy(func(r *pb.ComparandaPaperInput) bool { return small(r) })).
+					RunAndReturn(func(_ context.Context, r *pb.ComparandaPaperInput) (*pb.Loaded, error) {
+						return paperWritten("a", r.GetPaper()), nil
+					}).Times(len(many.Papers))
+				m.EXPECT().EnsureComparandaRun(mock.Anything, mock.MatchedBy(func(r *pb.ComparandaRunPapersInput) bool {
+					return small(r) && proto.Equal(r, runPapersIn(in, many.Papers))
+				})).Return(runWritten("a"), nil).Once()
+				m.EXPECT().EnsureComparandaPaperRecords(mock.Anything, mock.MatchedBy(func(r *pb.ComparandaPaperRecordsInput) bool { return small(r) })).
+					RunAndReturn(func(_ context.Context, r *pb.ComparandaPaperRecordsInput) (*pb.Loaded, error) {
+						return recordsWritten("a", r.GetPaper()), nil
+					}).Times(len(many.Extracted))
+				m.EXPECT().SealComparandaRun(mock.Anything, mock.MatchedBy(func(r *pb.SealComparandaRunInput) bool {
+					return small(r) && proto.Equal(r, sealIn(in, many.Papers))
+				})).Return(runSealed("a"), nil).Once()
+			},
+			want: runLoadedOf("a", many),
+		},
+		{
 			name: "error - the check refuses and nothing is written",
 			setup: func(m *mocks.MockSeedActivities) {
-				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(failure(seed.ErrTypeInvalid)).Once()
+				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(nil, failure(seed.ErrTypeInvalid)).Once()
 			},
 			wantErrType: seed.ErrTypeInvalid,
 		},
 		{
-			name: "error - the write fails and the run is not sealed",
+			name: "error - a paper fails, the next is still ensured, no run is written, and the run takes the paper's type and names it",
 			setup: func(m *mocks.MockSeedActivities) {
-				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(nil).Once()
-				m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(in)).Return(nil, failure(seed.ErrTypeConflict)).Once()
+				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(runIndex(), nil).Once()
+				m.EXPECT().EnsureComparandaPaper(mock.Anything, protoArg(paperIn(in, "p1"))).Return(nil, failure(seed.ErrTypeConflict)).Once()
+				m.EXPECT().EnsureComparandaPaper(mock.Anything, protoArg(paperIn(in, "p2"))).Return(paperWritten("a", "p2"), nil).Once()
+			},
+			wantErrType: seed.ErrTypeConflict,
+			wantErrIn:   "seed: 1 of 2 papers of run a failed: p1: boom",
+		},
+		{
+			name: "error - a paper's error that names it is not prefixed again",
+			setup: func(m *mocks.MockSeedActivities) {
+				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(runIndex(), nil).Once()
+				m.EXPECT().EnsureComparandaPaper(mock.Anything, protoArg(paperIn(in, "p1"))).
+					Return(nil, temporal.NewNonRetryableApplicationError(`ensure paper "p1": boom`, seed.ErrTypeInvalid, nil)).Once()
+				m.EXPECT().EnsureComparandaPaper(mock.Anything, protoArg(paperIn(in, "p2"))).Return(nil, failure(seed.ErrTypeConflict)).Once()
+			},
+			wantErrType: seed.ErrTypeInvalid,
+			wantErrIn:   `seed: 2 of 2 papers of run a failed: ensure paper "p1": boom; p2: boom`,
+		},
+		{
+			name: "error - the run write fails and no records are written",
+			setup: func(m *mocks.MockSeedActivities) {
+				checked(m)
+				m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(runPapersIn(in, both))).Return(nil, failure(seed.ErrTypeConflict)).Once()
 			},
 			wantErrType: seed.ErrTypeConflict,
 		},
 		{
-			name: "error - the write names no run id and the run is not sealed",
+			name: "error - the write names no run id and no records are written",
 			setup: func(m *mocks.MockSeedActivities) {
-				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(nil).Once()
-				m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(in)).Return(loaded(runPaper("a")), nil).Once()
+				checked(m)
+				m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(runPapersIn(in, both))).Return(loaded(), nil).Once()
 			},
 			wantErrType: seed.ErrTypeUnknownKey,
 		},
 		{
+			name: "error - a paper's records fail, the next paper's are still written, and the run is not sealed",
+			setup: func(m *mocks.MockSeedActivities) {
+				written(m)
+				m.EXPECT().EnsureComparandaPaperRecords(mock.Anything, protoArg(recordsIn(in, "p1"))).Return(nil, failure(seed.ErrTypeConflict)).Once()
+				m.EXPECT().EnsureComparandaPaperRecords(mock.Anything, protoArg(recordsIn(in, "p2"))).Return(recordsWritten("a", "p2"), nil).Once()
+			},
+			wantErrType: seed.ErrTypeConflict,
+			wantErrIn:   "seed: 1 of 2 papers of run a failed: p1: boom",
+		},
+		{
+			name: "error - a canceled paper stops the run, and the next is not ensured",
+			setup: func(m *mocks.MockSeedActivities) {
+				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(runIndex(), nil).Once()
+				m.EXPECT().EnsureComparandaPaper(mock.Anything, protoArg(paperIn(in, "p1"))).Return(nil, temporal.NewCanceledError()).Once()
+			},
+			wantCanceled: true,
+		},
+		{
 			name: "error - the seal fails",
 			setup: func(m *mocks.MockSeedActivities) {
-				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(in)).Return(nil).Once()
-				m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(in)).Return(runWritten("a"), nil).Once()
-				m.EXPECT().SealComparandaRun(mock.Anything, protoArg(sealInput(in))).Return(nil, failure(seed.ErrTypeInvalid)).Once()
+				recorded(m)
+				m.EXPECT().SealComparandaRun(mock.Anything, protoArg(sealIn(in, both))).Return(nil, failure(seed.ErrTypeInvalid)).Once()
 			},
 			wantErrType: seed.ErrTypeInvalid,
 		},
@@ -641,9 +820,17 @@ func TestWorkflows_LoadComparandaRun(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := execute[*pb.Loaded](t, pb.Environment_ENVIRONMENT_STAGING, tt.setup, pb.LoadComparandaRunWorkflowName, in)
+			if tt.wantCanceled {
+				require.True(t, temporal.IsCanceledError(err), "not a cancellation: %v", err)
+				return
+			}
 			if tt.wantErrType != "" {
 				require.Error(t, err)
 				requireErrType(t, err, tt.wantErrType)
+				assert.ErrorContains(t, err, tt.wantErrIn)
+				var appErr *temporal.ApplicationError
+				require.True(t, errors.As(err, &appErr))
+				assert.False(t, appErr.HasDetails(), "a run's failure carries no details")
 				return
 			}
 			require.NoError(t, err)
@@ -696,7 +883,7 @@ func TestWorkflows_LoadComparandaResults(t *testing.T) {
 		{
 			name: "error - a failed run does not stop the next, and the runs that loaded are the details",
 			setup: func(m *mocks.MockSeedActivities) {
-				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(runInput("a", "", ""))).Return(failure(seed.ErrTypeInvalid)).Once()
+				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(runInput("a", "", ""))).Return(nil, failure(seed.ErrTypeInvalid)).Once()
 				expectRun(m, runInput("b", "", ""))
 			},
 			wantChildren: []string{"seed/load/results/a", "seed/load/results/b"},
@@ -707,9 +894,11 @@ func TestWorkflows_LoadComparandaResults(t *testing.T) {
 		{
 			name: "error - every run fails, and the load takes the first failure's type",
 			setup: func(m *mocks.MockSeedActivities) {
-				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(runInput("a", "", ""))).Return(nil).Once()
-				m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(runInput("a", "", ""))).Return(nil, failure(seed.ErrTypeConflict)).Once()
-				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(runInput("b", "", ""))).Return(failure(seed.ErrTypeInvalid)).Once()
+				a := runInput("a", "", "")
+				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(a)).Return(&pb.ComparandaRunIndex{Papers: []string{"p1"}}, nil).Once()
+				m.EXPECT().EnsureComparandaPaper(mock.Anything, protoArg(paperIn(a, "p1"))).Return(paperWritten("a", "p1"), nil).Once()
+				m.EXPECT().EnsureComparandaRun(mock.Anything, protoArg(runPapersIn(a, []string{"p1"}))).Return(nil, failure(seed.ErrTypeConflict)).Once()
+				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(runInput("b", "", ""))).Return(nil, failure(seed.ErrTypeInvalid)).Once()
 			},
 			wantChildren: []string{"seed/load/results/a", "seed/load/results/b"},
 			wantErrType:  seed.ErrTypeConflict,
@@ -719,7 +908,7 @@ func TestWorkflows_LoadComparandaResults(t *testing.T) {
 		{
 			name: "error - a canceled run stops the load, and the next is not started",
 			setup: func(m *mocks.MockSeedActivities) {
-				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(runInput("a", "", ""))).Return(temporal.NewCanceledError()).Once()
+				m.EXPECT().CheckComparandaRun(mock.Anything, protoArg(runInput("a", "", ""))).Return(nil, temporal.NewCanceledError()).Once()
 			},
 			wantChildren: []string{"seed/load/results/a"},
 			wantCanceled: true,
