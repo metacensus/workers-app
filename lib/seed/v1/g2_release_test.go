@@ -5,7 +5,6 @@ import (
 	"os"
 	"path"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -26,8 +25,9 @@ const (
 	g2Name   = "Muon g−2: the hadronic e+e− cross section"
 )
 
-// g2Archive is a release of one run folder and testdata/g2-topic.json at its
-// root, over the synthetic run.
+// g2Archive is a release of one run folder holding only the synthetic run's
+// manifest.json, with testdata/g2-topic.json at its root: it names no
+// papers' files.
 func g2Archive(t *testing.T) resArchives {
 	t.Helper()
 	topic, err := os.ReadFile("testdata/g2-topic.json")
@@ -35,9 +35,7 @@ func g2Archive(t *testing.T) resArchives {
 		t.Fatal(err)
 	}
 	files := map[string][]byte{"topic.json": topic}
-	for p, b := range resFiles(t, resPaper, nil) {
-		files[path.Join(g2Folder, strings.TrimPrefix(p, resRun+"/"))] = b
-	}
+	files[path.Join(g2Folder, "manifest.json")] = resFiles(t, resPaper, nil)[path.Join(resRun, "manifest.json")]
 	return resArchives{filesZip(t, files)}
 }
 
@@ -97,7 +95,7 @@ func TestG2Release_Topic(t *testing.T) {
 
 	t.Run("success - two loads find one topic of that name", func(t *testing.T) {
 		m := seedv1.NewMockClient(t)
-		var store []*v1.TopicSigned // the fake API's topics
+		var store []*v1.TopicSigned                  // the fake API's topics
 		actLogin(t, m, g2Author, actToken(g2Author)) // the second load reuses the session
 		m.EXPECT().ListTopics(mock.Anything, actToken(g2Author), mock.Anything).
 			RunAndReturn(func(context.Context, string, *v1.TopicListRequest) (*v1.TopicList, error) {
@@ -113,7 +111,11 @@ func TestG2Release_Topic(t *testing.T) {
 		}).Once()
 
 		a := g2Activities(t, m, archives)
-		in := &pb.EnsureTopicInput{Dataset: version, Key: g2Key, Release: resKey}
+		index, err := a.IndexComparandaResults(context.Background(), &pb.IndexComparandaResultsInput{Key: resKey})
+		if err != nil {
+			t.Fatal(err)
+		}
+		in := &pb.EnsureTopicInput{Dataset: version, Key: index.GetTopic().GetKey(), Release: resKey}
 		first, err := a.EnsureTopic(context.Background(), in)
 		if err != nil {
 			t.Fatal(err)
