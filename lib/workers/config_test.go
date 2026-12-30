@@ -86,11 +86,11 @@ func TestLoadConfig(t *testing.T) {
 		wantErr string
 		check   func(t *testing.T, c *workers.Config)
 	}{
-		{name: "error - unknown environment", env: map[string]string{"ENVIRONMENT": "dev"}, wantErr: `ENVIRONMENT is "dev"`},
+		{name: "error - unknown environment", env: map[string]string{"ENVIRONMENT": "dev"}, wantErr: `ENVIRONMENT: "dev"`},
 		{name: "error - required unset", env: map[string]string{"API_URL": "", "SEED_SECRET_PATH": ""}, wantErr: "API_URL is unset"},
 		{name: "error - health check address unset", env: map[string]string{"HEALTH_CHECK_ADDRESS": ""}, wantErr: "HEALTH_CHECK_ADDRESS is unset"},
 		{name: "error - namespace of another environment", env: map[string]string{"TEMPORAL_NAMESPACE": "app-production"}, wantErr: `a staging worker serves "app-staging"`},
-		{name: "error - results bucket without its region", env: map[string]string{"RESULTS_BUCKET": "results"}, wantErr: "RESULTS_BUCKET and AWS_REGION"},
+		{name: "error - results bucket without its region", env: map[string]string{"RESULTS_BUCKET": "results"}, wantErr: "RESULTS_BUCKET and AWS_REGION: set together"},
 		{
 			name: "success - staging reading results",
 			env:  map[string]string{"RESULTS_BUCKET": "results", "AWS_REGION": "us-east-2"},

@@ -68,16 +68,16 @@ func LoadConfig(getenv func(string) string) (*Config, error) {
 	name := r.Optional("ENVIRONMENT")
 	environment, ok := environments[name]
 	if !ok {
-		r.Fail("ENVIRONMENT", fmt.Errorf("is %q, want staging or production", name))
+		r.Fail("ENVIRONMENT", fmt.Errorf("%q, want staging or production", name))
 	}
 	c.Environment = environment
 	if ok && c.Temporal.Namespace != "" {
 		if want := "app-" + EnvironmentName(environment); c.Temporal.Namespace != want {
-			r.Fail("TEMPORAL_NAMESPACE", fmt.Errorf("is %q, and a %s worker serves %q", c.Temporal.Namespace, EnvironmentName(environment), want))
+			r.Fail("TEMPORAL_NAMESPACE", fmt.Errorf("%q, and a %s worker serves %q", c.Temporal.Namespace, EnvironmentName(environment), want))
 		}
 	}
 	if (c.ResultsBucket == "") != (c.ResultsRegion == "") {
-		r.Fail("RESULTS_BUCKET", errors.New("and AWS_REGION are set together or not at all"))
+		r.Fail("RESULTS_BUCKET and AWS_REGION", errors.New("set together or not at all"))
 	}
 	if err := r.Err(); err != nil {
 		return nil, err
