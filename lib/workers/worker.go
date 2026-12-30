@@ -24,9 +24,7 @@ import (
 // NewTemporalClient dials the worker's namespace over mTLS when the TLS paths
 // are set, and in plaintext when none is.
 func NewTemporalClient(lc fx.Lifecycle, cfg *Config, logger *slog.Logger) (client.Client, error) {
-	opts := clientOptions(cfg, logger)
-	opts.ConnectionOptions = client.ConnectionOptions{TLS: cfg.Temporal.TLS}
-	c, err := client.Dial(opts)
+	c, err := client.Dial(clientOptions(cfg, logger))
 	if err != nil {
 		return nil, fmt.Errorf("dial temporal at %s: %w", cfg.Temporal.Address, err)
 	}
@@ -34,12 +32,13 @@ func NewTemporalClient(lc fx.Lifecycle, cfg *Config, logger *slog.Logger) (clien
 	return c, nil
 }
 
-// clientOptions are the client's address and namespace, the request id's
+// clientOptions are the client's address, namespace and TLS, the request id's
 // propagator and the SDK's logger, which writes through logger.
 func clientOptions(cfg *Config, logger *slog.Logger) client.Options {
 	return client.Options{
 		HostPort:           cfg.Temporal.Address,
 		Namespace:          cfg.Temporal.Namespace,
+		ConnectionOptions:  client.ConnectionOptions{TLS: cfg.Temporal.TLS},
 		Logger:             tlog.NewStructuredLogger(logger),
 		ContextPropagators: []workflow.ContextPropagator{propagate.RequestID()},
 	}
