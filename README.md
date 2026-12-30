@@ -17,14 +17,14 @@ The Temporal workers of MetaCensus's App namespaces. Its one worker today, `seed
 | Variable | Meaning |
 |---|---|
 | `ENVIRONMENT` | `staging` or `production`: the environment the worker serves and every `LoadDataset` start must name |
-| `TEMPORAL_ADDRESS` | the Temporal frontend, `host:port` |
+| `TEMPORAL_ADDRESS` | the Temporal frontend, `host:port` to dial |
 | `TEMPORAL_NAMESPACE` | `app-<environment>`, the worker's namespace |
 | `TEMPORAL_TLS_CA_PATH`, `TEMPORAL_TLS_CERT_PATH`, `TEMPORAL_TLS_KEY_PATH`, `TEMPORAL_TLS_SERVER_NAME` | the three paths together or none: with them the worker dials the frontend over mTLS, its certificate named by `TEMPORAL_TLS_SERVER_NAME`; without them, in plaintext |
 | `API_URL` | the environment's API origin, in-cluster |
 | `SIGNING_ORIGIN` | one of the API's `ALLOWED_ORIGINS`, exactly |
 | `SEED_SECRET_PATH` | the mounted seed secret: base64 of at least 32 random bytes |
 | `RESULTS_BUCKET`, `AWS_REGION` | the S3 bucket of Comparanda's result archives and its region, together or neither; credentials come from the pod's identity |
-| `HEALTH_CHECK_ADDRESS` | `/health` and `/ready`, `:8081` unless set |
+| `HEALTH_CHECK_ADDRESS` | where `/health` and `/ready` listen, `host:port`; no default |
 
 ## Start a load
 
@@ -59,10 +59,10 @@ Against a local API ([service-api-standard](https://github.com/metacensus/servic
 ```shell
 temporal server start-dev --namespace app-staging
 openssl rand -base64 32 > /tmp/seed.secret
-ENVIRONMENT=staging TEMPORAL_ADDRESS=localhost:7233 TEMPORAL_NAMESPACE=app-staging \
-  API_URL=http://localhost:8080 SIGNING_ORIGIN=https://staging.example.test \
-  SEED_SECRET_PATH=/tmp/seed.secret make run
+make run
 ```
+
+`make run` reads [`dev.env`](dev.env), which names the local API, Temporal server and seed secret above.
 
 Creating a publication the API does not hold needs the API's PubMed resolver; without one it answers 503, which the loader retries as `Seed.Unavailable`.
 

@@ -110,9 +110,9 @@ generated-paths:
 image:
 	docker build --build-arg VERSION=$${VERSION:-$$(git rev-parse --short HEAD)} -f cmd/workers/seed/Dockerfile -t $(IMAGE) .
 
-## run — run the seed worker on this machine; README.md, "Run it locally", names its environment
+## run — run the seed worker on this machine; dev.env holds its environment and README.md, "Run it locally", its setup
 run:
-	@GOTOOLCHAIN=$(GEN_TOOLCHAIN) go run ./cmd/workers/seed
+	@set -a; . ./dev.env; set +a; GOTOOLCHAIN=$(GEN_TOOLCHAIN) go run ./cmd/workers/seed
 
 ## release-guard — fetch origin's tags, then refuse a release while the tree is dirty or HEAD is off origin/main
 release-guard:

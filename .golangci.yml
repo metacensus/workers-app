@@ -45,6 +45,8 @@ linters:
           msg: call out through kit.NewClient with a request that carries its context
         - pattern: ^http\.Error$
           msg: write an error response through kit.WriteError
+        - pattern: ^os\.Getenv$
+          msg: read the environment through kit/env in LoadConfig; main passes os.Getenv to it
         - pattern: ^io\.ReadAll$
           msg: read through kit.ReadAll or kit.Decode, under a limit
     nolintlint:
@@ -55,6 +57,10 @@ linters:
       context: scope
   exclusions:
     rules:
+      - path: ^(cmd/|lib/workers/config\.go$)
+        linters:
+          - forbidigo
+        text: os\.Getenv
       # A test's request and its helpers have no caller's context to carry.
       - path: _test\.go
         linters:

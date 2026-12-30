@@ -2,8 +2,6 @@ package workers
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -27,16 +25,10 @@ import (
 // are set, and in plaintext when none is.
 func NewTemporalClient(lc fx.Lifecycle, cfg *Config, logger *slog.Logger) (client.Client, error) {
 	opts := clientOptions(cfg, logger)
-	if cfg.TLSCertPath != "" {
-		tlsCfg, err := loadTLS(cfg)
-		if err != nil {
-			return nil, err
-		}
-		opts.ConnectionOptions = client.ConnectionOptions{TLS: tlsCfg}
-	}
+	opts.ConnectionOptions = client.ConnectionOptions{TLS: cfg.Temporal.TLS}
 	c, err := client.Dial(opts)
 	if err != nil {
-		return nil, fmt.Errorf("dial temporal at %s: %w", cfg.TemporalAddress, err)
+		return nil, fmt.Errorf("dial temporal at %s: %w", cfg.Temporal.Address, err)
 	}
 	lc.Append(fx.StopHook(c.Close))
 	return c, nil
@@ -46,32 +38,11 @@ func NewTemporalClient(lc fx.Lifecycle, cfg *Config, logger *slog.Logger) (clien
 // propagator and the SDK's logger, which writes through logger.
 func clientOptions(cfg *Config, logger *slog.Logger) client.Options {
 	return client.Options{
-		HostPort:           cfg.TemporalAddress,
-		Namespace:          cfg.TemporalNamespace,
+		HostPort:           cfg.Temporal.Address,
+		Namespace:          cfg.Temporal.Namespace,
 		Logger:             tlog.NewStructuredLogger(logger),
 		ContextPropagators: []workflow.ContextPropagator{propagate.RequestID()},
 	}
-}
-
-func loadTLS(cfg *Config) (*tls.Config, error) {
-	cert, err := tls.LoadX509KeyPair(cfg.TLSCertPath, cfg.TLSKeyPath)
-	if err != nil {
-		return nil, fmt.Errorf("load temporal client certificate: %w", err)
-	}
-	caPEM, err := os.ReadFile(cfg.TLSCAPath)
-	if err != nil {
-		return nil, fmt.Errorf("read temporal CA: %w", err)
-	}
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(caPEM) {
-		return nil, errors.New("temporal CA holds no PEM certificate")
-	}
-	return &tls.Config{
-		Certificates: []tls.Certificate{cert},
-		RootCAs:      pool,
-		ServerName:   cfg.TLSServerName,
-		MinVersion:   tls.VersionTLS12,
-	}, nil
 }
 
 // NewLogger is the worker's one logger: JSON on stderr, each record carrying
@@ -120,7 +91,7 @@ func Run(lc fx.Lifecycle, sd fx.Shutdowner, w worker.Worker, c client.Client, cf
 			if err := w.Start(); err != nil {
 				return fmt.Errorf("start worker: %w", err)
 			}
-			log.Info("worker serving", "version", Version, "environment", EnvironmentName(cfg.Environment), "namespace", cfg.TemporalNamespace, "task_queue", pb.SeedTaskQueue)
+			log.Info("worker serving", "version", Version, "environment", EnvironmentName(cfg.Environment), "namespace", cfg.Temporal.Namespace, "task_queue", pb.SeedTaskQueue)
 			return nil
 		},
 		OnStop: func(ctx context.Context) error {
