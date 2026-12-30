@@ -40,6 +40,16 @@
       "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
     }
   },
+  "paper_records": {
+    "synthetic-workshop": {
+      "identifiers": [
+        {
+          "kind": "pmid",
+          "value": "12345678"
+        }
+      ]
+    }
+  },
   "papers_status": {
     "synthetic-workshop": {
       "survey": "passed",

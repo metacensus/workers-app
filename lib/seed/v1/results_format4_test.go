@@ -52,7 +52,7 @@ func resZipFrom(t *testing.T, dir, paper string) []byte {
 }
 
 // TestActivities_Comparanda_Format4 loads a format 4 run's paper, run and
-// records onto a run that holds them, as a format 1 run loads.
+// records onto a run that holds them, as the run with a formal record loads.
 func TestActivities_Comparanda_Format4(t *testing.T) {
 	b := resZipFrom(t, "comparanda/testdata/synthetic-run-4", resPaper)
 	h := heldOf(resPlan(t, b))

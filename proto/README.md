@@ -1364,12 +1364,12 @@ go_name: Topic</pre></td>
 CheckComparandaRun reads one run of the archive and refuses, before any
 write and with no API call, what the API would refuse only partway, and
 names the run's papers. Each of the run's papers has a publication
-identifier, the DOI, PMID, PMCID or arXiv ID its manifest names or else
-the PMID its engine id ends in ("Author_2019_31234567"), each its own, or
-the run is Seed.Invalid. A folder the API would refuse only partway, a
-body over its cap among it, is Seed.Invalid, as is one that is not a
-finished run's, whole. When the input names a files archive, each of the
-run's papers must have its PDF there, or the run is Seed.Invalid.
+identifier, the first DOI, PMID, PMCID or arXiv ID its manifest's paper
+record lists, each its own, or the run is Seed.Invalid. A folder the API
+would refuse only partway, a body over its cap among it, is Seed.Invalid,
+as is one that is not a finished run's, whole. When the input names a
+files archive, each of the run's papers must have its PDF there, or the
+run is Seed.Invalid.
 </pre>
 
 **Input:** [seed.v1.ComparandaRunInput](#seed-v1-comparandaruninput)

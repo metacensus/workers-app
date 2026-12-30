@@ -4026,12 +4026,12 @@ type SeedActivities interface {
 	// CheckComparandaRun reads one run of the archive and refuses, before any
 	// write and with no API call, what the API would refuse only partway, and
 	// names the run's papers. Each of the run's papers has a publication
-	// identifier, the DOI, PMID, PMCID or arXiv ID its manifest names or else
-	// the PMID its engine id ends in ("Author_2019_31234567"), each its own, or
-	// the run is Seed.Invalid. A folder the API would refuse only partway, a
-	// body over its cap among it, is Seed.Invalid, as is one that is not a
-	// finished run's, whole. When the input names a files archive, each of the
-	// run's papers must have its PDF there, or the run is Seed.Invalid.
+	// identifier, the first DOI, PMID, PMCID or arXiv ID its manifest's paper
+	// record lists, each its own, or the run is Seed.Invalid. A folder the API
+	// would refuse only partway, a body over its cap among it, is Seed.Invalid,
+	// as is one that is not a finished run's, whole. When the input names a
+	// files archive, each of the run's papers must have its PDF there, or the
+	// run is Seed.Invalid.
 	CheckComparandaRun(ctx context.Context, req *ComparandaRunInput) (*ComparandaRunIndex, error)
 
 	// EnsureComparandaPaper adds the publication of one of the run's papers as
@@ -4165,12 +4165,12 @@ func (f *CheckComparandaRunFuture) Select(sel workflow.Selector, fn func(*CheckC
 // CheckComparandaRun reads one run of the archive and refuses, before any
 // write and with no API call, what the API would refuse only partway, and
 // names the run's papers. Each of the run's papers has a publication
-// identifier, the DOI, PMID, PMCID or arXiv ID its manifest names or else
-// the PMID its engine id ends in ("Author_2019_31234567"), each its own, or
-// the run is Seed.Invalid. A folder the API would refuse only partway, a
-// body over its cap among it, is Seed.Invalid, as is one that is not a
-// finished run's, whole. When the input names a files archive, each of the
-// run's papers must have its PDF there, or the run is Seed.Invalid.
+// identifier, the first DOI, PMID, PMCID or arXiv ID its manifest's paper
+// record lists, each its own, or the run is Seed.Invalid. A folder the API
+// would refuse only partway, a body over its cap among it, is Seed.Invalid,
+// as is one that is not a finished run's, whole. When the input names a
+// files archive, each of the run's papers must have its PDF there, or the
+// run is Seed.Invalid.
 func CheckComparandaRun(ctx workflow.Context, req *ComparandaRunInput, options ...*CheckComparandaRunActivityOptions) (*ComparandaRunIndex, error) {
 	return CheckComparandaRunAsync(ctx, req, options...).Get(ctx)
 }
@@ -4178,12 +4178,12 @@ func CheckComparandaRun(ctx workflow.Context, req *ComparandaRunInput, options .
 // CheckComparandaRun reads one run of the archive and refuses, before any
 // write and with no API call, what the API would refuse only partway, and
 // names the run's papers. Each of the run's papers has a publication
-// identifier, the DOI, PMID, PMCID or arXiv ID its manifest names or else
-// the PMID its engine id ends in ("Author_2019_31234567"), each its own, or
-// the run is Seed.Invalid. A folder the API would refuse only partway, a
-// body over its cap among it, is Seed.Invalid, as is one that is not a
-// finished run's, whole. When the input names a files archive, each of the
-// run's papers must have its PDF there, or the run is Seed.Invalid.
+// identifier, the first DOI, PMID, PMCID or arXiv ID its manifest's paper
+// record lists, each its own, or the run is Seed.Invalid. A folder the API
+// would refuse only partway, a body over its cap among it, is Seed.Invalid,
+// as is one that is not a finished run's, whole. When the input names a
+// files archive, each of the run's papers must have its PDF there, or the
+// run is Seed.Invalid.
 func CheckComparandaRunAsync(ctx workflow.Context, req *ComparandaRunInput, options ...*CheckComparandaRunActivityOptions) *CheckComparandaRunFuture {
 	var o *CheckComparandaRunActivityOptions
 	if len(options) > 0 && options[0] != nil {
@@ -4208,12 +4208,12 @@ func CheckComparandaRunAsync(ctx workflow.Context, req *ComparandaRunInput, opti
 // CheckComparandaRun reads one run of the archive and refuses, before any
 // write and with no API call, what the API would refuse only partway, and
 // names the run's papers. Each of the run's papers has a publication
-// identifier, the DOI, PMID, PMCID or arXiv ID its manifest names or else
-// the PMID its engine id ends in ("Author_2019_31234567"), each its own, or
-// the run is Seed.Invalid. A folder the API would refuse only partway, a
-// body over its cap among it, is Seed.Invalid, as is one that is not a
-// finished run's, whole. When the input names a files archive, each of the
-// run's papers must have its PDF there, or the run is Seed.Invalid.
+// identifier, the first DOI, PMID, PMCID or arXiv ID its manifest's paper
+// record lists, each its own, or the run is Seed.Invalid. A folder the API
+// would refuse only partway, a body over its cap among it, is Seed.Invalid,
+// as is one that is not a finished run's, whole. When the input names a
+// files archive, each of the run's papers must have its PDF there, or the
+// run is Seed.Invalid.
 func CheckComparandaRunLocal(ctx workflow.Context, req *ComparandaRunInput, options ...*CheckComparandaRunLocalActivityOptions) (*ComparandaRunIndex, error) {
 	return CheckComparandaRunLocalAsync(ctx, req, options...).Get(ctx)
 }
@@ -4221,12 +4221,12 @@ func CheckComparandaRunLocal(ctx workflow.Context, req *ComparandaRunInput, opti
 // CheckComparandaRun reads one run of the archive and refuses, before any
 // write and with no API call, what the API would refuse only partway, and
 // names the run's papers. Each of the run's papers has a publication
-// identifier, the DOI, PMID, PMCID or arXiv ID its manifest names or else
-// the PMID its engine id ends in ("Author_2019_31234567"), each its own, or
-// the run is Seed.Invalid. A folder the API would refuse only partway, a
-// body over its cap among it, is Seed.Invalid, as is one that is not a
-// finished run's, whole. When the input names a files archive, each of the
-// run's papers must have its PDF there, or the run is Seed.Invalid.
+// identifier, the first DOI, PMID, PMCID or arXiv ID its manifest's paper
+// record lists, each its own, or the run is Seed.Invalid. A folder the API
+// would refuse only partway, a body over its cap among it, is Seed.Invalid,
+// as is one that is not a finished run's, whole. When the input names a
+// files archive, each of the run's papers must have its PDF there, or the
+// run is Seed.Invalid.
 func CheckComparandaRunLocalAsync(ctx workflow.Context, req *ComparandaRunInput, options ...*CheckComparandaRunLocalActivityOptions) *CheckComparandaRunFuture {
 	var o *CheckComparandaRunLocalActivityOptions
 	if len(options) > 0 && options[0] != nil {

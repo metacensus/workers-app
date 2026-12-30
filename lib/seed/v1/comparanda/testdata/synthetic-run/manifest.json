@@ -1,11 +1,11 @@
 {
-  "format": "comparanda-method-manifest/1",
+  "format": "comparanda-method-manifest/4",
   "run_id": "synthetic-workshop-r1",
   "run_name": "synthetic-workshop-r1",
   "status": "finished",
   "code": {
     "git_sha": "0000000000000000000000000000000000000000",
-    "git_dirty_src": false,
+    "source_state": "clean",
     "src_tree_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "prompts": {
@@ -39,6 +39,16 @@
   "schema": {
     "start": {
       "version": "s001"
+    }
+  },
+  "paper_records": {
+    "synthetic-workshop": {
+      "identifiers": [
+        {
+          "kind": "pmid",
+          "value": "12345678"
+        }
+      ]
     }
   },
   "papers_status": {
