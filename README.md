@@ -43,6 +43,15 @@ To load Comparanda's results too, add `"results":{"key":"<release>/<archive>.zip
 
 The result is the outcome of every record, and, for a run folder, what it holds that the API takes only in part, counted. The workflow ids are constants, so a second start while a load runs is refused.
 
+### Load another release
+
+Any release loads with the command above, so a second run's release is the same start with its own `results.key`; its papers' PDFs are left out by leaving out `files`. Its topic comes from the archive's `topic.json`, or from `results.topic` when the archive holds none; `results.topic` named beside a release topic, or a release topic already in the dataset, fails with `Seed.Invalid`. Each start loads the dataset again, idempotently. The start names:
+
+- **The environment**, `ENVIRONMENT_STAGING` or `ENVIRONMENT_PRODUCTION`, and the dataset version. A start naming an environment other than the namespace's worker serves fails before any write with `Seed.WrongEnvironment`, and an unknown version with `Seed.UnknownDataset`.
+- **The release**, as `results.key`. These fail before any write: a key the results bucket does not hold (`Seed.UnknownKey`), a `topic.json` that breaks a rule of `topics.json`'s, a `runNames` key naming no folder, and a worker with no `RESULTS_BUCKET` (each `Seed.Invalid`). A run that breaks a rule fails with `Seed.Invalid` inside its own run's workflow, after the dataset and the release's earlier runs are written.
+
+It returns the outcome of every record. A run that fails does not stop the next of its release, and the load then fails naming each failed run, and within it each failed paper, with its error. Starting the same load again completes the run the failure left unsealed, writing only what is missing, and a run that loaded reports `FOUND`.
+
 ## Run it locally
 
 Against a local API ([service-api-standard](https://github.com/metacensus/service-api-standard), `ALLOWED_ORIGINS=https://staging.example.test`) and a Temporal dev server:
