@@ -62,8 +62,6 @@ openssl rand -base64 32 > /tmp/seed.secret
 make run
 ```
 
-`make run` reads [`dev.env`](dev.env), which names the local API, Temporal server and seed secret above.
-
 Creating a publication the API does not hold needs the API's PubMed resolver; without one it answers 503, which the loader retries as `Seed.Unavailable`.
 
 ## Commands

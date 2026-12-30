@@ -46,7 +46,7 @@ linters:
         - pattern: ^http\.Error$
           msg: write an error response through kit.WriteError
         - pattern: ^os\.Getenv$
-          msg: read the environment through kit/env in LoadConfig; main passes os.Getenv to it
+          msg: read the environment through kit/env; main passes os.Getenv to LoadConfig
         - pattern: ^io\.ReadAll$
           msg: read through kit.ReadAll or kit.Decode, under a limit
     nolintlint:
@@ -57,7 +57,7 @@ linters:
       context: scope
   exclusions:
     rules:
-      - path: ^(cmd/|lib/workers/config\.go$)
+      - path: ^cmd/
         linters:
           - forbidigo
         text: os\.Getenv
