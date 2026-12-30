@@ -5,6 +5,8 @@ import (
 
 	"go.uber.org/fx"
 
+	"github.com/metacensus/library-api/go/kit/env"
+
 	pb "github.com/metacensus/workers-app/gen/seed/v1"
 	"github.com/metacensus/workers-app/lib/workers"
 )
@@ -16,7 +18,7 @@ func TestApp_Validate(t *testing.T) {
 		name string
 		cfg  *workers.Config
 	}{
-		{name: "success - staging", cfg: &workers.Config{Environment: pb.Environment_ENVIRONMENT_STAGING, TemporalNamespace: "app-staging"}},
+		{name: "success - staging", cfg: &workers.Config{Environment: pb.Environment_ENVIRONMENT_STAGING, Temporal: env.Temporal{Namespace: "app-staging"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/metacensus/library-api/go/kit/env"
+
 	pb "github.com/metacensus/workers-app/gen/seed/v1"
 )
 
@@ -21,16 +23,10 @@ var Version = "dev"
 type Config struct {
 	// Environment is ENVIRONMENT: staging or production.
 	Environment pb.Environment
-	// TemporalAddress is TEMPORAL_ADDRESS, the frontend's host:port.
-	TemporalAddress string
-	// TemporalNamespace is TEMPORAL_NAMESPACE, which must be app-<environment>,
-	// the worker's namespace.
-	TemporalNamespace string
-	// The TEMPORAL_TLS_* paths: all three, or none for a plaintext dial.
-	TLSCAPath, TLSCertPath, TLSKeyPath string
-	// TLSServerName is TEMPORAL_TLS_SERVER_NAME, the frontend certificate's name.
-	TLSServerName string
-	// HealthCheckAddress is HEALTH_CHECK_ADDRESS, ":8081" unless set.
+	// Temporal is the connection to the frontend; its namespace must be
+	// app-<environment>, the worker's namespace.
+	Temporal env.Temporal
+	// HealthCheckAddress is HEALTH_CHECK_ADDRESS, where /health and /ready listen.
 	HealthCheckAddress string
 	// APIURL is API_URL, the environment's API origin, reached in-cluster.
 	APIURL string
@@ -59,55 +55,31 @@ func EnvironmentName(e pb.Environment) string {
 // LoadConfig reads the worker's environment through getenv (os.Getenv), and
 // refuses one that is incomplete or names a namespace of another environment.
 func LoadConfig(getenv func(string) string) (*Config, error) {
-	or := func(name, def string) string {
-		if v := getenv(name); v != "" {
-			return v
-		}
-		return def
-	}
+	r := env.New(getenv)
 	c := &Config{
-		TemporalAddress:    getenv("TEMPORAL_ADDRESS"),
-		TemporalNamespace:  getenv("TEMPORAL_NAMESPACE"),
-		TLSCAPath:          getenv("TEMPORAL_TLS_CA_PATH"),
-		TLSCertPath:        getenv("TEMPORAL_TLS_CERT_PATH"),
-		TLSKeyPath:         getenv("TEMPORAL_TLS_KEY_PATH"),
-		TLSServerName:      getenv("TEMPORAL_TLS_SERVER_NAME"),
-		HealthCheckAddress: or("HEALTH_CHECK_ADDRESS", ":8081"),
-		APIURL:             getenv("API_URL"),
-		SigningOrigin:      getenv("SIGNING_ORIGIN"),
-		SeedSecretPath:     getenv("SEED_SECRET_PATH"),
-		ResultsBucket:      getenv("RESULTS_BUCKET"),
-		ResultsRegion:      getenv("AWS_REGION"),
+		Temporal:           r.Temporal(),
+		HealthCheckAddress: r.HealthCheckAddress(),
+		APIURL:             r.Required("API_URL"),
+		SigningOrigin:      r.Required("SIGNING_ORIGIN"),
+		SeedSecretPath:     r.Required("SEED_SECRET_PATH"),
+		ResultsBucket:      r.Optional("RESULTS_BUCKET"),
+		ResultsRegion:      r.Optional("AWS_REGION"),
 	}
-	var errs []error
-	env, ok := environments[getenv("ENVIRONMENT")]
+	name := r.Optional("ENVIRONMENT")
+	environment, ok := environments[name]
 	if !ok {
-		errs = append(errs, fmt.Errorf("ENVIRONMENT is %q, want staging or production", getenv("ENVIRONMENT")))
+		r.Fail("ENVIRONMENT", fmt.Errorf("%q, want staging or production", name))
 	}
-	c.Environment = env
-	for _, required := range []string{"TEMPORAL_ADDRESS", "API_URL", "SIGNING_ORIGIN", "SEED_SECRET_PATH"} {
-		if getenv(required) == "" {
-			errs = append(errs, fmt.Errorf("%s is unset", required))
+	c.Environment = environment
+	if ok && c.Temporal.Namespace != "" {
+		if want := "app-" + EnvironmentName(environment); c.Temporal.Namespace != want {
+			r.Fail("TEMPORAL_NAMESPACE", fmt.Errorf("%q, and a %s worker serves %q", c.Temporal.Namespace, EnvironmentName(environment), want))
 		}
-	}
-	if ok {
-		if want := "app-" + EnvironmentName(env); c.TemporalNamespace != want {
-			errs = append(errs, fmt.Errorf("TEMPORAL_NAMESPACE is %q, and a %s worker serves %q", c.TemporalNamespace, EnvironmentName(env), want))
-		}
-	}
-	set := 0
-	for _, p := range []string{c.TLSCAPath, c.TLSCertPath, c.TLSKeyPath} {
-		if p != "" {
-			set++
-		}
-	}
-	if set != 0 && set != 3 {
-		errs = append(errs, errors.New("TEMPORAL_TLS_CA_PATH, TEMPORAL_TLS_CERT_PATH and TEMPORAL_TLS_KEY_PATH are set together or not at all"))
 	}
 	if (c.ResultsBucket == "") != (c.ResultsRegion == "") {
-		errs = append(errs, errors.New("RESULTS_BUCKET and AWS_REGION are set together or not at all"))
+		r.Fail("RESULTS_BUCKET and AWS_REGION", errors.New("set together or not at all"))
 	}
-	if err := errors.Join(errs...); err != nil {
+	if err := r.Err(); err != nil {
 		return nil, err
 	}
 	return c, nil
