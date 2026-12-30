@@ -45,10 +45,10 @@ The result is the outcome of every record, and, for a run folder, what it holds 
 
 ### Load another release
 
-Any release loads with the command above, so a second run's release is the same start with its own `results.key`; its topic comes from the archive's `topic.json`, and its papers' PDFs are left out by leaving out `files`. The start names:
+Any release loads with the command above, so a second run's release is the same start with its own `results.key`; its papers' PDFs are left out by leaving out `files`. Its topic comes from the archive's `topic.json`, or from `results.topic` when the archive holds none; `results.topic` named beside a release topic, or a release topic already in the dataset, fails with `Seed.Invalid`. Each start loads the dataset again, idempotently. The start names:
 
-- **The environment**, `ENVIRONMENT_STAGING` or `ENVIRONMENT_PRODUCTION`, and the dataset version. A start naming an environment other than the namespace's worker serves fails before any write with `Seed.WrongEnvironment`.
-- **The release**, as `results.key`. A key the results bucket does not hold fails with `Seed.UnknownKey`, and an archive whose topic or runs break a rule fails with `Seed.Invalid`, each before any write.
+- **The environment**, `ENVIRONMENT_STAGING` or `ENVIRONMENT_PRODUCTION`, and the dataset version. A start naming an environment other than the namespace's worker serves fails before any write with `Seed.WrongEnvironment`, and an unknown version with `Seed.UnknownDataset`.
+- **The release**, as `results.key`. These fail before any write: a key the results bucket does not hold (`Seed.UnknownKey`), a `topic.json` that breaks a rule of `topics.json`'s, a `runNames` key naming no folder, and a worker with no `RESULTS_BUCKET` (each `Seed.Invalid`). A run that breaks a rule fails with `Seed.Invalid` inside its own run's workflow, after the dataset and the release's earlier runs are written.
 
 It returns the outcome of every record. A run that fails does not stop the next of its release, and the load then fails naming each failed run, and within it each failed paper, with its error. Starting the same load again completes the run the failure left unsealed, writing only what is missing, and a run that loaded reports `FOUND`.
 
