@@ -177,11 +177,13 @@ jobs:
   # pull Always, the restart runs the image publish just moved main to. A run
   # for a commit that is no longer main's head moved nothing, so it skips this.
   # Skipped, not failed, until STAGING_ROLLOUT_ROLE_ARN is set to the role
-  # the infrastructure creates.
+  # the infrastructure creates. Publish runs after a skipped verify, so this
+  # checks publish's own result rather than the implicit success() of every
+  # job before it.
   restart-staging:
     name: Restart staging
     needs: publish
-    if: github.ref_type == 'branch' && needs.publish.outputs.current == 'true' && vars.STAGING_ROLLOUT_ROLE_ARN != ''
+    if: ${{ !cancelled() && needs.publish.result == 'success' && github.ref_type == 'branch' && needs.publish.outputs.current == 'true' && vars.STAGING_ROLLOUT_ROLE_ARN != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
