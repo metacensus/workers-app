@@ -57,17 +57,25 @@ func withIdentifier(t *testing.T, paper, identifier, scheme string) func(name st
 		if name != "manifest.json" {
 			return b
 		}
-		var m map[string]any
-		if err := json.Unmarshal(b, &m); err != nil {
-			t.Fatal(err)
-		}
-		m["identifiers"] = map[string]any{paper: map[string]string{"identifier": identifier, "scheme": scheme}}
-		out, err := json.Marshal(m)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return out
+		return editManifest(t, b, func(m map[string]any) {
+			m["paper_records"] = map[string]any{paper: map[string]any{"identifiers": []any{map[string]string{"kind": scheme, "value": identifier}}}}
+		})
 	}
+}
+
+// editManifest applies edit to a manifest.json's decoded bytes.
+func editManifest(t *testing.T, b []byte, edit func(map[string]any)) []byte {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	edit(m)
+	out, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 // resZip is an archive of one run, the synthetic run with its paper renamed
@@ -225,8 +233,12 @@ func TestActivities_CheckComparandaRun(t *testing.T) {
 		{name: "success - a finished run the API takes whole", in: in(nil)},
 		{name: "success - a files archive holding each paper's PDF", in: in(withFiles), files: filesZip(t, map[string][]byte{resRun + "/" + resPaper + ".pdf": resPDF})},
 		{name: "error - unknown archive", in: in(func(r *pb.ComparandaRunInput) { r.Key = "nope" }), wantErr: seed.ErrTypeUnknownKey},
-		{name: "error - a paper id ending in a year alone", in: in(nil), archive: resZipOf(t, "Smith_2019"), wantErr: seed.ErrTypeInvalid},
-		{name: "error - a paper id ending in a zero-led number", in: in(nil), archive: resZipOf(t, "Synth_2026_0001"), wantErr: seed.ErrTypeInvalid},
+		{name: "error - a paper with no identifier in the manifest", in: in(nil), archive: resZipEdited(t, resPaper, func(name string, b []byte) []byte {
+			if name != "manifest.json" {
+				return b
+			}
+			return editManifest(t, b, func(m map[string]any) { delete(m, "paper_records") })
+		}), wantErr: seed.ErrTypeInvalid},
 		{name: "error - a table that does not parse", in: in(nil), archive: resZipEdited(t, resPaper, func(name string, b []byte) []byte {
 			if strings.HasSuffix(name, "/batchs.jsonl") {
 				return []byte("{")

@@ -37,9 +37,9 @@ const (
 
 var fixture = os.DirFS("testdata/synthetic-run")
 
-// fixture4 is fixture as the engine's format 4 manifest lays a run out: inline
-// quotes for evidence, no formal record or certificate, no rules file, and the
-// judge's rows under the branch.
+// fixture4 is fixture as a run without a formal record lays out: inline quotes
+// for evidence, no certificate, no rules file, and the judge's rows under the
+// branch.
 var fixture4 = os.DirFS("testdata/synthetic-run-4")
 
 func read(t *testing.T, fsys fs.FS) *Plan {
@@ -340,17 +340,9 @@ func TestPlan_ChangesNoRead(t *testing.T) {
 }
 
 func TestIdentifiers(t *testing.T) {
-	const pmidPaper = "Other_2019_12345678"
-	named := func(identifiers map[string]any) func(map[string]any) {
-		return func(m map[string]any) { m["identifiers"] = identifiers }
-	}
-	entry := func(identifier, scheme string) map[string]any {
-		return map[string]any{"identifier": identifier, "scheme": scheme}
-	}
+	const second = "Other_2019_12345678"
 	listed := func(entries ...map[string]any) func(map[string]any) {
 		return func(m map[string]any) {
-			m["format"] = formatFour
-			m["code"] = map[string]any{"source_state": "clean"}
 			list := []any{}
 			for _, e := range entries {
 				list = append(list, e)
@@ -368,64 +360,39 @@ func TestIdentifiers(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name: "success - format 4's listed DOI",
+			name: "success - a listed DOI",
 			edit: listed(kind("doi", "10.5555/synthetic.0001")),
 			want: map[string]*v1.Identifier{"synthetic-workshop": {Scheme: v1.Identifier_Doi, Value: "10.5555/synthetic.0001"}},
 		},
 		{
-			name: "success - format 4's first listed of several",
-			edit: listed(kind("pmcid", "PMC1234567"), kind("doi", "10.5555/synthetic.0001")),
-			want: map[string]*v1.Identifier{"synthetic-workshop": {Scheme: v1.Identifier_Pmcid, Value: "PMC1234567"}},
-		},
-		{
-			name: "success - format 4's empty list, by the PMID the id ends in",
-			edit: func(m map[string]any) {
-				listed(kind("doi", "10.5555/synthetic.0001"))(m)
-				m["papers"] = []any{"synthetic-workshop", pmidPaper}
-				m["paper_records"].(map[string]any)[pmidPaper] = map[string]any{"identifiers": []any{}}
-			},
-			want: map[string]*v1.Identifier{
-				"synthetic-workshop": {Scheme: v1.Identifier_Doi, Value: "10.5555/synthetic.0001"},
-				pmidPaper:            {Scheme: v1.Identifier_Pmid, Value: "12345678"},
-			},
-		},
-		{name: "error - format 4's empty list and no PMID", edit: listed(), wantErr: `paper "synthetic-workshop" has no identifier`},
-		{name: "error - format 4's unknown kind", edit: listed(kind("isbn", "x")), wantErr: `identifier "x" of scheme "isbn"`},
-		{name: "error - format 4's empty value", edit: listed(kind("doi", "")), wantErr: `identifier "" of scheme "doi"`},
-		{
-			name: "success - a DOI the manifest names",
-			edit: named(map[string]any{"synthetic-workshop": entry("10.5555/synthetic.0001", "doi")}),
-			want: map[string]*v1.Identifier{"synthetic-workshop": {Scheme: v1.Identifier_Doi, Value: "10.5555/synthetic.0001"}},
-		},
-		{
-			name: "success - an arXiv ID the manifest names",
-			edit: named(map[string]any{"synthetic-workshop": entry("2401.01234v2", "arxiv")}),
+			name: "success - a listed arXiv ID",
+			edit: listed(kind("arxiv", "2401.01234v2")),
 			want: map[string]*v1.Identifier{"synthetic-workshop": {Scheme: v1.Identifier_Arxiv, Value: "2401.01234v2"}},
 		},
 		{
-			name: "success - a PMCID the manifest names",
-			edit: named(map[string]any{"synthetic-workshop": entry("PMC1234567", "pmcid")}),
+			name: "success - the first listed of several",
+			edit: listed(kind("pmcid", "PMC1234567"), kind("doi", "10.5555/synthetic.0001")),
 			want: map[string]*v1.Identifier{"synthetic-workshop": {Scheme: v1.Identifier_Pmcid, Value: "PMC1234567"}},
 		},
+		{name: "error - an empty list", edit: listed(), wantErr: `paper "synthetic-workshop" has no identifier`},
 		{
-			name: "success - a paper the manifest names none for, by the PMID its id ends in",
+			name: "error - a paper with no paper record, though its id ends in a PMID",
 			edit: func(m map[string]any) {
-				m["papers"] = []any{"synthetic-workshop", pmidPaper}
-				m["identifiers"] = map[string]any{"synthetic-workshop": entry("10.5555/synthetic.0001", "doi")}
+				listed(kind("doi", "10.5555/synthetic.0001"))(m)
+				m["papers"] = []any{"synthetic-workshop", second}
 			},
-			want: map[string]*v1.Identifier{
-				"synthetic-workshop": {Scheme: v1.Identifier_Doi, Value: "10.5555/synthetic.0001"},
-				pmidPaper:            {Scheme: v1.Identifier_Pmid, Value: "12345678"},
-			},
+			wantErr: `paper "Other_2019_12345678" has no identifier`,
 		},
-		{name: "error - a paper with no identifier and no PMID", edit: func(map[string]any) {}, wantErr: `paper "synthetic-workshop" has no identifier`},
-		{name: "error - a scheme the API does not hold", edit: named(map[string]any{"synthetic-workshop": entry("x", "isbn")}), wantErr: `scheme "isbn"`},
-		{name: "error - a scheme with no identifier", edit: named(map[string]any{"synthetic-workshop": map[string]any{"scheme": "doi"}}), wantErr: `identifier "" of scheme "doi"`},
+		{name: "error - a kind the API does not hold", edit: listed(kind("isbn", "x")), wantErr: `identifier "x" of scheme "isbn"`},
+		{name: "error - an empty value", edit: listed(kind("doi", "")), wantErr: `identifier "" of scheme "doi"`},
 		{
 			name: "error - two papers sharing an identifier",
 			edit: func(m map[string]any) {
-				m["papers"] = []any{"synthetic-workshop", pmidPaper}
-				m["identifiers"] = map[string]any{"synthetic-workshop": entry("12345678", "pmid")}
+				m["papers"] = []any{"synthetic-workshop", second}
+				m["paper_records"] = map[string]any{
+					"synthetic-workshop": map[string]any{"identifiers": []any{kind("pmid", "12345678")}},
+					second:               map[string]any{"identifiers": []any{kind("pmid", "12345678")}},
+				}
 			},
 			wantErr: `papers "synthetic-workshop" and "Other_2019_12345678" share Pmid 12345678`,
 		},
@@ -1421,6 +1388,7 @@ func TestRead_RefusesAManifestOfAnotherFormatOrAnUnfinishedRun(t *testing.T) {
 		{name: "success - a finished run of the format", edit: func(map[string]any) {}},
 		{name: "error - a run that is not finished", edit: func(m map[string]any) { m["status"] = "other" }, wantErr: `status "other"`},
 		{name: "error - a manifest with no status", edit: func(m map[string]any) { delete(m, "status") }, wantErr: `status ""`},
+		{name: "error - format 1", edit: func(m map[string]any) { m["format"] = "comparanda-method-manifest/1" }, wantErr: `format "comparanda-method-manifest/1"`},
 		{name: "error - another format", edit: func(m map[string]any) { m["format"] = "comparanda-method-manifest/2" }, wantErr: `format "comparanda-method-manifest/2"`},
 		{
 			name:    "error - a later format whose fields differ in type",
@@ -1447,6 +1415,29 @@ func TestRead_RefusesAManifestOfAnotherFormatOrAnUnfinishedRun(t *testing.T) {
 	}
 }
 
+func TestRead_WarnsOfAnUnverifiedSource(t *testing.T) {
+	for state, want := range map[string]bool{"clean": false, "modified": false, "unknown": true} {
+		t.Run(state, func(t *testing.T) {
+			fsys := exported(t)
+			editJSON(t, fsys, "manifest.json", func(m map[string]any) { m["code"].(map[string]any)["source_state"] = state })
+			p := read(t, fsys)
+			var got []Warning
+			for _, w := range p.Warnings {
+				if strings.Contains(w.What, "unverified") {
+					got = append(got, w)
+				}
+			}
+			if want {
+				if len(got) != 1 || got[0].Paper != "" || !strings.Contains(got[0].What, "synthetic-workshop-r1") || !p.Run.GetEngine().GetModified() {
+					t.Errorf("warnings %v, Modified %v, want one naming the run, and Modified", got, p.Run.GetEngine().GetModified())
+				}
+			} else if len(got) != 0 {
+				t.Errorf("warnings %v, want none", got)
+			}
+		})
+	}
+}
+
 func TestReadManifest_Modified(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -1455,22 +1446,36 @@ func TestReadManifest_Modified(t *testing.T) {
 		want    bool
 		wantErr string
 	}{
-		{name: "success - format 1's clean source", fsys: fixture},
+		{name: "success - a clean source", fsys: fixture},
+		{name: "success - a clean source, in the second fixture", fsys: fixture4},
 		{
-			name: "success - format 1's edited source",
+			name: "success - a modified source",
 			fsys: fixture,
-			edit: func(m map[string]any) { m["code"].(map[string]any)["git_dirty_src"] = true },
+			edit: func(m map[string]any) { m["code"].(map[string]any)["source_state"] = "modified" },
 			want: true,
 		},
-		{name: "success - format 4's clean source", fsys: fixture4},
 		{
-			name:    "error - format 4's unknown state",
+			name: "success - an unknown source loads as modified",
+			fsys: fixture,
+			edit: func(m map[string]any) { m["code"].(map[string]any)["source_state"] = "unknown" },
+			want: true,
+		},
+		{
+			name: "error - a git_dirty_src flag in place of a state",
+			fsys: fixture,
+			edit: func(m map[string]any) {
+				m["code"] = map[string]any{"git_dirty_src": true}
+			},
+			wantErr: `source_state ""`,
+		},
+		{
+			name:    "error - a state format 4 does not define",
 			fsys:    fixture4,
 			edit:    func(m map[string]any) { m["code"].(map[string]any)["source_state"] = "other" },
 			wantErr: `source_state "other"`,
 		},
 		{
-			name:    "error - format 4's empty state",
+			name:    "error - no state",
 			fsys:    fixture4,
 			edit:    func(m map[string]any) { delete(m["code"].(map[string]any), "source_state") },
 			wantErr: `source_state ""`,
@@ -1623,12 +1628,19 @@ func TestRead_RefusesAFormalRecordOfAnotherFormat(t *testing.T) {
 		fails        bool
 	}{
 		{name: "success - a format it reads", format: "f4-ir-v3"},
+		{name: "success - a record naming none, read as f4-ir-v1", format: "-"},
 		{name: "error - another", format: "other", fails: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fsys := exported(t)
-			editJSON(t, fsys, sidecar, func(trace map[string]any) { trace["formal_ir_version"] = tt.format })
+			editJSON(t, fsys, sidecar, func(trace map[string]any) {
+				if tt.format == "-" {
+					delete(trace, "formal_ir_version")
+					return
+				}
+				trace["formal_ir_version"] = tt.format
+			})
 			_, err := Read(fsys, topic, map[string]string{"synthetic-workshop": paper})
 			if (err != nil) != tt.fails || err != nil && (!strings.Contains(err.Error(), `"other"`) || !strings.Contains(err.Error(), "f4-ir-v3")) {
 				t.Errorf("Read = %v, want an error naming both formats: %v", err, tt.fails)

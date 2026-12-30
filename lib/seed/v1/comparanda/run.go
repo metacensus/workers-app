@@ -75,11 +75,7 @@ type PaperRecords struct {
 	ReviewSet *v1.ReviewSetCreateRequest
 }
 
-// The run folder's manifest.json, as far as a record reads it, of format 1 or
-// format 4. The two differ in how code states whether the source was edited
-// (git_dirty_src or source_state, which readManifest folds into modified), and
-// in where each carries a paper's identifiers (identifiers or paper_records)
-// and in what format 4 leaves out, inputs.formal_rules, optional here.
+// The run folder's manifest.json, as far as a record reads it, of format 4.
 type manifest struct {
 	Format  string `json:"format"`
 	Status  string `json:"status"`
@@ -87,7 +83,6 @@ type manifest struct {
 	RunName string `json:"run_name"`
 	Code    struct {
 		GitSHA        string `json:"git_sha"`
-		GitDirtySrc   bool   `json:"git_dirty_src"`
 		SourceState   string `json:"source_state"`
 		SrcTreeSHA256 string `json:"src_tree_sha256"`
 	} `json:"code"`
@@ -98,14 +93,8 @@ type manifest struct {
 		Thinking string `json:"thinking"`
 	} `json:"models"`
 	Papers []string `json:"papers"`
-	// Identifiers are format 1's papers' publication identifiers, by paper
-	// id; a paper whose bundle named none is absent.
-	Identifiers map[string]struct {
-		Identifier string `json:"identifier"`
-		Scheme     string `json:"scheme"`
-	} `json:"identifiers"`
-	// PaperRecords are format 4's per-paper records, by paper id, of which
-	// this reads each paper's identifiers.
+	// PaperRecords are the per-paper records, by paper id, of which this
+	// reads each paper's identifiers.
 	PaperRecords map[string]struct {
 		Identifiers []struct {
 			Kind  string `json:"kind"`
@@ -116,6 +105,8 @@ type manifest struct {
 		Bundles     map[string]string `json:"bundles"`
 		Seeds       map[string]string `json:"seeds"`
 		Authorities map[string]string `json:"authorities"`
+		// FormalRules is optional: the rules' version keys a run's rule review
+		// items, and a run without it has none.
 		FormalRules *struct {
 			Version string `json:"version"`
 		} `json:"formal_rules"`
@@ -131,29 +122,32 @@ type manifest struct {
 
 	// modified is whether the engine's source differed from its commit.
 	modified bool
+	// unverified is whether the manifest states no source state it can vouch
+	// for (source_state unknown); modified is then true.
+	unverified bool
 }
 
 const (
-	formatOne  = "comparanda-method-manifest/1"
 	formatFour = "comparanda-method-manifest/4"
 	finished   = "finished"
 )
 
 // manifestFormats are the manifest formats this reads.
-var manifestFormats = []string{formatOne, formatFour}
+var manifestFormats = []string{formatFour}
 
-// sourceStates are the values of format 4's code.source_state this reads, each
-// with whether the source was modified.
-var sourceStates = map[string]bool{"clean": false}
+// sourceStates are the values format 4 defines for code.source_state, each
+// with whether the source was modified. The contract's engine Modified is a
+// bool with no unverified state, so unknown, which claims nothing about the
+// source, loads as modified, and readManifest warns that the run is unverified.
+var sourceStates = map[string]bool{"clean": false, "modified": true, "unknown": true}
 
-// formalFormats are the formats of formal.json this reads, beside a record
-// that names none.
+// formalFormats are the formats of formal.json this reads. A formal.json that
+// names no formal_ir_version is read as f4-ir-v1, as Comparanda reads it.
 var formalFormats = []string{"f4-ir-v1", "f4-ir-v2", "f4-ir-v3"}
 
-// readManifest reads the folder's manifest.json, which must be of a format
-// this reads, format 1 or format 4, and of a finished run: any other would state
-// something false. The format is decoded alone first, so a format whose fields
-// differ is refused by its name.
+// readManifest reads the folder's manifest.json, which must be of format 4
+// and of a finished run: any other would state something false. The format is
+// decoded alone first, so a format whose fields differ is refused by its name.
 func readManifest(fsys fs.FS) (*manifest, error) {
 	var head struct{ Format string }
 	if err := readJSON(fsys, "manifest.json", &head); err != nil {
@@ -169,15 +163,12 @@ func readManifest(fsys fs.FS) (*manifest, error) {
 	if m.Status != finished {
 		return nil, fmt.Errorf("manifest.json has status %q, not %q", m.Status, finished)
 	}
-	if m.Format == formatOne {
-		m.modified = m.Code.GitDirtySrc
-		return &m, nil
-	}
 	modified, ok := sourceStates[m.Code.SourceState]
 	if !ok {
 		return nil, fmt.Errorf("manifest.json has source_state %q, not one of %q", m.Code.SourceState, slices.Sorted(maps.Keys(sourceStates)))
 	}
 	m.modified = modified
+	m.unverified = m.Code.SourceState == "unknown"
 	return &m, nil
 }
 
@@ -337,32 +328,21 @@ var identifierSchemes = map[string]v1.Identifier_Scheme{
 	"arxiv": v1.Identifier_Arxiv,
 }
 
-// paperPMID is the PMID a paper id ends in, after its author and year:
-// "Author_2019_31234567".
-var paperPMID = regexp.MustCompile(`^.+_\d{4}_([1-9]\d{0,8})$`)
-
 // Identifiers are the publication identifiers of the run's papers, by key:
-// the one the manifest names, else the PMID the key ends in. Format 1 names
-// one in identifiers; format 4 lists them in the paper's paper_records entry,
-// and the first listed is the paper's, in the list's own order. A paper with
-// neither is an error, as are two sharing one, and so is a listed kind the
-// API does not hold or an empty value.
+// the first the manifest lists in the paper's paper_records entry, in the
+// list's own order. A paper listing none is an error, as are two sharing one,
+// and so is a listed kind the API does not hold or an empty value.
 func (r *Run) Identifiers() (map[string]*v1.Identifier, error) {
 	out := make(map[string]*v1.Identifier, len(r.Papers))
 	byIdentifier := make(map[string]string, len(r.Papers))
 	for _, rp := range r.Papers {
 		p := rp.Key
-		var id *v1.Identifier
-		named, err := r.named(p)
+		id, err := r.named(p)
 		if err != nil {
 			return nil, err
 		}
-		if named != nil {
-			id = named
-		} else if pmid := paperPMID.FindStringSubmatch(p); pmid != nil {
-			id = &v1.Identifier{Scheme: v1.Identifier_Pmid, Value: pmid[1]}
-		} else {
-			return nil, fmt.Errorf("paper %q has no identifier in manifest.json and ends in no author, year and PMID", p)
+		if id == nil {
+			return nil, fmt.Errorf("paper %q has no identifier in manifest.json", p)
 		}
 		key := id.GetScheme().String() + " " + id.GetValue()
 		if other, ok := byIdentifier[key]; ok {
@@ -375,23 +355,14 @@ func (r *Run) Identifiers() (map[string]*v1.Identifier, error) {
 
 // named is the identifier the manifest gives paper p, nil when it gives none.
 func (r *Run) named(p string) (*v1.Identifier, error) {
-	type entry struct{ value, scheme string }
-	var entries []entry
-	if r.m.Format == formatFour {
-		for _, e := range r.m.PaperRecords[p].Identifiers {
-			entries = append(entries, entry{e.Value, e.Kind})
-		}
-	} else if e, ok := r.m.Identifiers[p]; ok {
-		entries = append(entries, entry{e.Identifier, e.Scheme})
-	}
 	var first *v1.Identifier
-	for _, e := range entries {
-		scheme, known := identifierSchemes[e.scheme]
-		if !known || e.value == "" {
-			return nil, fmt.Errorf("manifest.json names paper %q's identifier %q of scheme %q, and needs one of doi, pmid, pmcid or arxiv", p, e.value, e.scheme)
+	for _, e := range r.m.PaperRecords[p].Identifiers {
+		scheme, known := identifierSchemes[e.Kind]
+		if !known || e.Value == "" {
+			return nil, fmt.Errorf("manifest.json names paper %q's identifier %q of scheme %q, and needs one of doi, pmid, pmcid or arxiv", p, e.Value, e.Kind)
 		}
 		if first == nil {
-			first = &v1.Identifier{Scheme: scheme, Value: e.value}
+			first = &v1.Identifier{Scheme: scheme, Value: e.Value}
 		}
 	}
 	return first, nil
@@ -677,6 +648,9 @@ func (r *Run) Plan(topicID string, papers map[string]string, read []*Paper) (*Pl
 
 	// Results and review sets, paper by paper, then the run-wide set.
 	rs := newReviewItems(*r.m, r.terms)
+	if r.m.unverified {
+		warn(&p.Warnings, "", fmt.Sprintf("run %q has source_state unknown, so its engine source is unverified and loads as modified", firstOf(r.m.RunName, r.m.RunID)), 1)
+	}
 	for _, pr := range reads {
 		p.Warnings = append(p.Warnings, pr.Warnings...)
 		if pr.trace != nil {
