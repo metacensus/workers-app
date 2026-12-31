@@ -70,9 +70,24 @@ jobs:
           file: cmd/workers/seed/Dockerfile
           platforms: linux/arm64
           build-args: VERSION=${{ github.sha }}
+          # Loaded into the runner's daemon, which runs arm64 natively, so the next step can inspect it.
+          load: true
+          tags: workers-app-seed:ci
           push: false
           cache-from: type=gha,scope=image-arm64
           cache-to: type=gha,mode=max,scope=image-arm64
+
+      # Runs on pull requests and on main, before Publish pushes anything.
+      - name: Runs as a user other than root
+        run: |
+          user=$(docker image inspect --format '{{.Config.User}}' workers-app-seed:ci)
+          case $user in
+            '' | root | 0 | 0:* | root:*)
+              echo "::error::workers-app-seed runs as root (Config.User is '$user')"
+              exit 1
+              ;;
+          esac
+          echo "workers-app-seed runs as $user"
 
       - name: Say why nothing is published
         if: github.event_name == 'push' && vars.MAIN_IMAGE_ROLE_ARN == ''
