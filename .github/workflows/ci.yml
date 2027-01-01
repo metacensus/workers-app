@@ -104,9 +104,9 @@ jobs:
     timeout-minutes: 30
     outputs:
       current: ${{ steps.tag.outputs.current }}
-    # A newer run waits instead of cancelling, so it never stops a publish midway.
+    # A run in flight is never stopped. The ref names the group: main's runs share one, where the latest waiting run wins, and each v* tag has its own, so every tag publishes.
     concurrency:
-      group: ${{ github.workflow }}-publish-${{ github.ref_type }}
+      group: ${{ github.workflow }}-publish-${{ github.ref_name }}
       cancel-in-progress: false
     permissions:
       contents: read
